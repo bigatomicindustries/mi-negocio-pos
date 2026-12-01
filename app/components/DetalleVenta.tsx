@@ -447,7 +447,7 @@ const totalDevolucion =
             Productos
           </p>
 
-          <div className="mt-4 overflow-hidden rounded-2xl border">
+          <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200">
             {itemsVenta.length === 0 ? (
               <div className="p-6 text-center text-sm text-slate-500">
                 No se encontraron productos para esta venta.
@@ -461,7 +461,7 @@ const totalDevolucion =
                 return (
                   <div
                     key={`${item.product_id ?? "producto"}-${index}`}
-                    className="border-b px-5 py-4 last:border-b-0"
+                    className="border-b border-slate-200 px-5 py-4 last:border-b-0"
                   >
                     <div className="flex items-start justify-between gap-4">
                       <div>
@@ -550,7 +550,7 @@ const totalDevolucion =
           </div>
         </div>
 
-        <div className="mt-4 divide-y rounded-xl border bg-white">
+        <div className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
           {detalleDevolucion.items.map((item) => (
             <div
               key={item.sale_item_id}
@@ -677,7 +677,7 @@ const totalDevolucion =
 
 {puedeAdministrar && (
   <>
-    <div className="border-t pt-3">
+    <div className="border-t border-slate-200 pt-3">
       <div className="flex justify-between">
         <span className="text-slate-500">
           Costo
@@ -857,7 +857,7 @@ const totalDevolucion =
                 {/* SUBTOTAL */}
 
                 {cantidad > 0 && (
-                  <div className="mt-4 flex items-center justify-between border-t pt-4">
+                  <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
                     <span className="text-sm text-slate-500">
                       Subtotal devolución
                     </span>
@@ -971,7 +971,7 @@ const totalDevolucion =
 
       {/* PRODUCTOS */}
 
-      <div className="mt-6 divide-y rounded-2xl border border-slate-200">
+      <div className="mt-6 divide-y divide-slate-200 rounded-2xl border border-slate-200">
         {itemsSeleccionadosDevolucion.map((item) => {
           const cantidad =
             cantidadesDevolucion[item.sale_item_id] ?? 0;
