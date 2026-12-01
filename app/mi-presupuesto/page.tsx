@@ -33,7 +33,9 @@ function PersonalBudget({ owner }: { owner: string }) {
   const [filter, setFilter] = useState<Kind | "Todos">("Todos");
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data: Summary | null } | null>(null);
-  const [showGoalForm, setShowGoalForm] = useState(false);
+  const goalDialog = useRef<HTMLDialogElement>(null);
+  const goalPending = useRef(false);
+  const [goalError, setGoalError] = useState("");
   const [goalBusy, setGoalBusy] = useState(false);
   const [goalNotice, setGoalNotice] = useState("");
   const key = [day, period, revision].join("/");
@@ -57,11 +59,21 @@ function PersonalBudget({ owner }: { owner: string }) {
     return () => { active = false; };
   }, [key, day, period]);
 
+  function openGoal() {
+    if (goalBusy || goalPending.current) return;
+    setGoalError("");
+    setGoalNotice("");
+    goalDialog.current?.querySelector("form")?.reset();
+    goalDialog.current?.showModal();
+  }
+
   async function createGoal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (goalBusy) return;
+    if (goalBusy || goalPending.current) return;
     const form = event.currentTarget;
     const fields = new FormData(form);
+    goalPending.current = true;
+    setGoalError("");
     setGoalBusy(true);
     setGoalNotice("");
     try {
@@ -70,12 +82,12 @@ function PersonalBudget({ owner }: { owner: string }) {
       });
       if (error) throw error;
       form.reset();
-      setShowGoalForm(false);
+      goalDialog.current?.close();
       setGoalNotice("Meta creada. Puedes seleccionarla al registrar un ahorro.");
       refresh();
     } catch {
-      setGoalNotice("No se pudo confirmar la creación de la meta.");
-    } finally { setGoalBusy(false); }
+      setGoalError("No se pudo confirmar la creación de la meta. Revisa tus datos e inténtalo de nuevo.");
+    } finally { goalPending.current = false; setGoalBusy(false); }
   }
 
   async function completeGoal(id: string) {
@@ -119,13 +131,24 @@ function PersonalBudget({ owner }: { owner: string }) {
     </section>
     <section className="panel" hidden={view !== "Metas"}><div className="goal-heading">
         <h2>Mis metas de ahorro</h2>
-        <button type="button" className="primary" aria-controls="create-personal-goal" aria-expanded={showGoalForm}
-          onClick={() => setShowGoalForm(open => !open)}>Crear meta</button>
+        <button type="button" className="primary" aria-haspopup="dialog" aria-controls="create-personal-goal"
+          disabled={goalBusy} onClick={openGoal}>Crear meta</button>
       </div>
-          <form id="create-personal-goal" hidden={!showGoalForm} onSubmit={createGoal}>
-            <label>Nombre de la meta<input name="name" required maxLength={80} pattern=".*\S.*" placeholder="Vacaciones" /></label>
-            <label>Importe objetivo (MXN)<input type="number" name="target" required step="0.01" min="0.01" max="999999999999.99" inputMode="decimal" /></label>
-            <button className="primary" disabled={goalBusy}>{goalBusy ? "Guardando…" : "Guardar meta"}</button></form>
+          <dialog id="create-personal-goal" ref={goalDialog} className="card-editor movement-dialog" aria-labelledby="create-goal-title"
+            onCancel={event => { if (goalPending.current) event.preventDefault(); }}>
+            <div className="row"><h2 id="create-goal-title">Crear meta de ahorro</h2>
+              <button type="button" className="close-movement" disabled={goalBusy} aria-label="Cerrar" onClick={() => goalDialog.current?.close()}>×</button>
+            </div>
+            <form onSubmit={createGoal}><fieldset disabled={goalBusy}>
+              <label>Nombre de la meta<input name="name" required maxLength={80} pattern=".*\S.*" placeholder="Vacaciones" /></label>
+              <label>Importe objetivo (MXN)<input type="number" name="target" required step="0.01" min="0.01" max="999999999999.99" inputMode="decimal" /></label>
+              {goalError && <p role="alert">{goalError}</p>}
+              <div className="dialog-footer">
+                <button type="button" onClick={() => goalDialog.current?.close()}>Cancelar</button>
+                <button type="submit" className="primary">{goalBusy ? "Guardando…" : "Guardar meta"}</button>
+              </div>
+            </fieldset></form>
+          </dialog>
           {!data && loadStatus}
           {data && <><div className="row"><span>Ahorro general acumulado</span><strong>{money(data.general)}</strong></div>
           {data.goals.filter(goal => !goal.completed_at).map(goal => <div className="category" key={goal.id}><div className="row"><b>{goal.name}</b><span>{money(goal.saved)} de {money(goal.target)}</span></div>
