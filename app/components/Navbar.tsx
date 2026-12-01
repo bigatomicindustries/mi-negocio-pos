@@ -109,10 +109,14 @@ export default function Navbar() {
     router.refresh();
   }
 
+  const topLinks: NavItem[] = [
+    { href: "/", name: "Ventas", icon: "home" },
+    { href: "/crm", name: "CRM", icon: "users" },
+    { href: "/mi-presupuesto", name: "Mi Presupuesto", icon: "budget" },
+  ];
   const groups: { name: string; items: NavItem[] }[] = [
     { name: "General", items: [
-      { href: "/", name: "Inicio", icon: "home" },
-      { href: "/ventas", name: "Ventas", icon: "cart" },
+      { href: "/ventas", name: "Registrar venta", icon: "cart" },
       { href: "/caja", name: "Caja", icon: "wallet" },
       { href: "/historial", name: "Historial de ventas", icon: "history" },
       { href: "/historial-cajas", name: "Historial de cajas", icon: "history" },
@@ -122,12 +126,6 @@ export default function Navbar() {
       { href: "/compras", name: "Compras", icon: "truck", visible: puedeAdministrar },
       { href: "/movimientos", name: "Movimientos", icon: "movement" },
       { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: admin },
-    ] },
-    { name: "Crecimiento", items: [
-      { href: "/crm", name: "CRM", icon: "users" },
-    ] },
-    { name: "Personal", items: [
-      { href: "/mi-presupuesto", name: "Mi Presupuesto", icon: "budget" },
     ] },
     { name: "Administración", items: [
       { href: "/sucursales", name: "Sucursales", icon: "store", visible: admin && !!negocio && businessConSucursales === negocio.id },
@@ -182,6 +180,20 @@ export default function Navbar() {
       .pos-toggle:hover { background:#e9eef4; }
       .pos-mobile-close { border-color:#354257; background:#202e41; color:#e2e8f0; flex:none; }
       .pos-topbar-name { font-size:14px; font-weight:650; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .pos-toggle { flex-shrink:0; }
+      .pos-top-links { margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0; }
+      .pos-top-link { display:flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:8px 13px; border-radius:9px; border:1px solid #dbe3ed; background:#f8fafc; color:#26354b; font-size:13px; font-weight:650; white-space:nowrap; text-decoration:none; }
+      .pos-top-link:hover { background:#e9eef4; }
+      .pos-top-link[aria-current="page"] { background:#176443; color:#fff; border-color:#176443; }
+      .pos-top-link svg { width:17px; height:17px; }
+      @media (max-width:640px) {
+        .pos-topbar { flex-wrap:wrap; gap:8px; }
+        .pos-topbar-name { flex:1; }
+        .pos-top-links { width:100%; gap:6px; }
+        .pos-top-link { flex:1; padding:8px 5px; font-size:12px; gap:4px; min-width:0; }
+        .pos-top-link svg { width:15px; height:15px; }
+      }
+      @media (max-width:350px) { .pos-top-link svg { display:none; } }
       .pos-desktop-toggle { display:none; }
       .pos-backdrop { display:none; }
       @media (min-width:1100px) {
@@ -219,6 +231,13 @@ export default function Navbar() {
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
         aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button>
       <span className="pos-topbar-name" title={businessName}>{businessName}</span>
+      <nav className="pos-top-links" aria-label="Accesos principales">
+        {topLinks.map(item => <Link key={item.href} href={item.href} onClick={closeMobile}
+          aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
+          className="pos-top-link" title={item.name}>
+          <Icon name={item.icon} /><span>{item.name}</span>
+        </Link>)}
+      </nav>
     </header>
     <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }} />
     <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación">
