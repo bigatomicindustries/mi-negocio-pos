@@ -1231,7 +1231,7 @@ if (cargando) {
 if (!puedeAdministrar) {
   return (
     <main className="min-h-screen bg-slate-50 p-8">
-      <div className="mx-auto max-w-xl rounded-2xl border bg-white p-8">
+      <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8">
         <h1 className="text-2xl font-bold text-slate-900">
           Acceso restringido
         </h1>
@@ -1286,9 +1286,9 @@ return (
 
         {/* CONTENIDO */}
 
-        <div className="mt-10 overflow-hidden rounded-2xl border bg-white">
+        <div className="mt-10 overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
-<div className="grid grid-cols-5 gap-4 border-b bg-slate-50 px-6 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
+<div className="grid grid-cols-5 gap-4 border-b border-slate-200 bg-slate-50 px-6 py-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
   <div>Compra</div>
   <div>Proveedor</div>
   <div>Fecha</div>
@@ -1318,7 +1318,7 @@ return (
     key={compra.id}
     type="button"
     onClick={() => abrirCompra(compra)}
-    className="grid w-full grid-cols-5 items-center gap-4 border-b px-6 py-5 text-left transition hover:bg-slate-50 last:border-b-0"
+    className="grid w-full grid-cols-5 items-center gap-4 border-b border-slate-200 px-6 py-5 text-left transition hover:bg-slate-50 last:border-b-0"
   >
     <div>
       <p className="font-semibold">
@@ -1426,7 +1426,7 @@ return (
   <select
     value={proveedorId}
     onChange={(e) => setProveedorId(e.target.value)}
-    className="mt-2 w-full rounded-xl border bg-white px-4 py-3 outline-none focus:border-green-500"
+    className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-green-500"
   >
     <option value="">
       Sin proveedor
@@ -1456,11 +1456,11 @@ return (
           onChange={(e) => setBusqueda(e.target.value)}
           placeholder="Nombre o código de barras"
           autoFocus
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
         />
 
         {busqueda.trim() !== "" && (
-          <div className="absolute z-20 mt-2 max-h-60 w-full overflow-y-auto rounded-xl border bg-white shadow-xl">
+          <div className="absolute z-20 mt-2 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl">
             {productosFiltrados.length === 0 ? (
               <div className="p-4">
   <p className="text-sm text-slate-500">
@@ -1487,7 +1487,7 @@ return (
                   key={producto.id}
                   type="button"
                   onClick={() => agregarProducto(producto)}
-                  className="flex w-full items-center justify-between border-b px-4 py-3 text-left transition hover:bg-slate-50 last:border-b-0"
+                  className="flex w-full items-center justify-between border-b border-slate-200 px-4 py-3 text-left transition hover:bg-slate-50 last:border-b-0"
                 >
                   <div>
                     <p className="font-semibold">
@@ -1528,7 +1528,7 @@ return (
         </p>
 
         {itemsCompra.length === 0 ? (
-          <div className="mt-3 rounded-2xl border border-dashed p-8 text-center text-sm text-slate-500">
+          <div className="mt-3 rounded-2xl border border-slate-200 border-dashed p-8 text-center text-sm text-slate-500">
             Busca un producto arriba para agregarlo.
           </div>
         ) : (
@@ -1536,7 +1536,7 @@ return (
             {itemsCompra.map((item) => (
               <div
                 key={item.product_id}
-                className="rounded-2xl border p-5"
+                className="rounded-2xl border border-slate-200 p-5"
               >
                 <div className="flex items-start justify-between gap-4">
                   <p className="font-semibold">
@@ -1571,7 +1571,7 @@ return (
                           Number(e.target.value)
                         )
                       }
-                      className="mt-1 w-full rounded-xl border px-3 py-2 outline-none focus:border-green-500"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-green-500"
                     />
                   </div>
 
@@ -1591,7 +1591,7 @@ return (
                           Number(e.target.value)
                         )
                       }
-                      className="mt-1 w-full rounded-xl border px-3 py-2 outline-none focus:border-green-500"
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-green-500"
                     />
                   </div>
 
@@ -1625,7 +1625,7 @@ return (
           value={notas}
           onChange={(e) => setNotas(e.target.value)}
           placeholder="Ej. Compra semanal"
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
         />
       </div>
 
@@ -1637,7 +1637,7 @@ return (
   </p>
 
   <div className="mt-3 space-y-3">
-    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition hover:bg-slate-50">
+    <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 p-4 transition hover:bg-slate-50">
       <input
         type="radio"
         name="formaPagoCompra"
@@ -1659,7 +1659,7 @@ return (
     </label>
 
     <label
-      className={`flex items-start gap-3 rounded-2xl border p-4 transition ${
+      className={`flex items-start gap-3 rounded-2xl border border-slate-200 p-4 transition ${
         sesionCaja
           ? "cursor-pointer hover:bg-slate-50"
           : "cursor-not-allowed bg-slate-50 opacity-60"
@@ -1696,7 +1696,7 @@ return (
 
       {/* TOTAL */}
 
-      <div className="mt-7 flex items-center justify-between border-t pt-5">
+      <div className="mt-7 flex items-center justify-between border-t border-slate-200 pt-5">
         <div>
           <p className="text-sm text-slate-500">
             Total de la compra
@@ -1718,7 +1718,7 @@ return (
         <button
           type="button"
           onClick={() => setMostrarNuevaCompra(false)}
-          className="rounded-xl border px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
+          className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
         >
           Cancelar
         </button>
@@ -1780,7 +1780,7 @@ return (
             setNombreProveedor(e.target.value)
           }
           placeholder="Ej. Abarrotes La Central"
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
         />
       </div>
 
@@ -1796,7 +1796,7 @@ return (
             setTelefonoProveedor(e.target.value)
           }
           placeholder="Ej. 55 1234 5678"
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
         />
       </div>
 
@@ -1812,7 +1812,7 @@ return (
             setEmailProveedor(e.target.value)
           }
           placeholder="proveedor@ejemplo.com"
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
         />
       </div>
 
@@ -1821,7 +1821,7 @@ return (
           type="button"
           onClick={() => setMostrarNuevoProveedor(false)}
           disabled={guardandoProveedor}
-          className="rounded-xl border px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           Cancelar
         </button>
@@ -1892,7 +1892,7 @@ return (
             setNombreNuevoProducto(e.target.value)
           }
           placeholder="Ej. Doritos Nacho"
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
         />
       </div>
 
@@ -1910,7 +1910,7 @@ return (
             setCodigoNuevoProducto(e.target.value)
           }
           placeholder="Opcional"
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
         />
       </div>
 
@@ -1931,7 +1931,7 @@ return (
               setCostoNuevoProducto(e.target.value)
             }
             placeholder="0.00"
-            className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
           />
         </div>
 
@@ -1949,7 +1949,7 @@ return (
               setPrecioNuevoProducto(e.target.value)
             }
             placeholder="0.00"
-            className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
           />
         </div>
       </div>
@@ -1966,7 +1966,7 @@ return (
           type="button"
           onClick={() => setMostrarNuevoProducto(false)}
           disabled={guardandoProducto}
-          className="rounded-xl border px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           Cancelar
         </button>
@@ -2052,19 +2052,19 @@ return (
         </p>
 
         {cargandoDetalle ? (
-          <div className="mt-4 rounded-2xl border p-8 text-center text-sm text-slate-500">
+          <div className="mt-4 rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
             Cargando productos...
           </div>
         ) : itemsDetalle.length === 0 ? (
-          <div className="mt-4 rounded-2xl border p-8 text-center text-sm text-slate-500">
+          <div className="mt-4 rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
             Esta compra no tiene productos.
           </div>
         ) : (
-          <div className="mt-3 overflow-hidden rounded-2xl border">
+          <div className="mt-3 overflow-hidden rounded-2xl border border-slate-200">
             {itemsDetalle.map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-5 border-b px-5 py-4 last:border-b-0"
+                className="flex items-center justify-between gap-5 border-b border-slate-200 px-5 py-4 last:border-b-0"
               >
                 <div>
                   <p className="font-semibold">
@@ -2088,7 +2088,7 @@ return (
 
       {/* TOTAL */}
 
-      <div className="mt-7 flex items-center justify-between border-t pt-5">
+      <div className="mt-7 flex items-center justify-between border-t border-slate-200 pt-5">
         <span className="text-lg font-bold">
           Total
         </span>
@@ -2103,7 +2103,7 @@ return (
       {/* NOTAS */}
 
 {compraSeleccionada.notes && (
-  <div className="mt-6 rounded-2xl border p-5">
+  <div className="mt-6 rounded-2xl border border-slate-200 p-5">
     <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
       Notas
     </p>
@@ -2117,7 +2117,7 @@ return (
 {/* ACCIONES */}
 
 {compraSeleccionada.status === "completed" && (
-  <div className="mt-6 border-t pt-6">
+  <div className="mt-6 border-t border-slate-200 pt-6">
     <button
       type="button"
       onClick={abrirDevolucion}
@@ -2203,7 +2203,7 @@ return (
         {itemsDevolucion.map((item) => (
           <div
             key={item.purchase_item_id}
-            className="rounded-2xl border p-5"
+            className="rounded-2xl border border-slate-200 p-5"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -2300,14 +2300,14 @@ return (
                     )
                   );
                 }}
-                className="mt-2 w-full rounded-xl border px-4 py-3 outline-none transition focus:border-green-500 disabled:bg-slate-100 disabled:text-slate-400"
+                className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-green-500 disabled:bg-slate-100 disabled:text-slate-400"
               />
             </div>
 
             {/* SUBTOTAL */}
 
             {item.quantity_to_return > 0 && (
-              <div className="mt-4 flex items-center justify-between border-t pt-4">
+              <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4">
                 <span className="text-sm text-slate-500">
                   Subtotal devolución
                 </span>
@@ -2346,7 +2346,7 @@ return (
 
 {confirmandoDevolucion && (
   <div className="mt-6 space-y-5">
-    <div className="rounded-2xl border bg-slate-50 p-5">
+    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
       <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
         Resumen de devolución
       </p>
@@ -2397,7 +2397,7 @@ return (
         }
         placeholder="Ej. Mercancía dañada, producto incorrecto..."
         rows={3}
-        className="mt-2 w-full resize-none rounded-xl border px-4 py-3 outline-none transition focus:border-green-500"
+        className="mt-2 w-full resize-none rounded-xl border border-slate-300 px-4 py-3 outline-none transition focus:border-green-500"
       />
     </div>
 
@@ -2409,7 +2409,7 @@ return (
       </p>
 
       <div className="mt-3 space-y-3">
-        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition hover:bg-slate-50">
+        <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-slate-200 p-4 transition hover:bg-slate-50">
           <input
             type="radio"
             name="reembolsoDevolucion"
@@ -2433,7 +2433,7 @@ return (
         </label>
 
         <label
-          className={`flex items-start gap-3 rounded-2xl border p-4 transition ${
+          className={`flex items-start gap-3 rounded-2xl border border-slate-200 p-4 transition ${
             sesionCaja
               ? "cursor-pointer hover:bg-slate-50"
               : "cursor-not-allowed bg-slate-50 opacity-60"
@@ -2479,7 +2479,7 @@ return (
     <button
       type="button"
       onClick={() => setMostrarDevolucion(false)}
-      className="rounded-xl border px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
+      className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
     >
       Cancelar
     </button>
@@ -2503,7 +2503,7 @@ return (
       onClick={() =>
         setConfirmandoDevolucion(false)
       }
-      className="rounded-xl border px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+      className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
     >
       Volver
     </button>
@@ -2580,7 +2580,7 @@ return (
           onClick={() =>
             setMostrarCancelarCompra(false)
           }
-          className="rounded-xl border px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           Volver
         </button>
