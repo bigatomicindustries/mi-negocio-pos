@@ -151,7 +151,7 @@ export default function Navbar() {
       .pos-sidebar a,.pos-sidebar button { -webkit-tap-highlight-color:transparent; }
       .pos-sidebar :focus-visible,.pos-topbar :focus-visible { outline:2px solid #34d399; outline-offset:2px; }
       .pos-brand-row { display:flex; align-items:center; gap:8px; min-height:38px; margin-bottom:10px; }
-      .pos-brand { display:flex; align-items:center; gap:10px; min-width:0; flex:1; color:#22C55E; font-weight:800; font-size:15px; letter-spacing:.09em; text-transform:uppercase; }
+      .pos-brand { display:flex; align-items:center; justify-content:center; text-align:center; gap:10px; min-width:0; flex:1; color:#22C55E; font-weight:800; font-size:15px; letter-spacing:.09em; text-transform:uppercase; }
       .pos-brand-mark { display:none; background:#123A25; border-radius:10px; color:#BBF7D0; width:38px; height:38px; align-items:center; justify-content:center; flex:none; letter-spacing:0; }
       .pos-brand .pos-side-text { overflow-wrap:anywhere; }
       .pos-side-link { display:flex; align-items:center; gap:10px; min-height:40px; border-radius:9px; padding:9px 10px; color:#dbe5ef; font-weight:550; line-height:1.3; text-decoration:none; }
@@ -219,6 +219,9 @@ export default function Navbar() {
         .pos-backdrop[data-mobile-open="true"] { display:block; position:fixed; inset:0; z-index:55; background:rgba(15,23,42,.55); }
         html:has(#pos-sidebar[data-mobile-open="true"]),body:has(#pos-sidebar[data-mobile-open="true"]) { overflow:hidden; }
         .pos-topbar { padding-inline:12px; }
+        .pos-brand-row { display:grid; grid-template-columns:40px minmax(0,1fr) 40px; }
+        .pos-brand-row .pos-brand { grid-column:2; }
+        .pos-brand-row .pos-mobile-close { grid-column:3; }
       }
       @media (prefers-reduced-motion:no-preference) {
         @media (max-width:1099px) { .pos-sidebar { transition:transform .2s ease,visibility .2s; } }
