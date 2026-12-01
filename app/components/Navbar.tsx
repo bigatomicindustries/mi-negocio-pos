@@ -146,7 +146,7 @@ export default function Navbar() {
 
   return <>
     <style>{`
-      .pos-sidebar { position:fixed; inset:0 auto 0 0; width:248px; height:100dvh; z-index:60; background:#111b2b; color:#e2e8f0; display:flex; flex-direction:column; padding:14px 12px; border-right:1px solid #263449; font-size:14px; }
+      .pos-sidebar { position:fixed; inset:0 auto 0 0; width:248px; height:100dvh; z-index:60; background:#06140E; color:#e2e8f0; display:flex; flex-direction:column; padding:14px 12px; border-right:1px solid #263449; font-size:14px; }
       .pos-sidebar svg,.pos-topbar svg { flex-shrink:0; }
       .pos-sidebar a,.pos-sidebar button { -webkit-tap-highlight-color:transparent; }
       .pos-sidebar :focus-visible,.pos-topbar :focus-visible { outline:2px solid #34d399; outline-offset:2px; }
