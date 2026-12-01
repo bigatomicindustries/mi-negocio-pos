@@ -387,7 +387,7 @@ const cajaActual = sesiones.find(
 
       await cargarHistorial(branchId);
     }}
-    className="w-full rounded-xl border bg-white px-4 py-3 outline-none focus:border-green-500 md:min-w-72"
+    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-green-500 md:min-w-72"
   >
     {sucursalesHistorial.map((sucursal) => (
       <option
@@ -424,7 +424,7 @@ const cajaActual = sesiones.find(
 
         <div className="mt-10 grid gap-5 md:grid-cols-3">
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-700">
               Sesiones registradas
             </p>
@@ -434,7 +434,7 @@ const cajaActual = sesiones.find(
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-700">
               Cajas cerradas
             </p>
@@ -456,7 +456,7 @@ const cajaActual = sesiones.find(
     }
   }}
   disabled={!cajaActual}
-  className={`rounded-2xl border bg-white p-6 text-left transition ${
+  className={`rounded-2xl border border-slate-200 bg-white p-6 text-left transition ${
     cajaActual
       ? "cursor-pointer hover:border-green-300 hover:shadow-md"
       : "cursor-default"
@@ -491,9 +491,9 @@ const cajaActual = sesiones.find(
 
         {/* HISTORIAL */}
 
-        <div className="mt-8 overflow-hidden rounded-2xl border bg-white">
+        <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
-          <div className="grid grid-cols-6 gap-4 border-b bg-slate-50 px-6 py-4 text-xs font-semibold uppercase tracking-wide text-slate-700">
+          <div className="grid grid-cols-6 gap-4 border-b border-slate-200 bg-slate-50 px-6 py-4 text-xs font-semibold uppercase tracking-wide text-slate-700">
             <div>Apertura</div>
             <div>Cierre</div>
             <div>Ventas</div>
@@ -531,7 +531,7 @@ return (
   <div
     key={sesion.id}
     onClick={() => setSesionSeleccionada(sesion)}
-    className="grid cursor-pointer grid-cols-6 gap-4 border-b px-6 py-5 transition hover:bg-slate-50 last:border-b-0"
+    className="grid cursor-pointer grid-cols-6 gap-4 border-b border-slate-200 px-6 py-5 transition hover:bg-slate-50 last:border-b-0"
   >
                   <div className="text-sm text-slate-700">
                     {formatoFecha(sesion.opened_at)}
@@ -836,7 +836,7 @@ const salidasCaja = movimientosSesion
       </span>
     </div>
 
-    <div className="border-t pt-3">
+    <div className="border-t border-slate-200 pt-3">
       <div className="flex justify-between">
         <span className="font-bold text-slate-900">
           Utilidad bruta
@@ -881,7 +881,7 @@ const salidasCaja = movimientosSesion
               </strong>
             </div>
 
-            <div className="border-t pt-3">
+            <div className="border-t border-slate-200 pt-3">
               <div className="flex justify-between">
                 <span className="font-semibold">
                   Efectivo neto
@@ -939,7 +939,7 @@ const salidasCaja = movimientosSesion
                   </strong>
                 </div>
 
-                <div className="flex justify-between border-t pt-3">
+                <div className="flex justify-between border-t border-slate-200 pt-3">
                   <span className="font-bold">
                     Diferencia
                   </span>
@@ -972,7 +972,7 @@ const salidasCaja = movimientosSesion
     Movimientos de caja
   </p>
 
-  <div className="mt-4 overflow-hidden rounded-2xl border">
+  <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200">
     {movimientosSesion.length === 0 ? (
       <div className="p-6 text-center text-sm text-slate-700">
         No hubo entradas o salidas adicionales.
@@ -981,7 +981,7 @@ const salidasCaja = movimientosSesion
       movimientosSesion.map((movimiento) => (
         <div
           key={movimiento.id}
-          className="flex items-center justify-between border-b px-5 py-4 last:border-b-0"
+          className="flex items-center justify-between border-b border-slate-200 px-5 py-4 last:border-b-0"
         >
           <div>
             <p className="font-semibold text-slate-900">
@@ -1036,7 +1036,7 @@ const salidasCaja = movimientosSesion
             Ventas de esta caja
           </p>
 
-          <div className="mt-4 overflow-hidden rounded-2xl border">
+          <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200">
             {ventasSesion.length === 0 ? (
               <div className="p-6 text-center text-sm text-slate-700">
                 No hay ventas vinculadas a esta sesión.
@@ -1046,7 +1046,7 @@ const salidasCaja = movimientosSesion
               <div
   key={venta.id}
   onClick={() => setVentaSeleccionada(venta)}
-  className="flex cursor-pointer items-center justify-between border-b px-5 py-4 transition hover:bg-slate-50 last:border-b-0"
+  className="flex cursor-pointer items-center justify-between border-b border-slate-200 px-5 py-4 transition hover:bg-slate-50 last:border-b-0"
 >
                   <div>
                     <p className="font-semibold">
