@@ -311,7 +311,7 @@ setSucursalesAdmin(
           </div>
 
           {suscripcion && (
-            <div className="rounded-2xl border bg-white px-5 py-4">
+            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4">
               <p className="text-sm text-slate-500">
                 Plan {suscripcion.plan_name}
               </p>
@@ -334,7 +334,7 @@ setSucursalesAdmin(
           {sucursalesAdmin.map((sucursal) => (
             <div
               key={sucursal.id}
-              className="flex flex-col justify-between gap-4 rounded-2xl border bg-white p-6 sm:flex-row sm:items-center"
+              className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center"
             >
               <div>
                 <div className="flex flex-wrap items-center gap-2">
