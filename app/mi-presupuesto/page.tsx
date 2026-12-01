@@ -7,7 +7,8 @@ import CardsPanel from "./CardsPanel";
 import PeriodControls from "./PeriodControls";
 import MovementDetail from "./MovementDetail";
 import MovementForm from "./MovementForm";
-import { kinds, localDate, money, periodBounds, summarize, type Kind, type Period, type Summary } from "./budget";
+import BudgetDashboard from "./BudgetDashboard";
+import { kinds, localDate, money, periodBounds, type Kind, type Period, type Summary } from "./budget";
 import "./budget.css";
 
 const views = ["Inicio", "Metas", "Tarjetas", "Historial"] as const;
@@ -92,7 +93,6 @@ function PersonalBudget({ owner }: { owner: string }) {
   }
 
   const data = result?.key === key ? result.data : null;
-  const totals = summarize(data?.entries ?? []);
   const history = data?.entries.filter(entry => filter === "Todos" || entry.kind === filter);
   const periodControls = <PeriodControls period={period} day={day} onPeriod={setPeriod} onDay={setDay} />;
   const loadStatus = result?.key === key
@@ -108,24 +108,15 @@ function PersonalBudget({ owner }: { owner: string }) {
         }}>{item.toUpperCase()}</button>)}
       </nav>
     </div>
-    <div className="layout" hidden={view !== "Inicio"}>
-      <aside><MovementForm cards={result?.data?.cards.filter(card => !card.archived_at) ?? []} owner={owner} goals={result?.data?.goals.filter(goal => !goal.completed_at) ?? []} onSave={refresh} /></aside>
-        <section className="panel">
-          <div className="summary-heading">
-            <h2>Resumen del periodo</h2>
-            {periodControls}
-          </div>
-          {data ? <>
-            <div className="metrics">{[["Ingresos", totals.income], ["Gastos", totals.expense], ["Ahorro apartado", totals.savings], ["Disponible del periodo", totals.available]].map(([label, value]) =>
-              <div key={label}><small>{label}</small><strong>{money(Number(value))}</strong></div>)}</div>
-            <h3>¿En qué estoy gastando?</h3>
-            {totals.ranking.length ? totals.ranking.map(item => <div className="category" key={item.name}>
-              <div className="row"><span>{item.name}</span><span>{money(item.amount)} · {item.percent.toFixed(1)}%</span></div>
-              <progress aria-label={item.name} max={100} value={item.percent} />
-            </div>) : <p>Aún no hay gastos en este periodo.</p>}
-          </> : loadStatus}
-        </section>
-    </div>
+    <section className="budget-home" hidden={view !== "Inicio"} aria-labelledby="budget-summary-title">
+      <div className="dashboard-heading">
+        <h2 id="budget-summary-title">Resumen del periodo</h2>
+        <MovementForm cards={result?.data?.cards.filter(card => !card.archived_at) ?? []}
+          goals={result?.data?.goals.filter(goal => !goal.completed_at) ?? []} owner={owner} onSave={refresh} />
+      </div>
+      {periodControls}
+      {data ? <BudgetDashboard entries={data.entries} period={period} day={day} /> : loadStatus}
+    </section>
     <section className="panel" hidden={view !== "Metas"}><div className="goal-heading">
         <h2>Mis metas de ahorro</h2>
         <button type="button" className="primary" aria-controls="create-personal-goal" aria-expanded={showGoalForm}
