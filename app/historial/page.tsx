@@ -270,7 +270,7 @@ async function abrirVenta(venta: Venta) {
 
       await cargarVentas(branchId);
     }}
-    className="w-full rounded-xl border bg-white px-4 py-3 outline-none focus:border-green-500 md:max-w-sm"
+    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-green-500 md:max-w-sm"
   >
     {sucursalesHistorial.map((sucursal) => (
       <option
@@ -287,7 +287,7 @@ async function abrirVenta(venta: Venta) {
         </div>
 
         {loading && (
-          <div className="rounded-2xl border bg-white p-8 text-center">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             Cargando ventas...
           </div>
         )}
@@ -299,7 +299,7 @@ async function abrirVenta(venta: Venta) {
         )}
 
         {!loading && !error && ventas.length === 0 && (
-          <div className="rounded-2xl border bg-white p-10 text-center">
+          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
             <p className="font-semibold">
               Todavía no hay ventas
             </p>
@@ -307,9 +307,9 @@ async function abrirVenta(venta: Venta) {
         )}
 
         {!loading && !error && ventas.length > 0 && (
-          <div className="overflow-hidden rounded-2xl border bg-white">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
-<div className="hidden grid-cols-5 border-b bg-slate-50 px-6 py-3 text-xs font-semibold uppercase text-slate-500 md:grid">
+<div className="hidden grid-cols-5 border-b border-slate-200 bg-slate-50 px-6 py-3 text-xs font-semibold uppercase text-slate-500 md:grid">
   <div>Venta</div>
   <div>Fecha</div>
   <div>Método</div>
@@ -321,7 +321,7 @@ async function abrirVenta(venta: Venta) {
   <div
     key={venta.id}
     onClick={() => abrirVenta(venta)}
-    className="grid cursor-pointer gap-3 border-b px-6 py-5 transition hover:bg-slate-50 last:border-b-0 md:grid-cols-5 md:items-center"
+    className="grid cursor-pointer gap-3 border-b border-slate-200 px-6 py-5 transition hover:bg-slate-50 last:border-b-0 md:grid-cols-5 md:items-center"
   >
                 <div>
                   <p className="font-semibold">
