@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
-import { localDate, money, savingsConcept, type Entry } from "./budget";
+import { categories, localDate, money, savingsConcept, type Entry } from "./budget";
 
 export default function MovementDetail({ entry, owner, category, card, onSave }: {
   entry: Entry; owner: string; category: string; card?: string; onSave: () => void;
@@ -10,6 +10,8 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
   const local = localDate(new Date(entry.occurred_at));
   const [date, setDate] = useState(entry.date_only ?? local.slice(0, 10));
   const [time, setTime] = useState(entry.date_only ? "" : local.slice(11));
+  const [amount, setAmount] = useState(String(entry.amount));
+  const [selectedCategory, setSelectedCategory] = useState(entry.category);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
@@ -18,6 +20,8 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
   function open() {
     setDate(entry.date_only ?? local.slice(0, 10));
     setTime(entry.date_only ? "" : local.slice(11));
+    setAmount(String(entry.amount));
+    setSelectedCategory(entry.category);
     setNotice("");
     setConfirmDelete(false);
     setEditing(true);
@@ -40,18 +44,28 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value < 0.01 || value > 999999999999.99 || !/^\d+(?:\.\d{1,2})?$/.test(amount)) {
+      setNotice("Introduce un monto válido, mayor que cero y con hasta dos decimales.");
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
-      const instant = new Date(date + "T" + (time || "12:00"));
+      const dateChanged = date !== (entry.date_only ?? local.slice(0, 10)) || time !== (entry.date_only ? "" : local.slice(11));
       const { error } = await supabase.from("personal_entries").update({
-        occurred_at: instant.toISOString(), date_only: time ? null : date,
+        amount,
+        ...(entry.kind === "Gasto" ? { category: selectedCategory } : {}),
+        ...(dateChanged ? {
+          occurred_at: new Date(date + "T" + (time || "12:00")).toISOString(),
+          date_only: time ? null : date,
+        } : {}),
       }).eq("id", entry.id).eq("owner_id", owner).select("id").single();
       if (error) throw error;
       dialog.current?.close();
       onSave();
     } catch {
-      setNotice("No se pudo guardar la fecha del movimiento.");
+      setNotice("No se pudieron guardar los cambios del movimiento. Revisa los datos e inténtalo de nuevo.");
     } finally { setBusy(false); }
   }
   const title = entry.kind === "Ahorro" ? savingsConcept(entry.goal_id ? category : undefined)
@@ -65,7 +79,7 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
       <strong data-kind={entry.kind}>{entry.kind === "Gasto" ? "−" : "+"}{money(entry.amount)}</strong></button>
     <dialog ref={dialog} className="card-editor" aria-labelledby={`movement-title-${entry.id}`}
       onCancel={e => { if (busy) e.preventDefault(); }} onClose={() => setEditing(false)}>
-      {editing && <><div className="row"><h2 id={`movement-title-${entry.id}`}>{confirmDelete ? "Eliminar registro" : "Editar fecha y hora"}</h2>
+      {editing && <><div className="row"><h2 id={`movement-title-${entry.id}`}>{confirmDelete ? "Eliminar registro" : "Editar movimiento"}</h2>
         <button type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>✕</button></div>
       <p><b>{title}</b> · {money(entry.amount)}</p>
     {entry.kind === "Ahorro" && entry.concept && entry.concept !== title && <p>{entry.concept}</p>}
@@ -75,6 +89,11 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
         <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Volver</button>
         <button type="button" className="danger" disabled={busy} onClick={remove}>{busy ? "Eliminando…" : "Confirmar eliminación"}</button>
       </div></> : <form onSubmit={save}><fieldset disabled={busy}>
+      <label>Monto (MXN)<input required type="number" inputMode="decimal" min="0.01" max="999999999999.99" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
+      {entry.kind === "Gasto" ? <label>Categoría<select required value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
+        {!categories.includes(entry.category) && <option value={entry.category}>{entry.category}</option>}
+        {categories.map(name => <option key={name} value={name}>{name}</option>)}
+      </select></label> : <label>Categoría<input readOnly value={category} /></label>}
       <label>Fecha del movimiento<input required type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
       <label>Hora (opcional)<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
       {time && <button type="button" onClick={() => setTime("")}>Quitar hora</button>}
