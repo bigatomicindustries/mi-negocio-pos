@@ -642,7 +642,7 @@ const { data, error } = await supabase.rpc(
         {/* RESUMEN */}
         <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Productos
             </p>
@@ -652,7 +652,7 @@ const { data, error } = await supabase.rpc(
             </p>
           </div>
 
-<div className="rounded-2xl border bg-white p-6">
+<div className="rounded-2xl border border-slate-200 bg-white p-6">
   <p className="text-sm text-slate-500">
     Existencias en inventario
   </p>
@@ -679,7 +679,7 @@ const { data, error } = await supabase.rpc(
 </div>
 
 {puedeAdministrar && (
-  <div className="rounded-2xl border bg-white p-6">
+  <div className="rounded-2xl border border-slate-200 bg-white p-6">
     <p className="text-sm text-slate-500">
       Valor del inventario
     </p>
@@ -690,7 +690,7 @@ const { data, error } = await supabase.rpc(
   </div>
 )}
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Stock bajo
             </p>
@@ -715,17 +715,17 @@ const { data, error } = await supabase.rpc(
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar producto o código de barras..."
-            className="w-full rounded-xl border bg-white px-5 py-4 outline-none transition focus:border-green-500"
+            className="w-full rounded-xl border border-slate-300 bg-white px-5 py-4 outline-none transition focus:border-green-500"
           />
         </div>
 
         {/* TABLA */}
-        <div className="mt-6 overflow-hidden rounded-2xl border bg-white">
+        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
           <div className="overflow-x-auto">
             <table className="w-full">
 
-              <thead className="border-b bg-slate-50">
+              <thead className="border-b border-slate-200 bg-slate-50">
                 <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
 
                   <th className="px-6 py-4">
@@ -763,7 +763,7 @@ const { data, error } = await supabase.rpc(
 </tr>
 </thead>
 
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-slate-200">
 
                 {productosFiltrados.map((producto) => {
                   const sinStock = producto.stock === 0;
@@ -924,7 +924,7 @@ const { data, error } = await supabase.rpc(
             }
             placeholder="Ej. Coca Cola 600 ml"
             autoFocus
-            className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
           />
         </div>
 
@@ -944,7 +944,7 @@ const { data, error } = await supabase.rpc(
               })
             }
             placeholder="Opcional"
-            className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
           />
         </div>
 
@@ -968,7 +968,7 @@ const { data, error } = await supabase.rpc(
                 })
               }
               placeholder="0.00"
-              className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
             />
           </div>
 
@@ -989,7 +989,7 @@ const { data, error } = await supabase.rpc(
                 })
               }
               placeholder="0.00"
-              className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
             />
           </div>
 
@@ -1035,7 +1035,7 @@ const { data, error } = await supabase.rpc(
                 })
               }
               placeholder={nuevoProducto.sale_unit === "kg" ? "0.000" : "5"}
-              className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
             />
           </div>
 
@@ -1056,7 +1056,7 @@ const { data, error } = await supabase.rpc(
                 })
               }
               placeholder={nuevoProducto.sale_unit === "kg" ? "0.000" : "5"}
-              className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
             />
           </div>
 
@@ -1129,7 +1129,7 @@ const { data, error } = await supabase.rpc(
                 name: e.target.value,
               })
             }
-            className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
           />
         </div>
 
@@ -1148,7 +1148,7 @@ const { data, error } = await supabase.rpc(
               })
             }
             placeholder="Opcional"
-            className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
           />
         </div>
 
@@ -1170,7 +1170,7 @@ const { data, error } = await supabase.rpc(
                   cost_price: e.target.value,
                 })
               }
-              className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
             />
           </div>
 
@@ -1190,7 +1190,7 @@ const { data, error } = await supabase.rpc(
                   sale_price: e.target.value,
                 })
               }
-              className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
             />
           </div>
 
@@ -1232,7 +1232,7 @@ const { data, error } = await supabase.rpc(
                 minimum_stock: e.target.value,
               })
             }
-            className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
           />
         </div>
 
@@ -1324,7 +1324,7 @@ const { data, error } = await supabase.rpc(
           }
           placeholder="Ej. -2 o 3"
           autoFocus
-          className="mt-2 w-full rounded-xl border px-5 py-4 text-xl font-semibold outline-none focus:border-amber-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-5 py-4 text-xl font-semibold outline-none focus:border-amber-500"
         />
 
         <p className="mt-2 text-xs text-slate-400">
@@ -1344,7 +1344,7 @@ const { data, error } = await supabase.rpc(
             setMotivoAjuste(e.target.value)
           }
           placeholder="Ej. Merma, daño, conteo físico..."
-          className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-amber-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-amber-500"
         />
       </div>
 
@@ -1354,7 +1354,7 @@ const { data, error } = await supabase.rpc(
   (productoAjustando.sale_unit === "kg" ||
     Number.isInteger(Number(cantidadAjuste))) && (
 
-          <div className="mt-5 rounded-xl border bg-slate-50 p-4">
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
 
             <div className="flex justify-between text-sm text-slate-500">
               <span>Stock actual</span>
@@ -1376,7 +1376,7 @@ const { data, error } = await supabase.rpc(
               </span>
             </div>
 
-            <div className="mt-3 border-t pt-3">
+            <div className="mt-3 border-t border-slate-200 pt-3">
               <div className="flex justify-between font-bold">
                 <span>Stock resultante</span>
 
@@ -1465,7 +1465,7 @@ placeholder={
     : "Ej. 24"
 }
           autoFocus
-          className="mt-2 w-full rounded-xl border px-5 py-4 text-xl font-semibold outline-none transition focus:border-green-500"
+          className="mt-2 w-full rounded-xl border border-slate-300 px-5 py-4 text-xl font-semibold outline-none transition focus:border-green-500"
         />
       </div>
 
@@ -1487,7 +1487,7 @@ placeholder={
               </span>
             </div>
 
-            <div className="mt-3 border-t pt-3">
+            <div className="mt-3 border-t border-slate-200 pt-3">
               <div className="flex justify-between font-bold text-slate-900">
                 <span>Nuevo stock</span>
                 <span>
