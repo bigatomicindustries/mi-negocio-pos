@@ -8,745 +8,250 @@ import { supabase } from "@/lib/supabase";
 import { isBusinessPlan } from "@/lib/branch-plan";
 import { nombreRol } from "@/lib/roles";
 
-const opciones = [
-  {
-    nombre: "Inicio",
-    href: "/",
-    descripcion: "Resumen general de tu negocio",
-  },
-  {
-    nombre: "Ventas",
-    href: "/ventas",
-    descripcion: "Registra y cobra tus ventas",
-  },
-  {
-    nombre: "Inventario",
-    href: "/inventario",
-    descripcion: "Consulta productos y existencias",
-  },
-  {
-    nombre: "Caja",
-    href: "/caja",
-    descripcion: "Aperturas, movimientos y cierre",
-  },
-  {
-    nombre: "CRM",
-    href: "/crm",
-    descripcion: "Contactos, oportunidades y seguimientos",
-  },
-];
+const icons = {
+  home: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  cart: "M2 3h3l3 12h12l2-9H6M9 21h.01M19 21h.01",
+  wallet: "M3 6h16a2 2 0 0 1 2 2v11H5a2 2 0 0 1-2-2V6l14-3v3M21 11h-5a2 2 0 0 0 0 4h5M16 13h.01",
+  history: "M3 12a9 9 0 1 0 3-7M3 4v5h5M12 7v5l3 2",
+  box: "m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9",
+  truck: "M3 5h12v13H3zM15 9h4l3 4v5h-7M7 18v2M18 18v2",
+  movement: "M4 6h16M4 12h16M4 18h10M17 16l3 2-3 2",
+  arrows: "M3 7h17l-4-4M20 7l-4 4M21 17H4l4-4M4 17l4 4",
+  users: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8",
+  budget: "M4 4h16v16H4zM8 15v2M12 10v7M16 7v10",
+  store: "M3 10l2-6h14l2 6M3 10v2a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0v-2H3M5 15v6h14v-6M10 21v-5h4v5",
+  badge: "M4 4h16v16H4zM8 16a4 4 0 0 1 8 0M12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM10 2h4l1 3 3 1 3-1 2 4-2 3 2 3-2 4-3-1-3 1-1 3h-4l-1-3-3-1-3 1-2-4 2-3-2-3 2-4 3 1 3-1z",
+  device: "M6 2h12v20H6zM10 18h4",
+  plan: "M3 5h18v14H3zM3 10h18M7 15h4",
+  shield: "M12 2 3 6v6c0 5 9 10 9 10s9-5 9-10V6l-9-4ZM8 12l3 3 5-6",
+  panel: "M3 4h18v16H3zM9 4v16M16 9l-3 3 3 3",
+  menu: "M3 6h18M3 12h18M3 18h18",
+  close: "M6 6l12 12M18 6 6 18",
+  logout: "M10 17l5-5-5-5M15 12H3M15 3h6v18h-6",
+  chevron: "m8 10 4 4 4-4",
+} as const;
+
+type IconName = keyof typeof icons;
+type NavItem = { href: string; name: string; icon: IconName; visible?: boolean };
+
+function Icon({ name }: { name: IconName }) {
+  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]} /></svg>;
+}
+
+function isCurrent(pathname: string, href: string) {
+  if (href === "/") return pathname === "/";
+  if (href === "/configuracion/pagos") return pathname === "/configuracion" || pathname.startsWith("/configuracion/");
+  return pathname === href || pathname.startsWith(href + "/");
+}
 
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { perfil, negocio, sucursales, sucursalActiva, cambiarSucursal, cargandoSucursales,
+    cerrarSesion, puedeAdministrar, esPlatformAdmin } = useAuth();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [businessConSucursales, setBusinessConSucursales] = useState<string | null>(null);
+  const sidebar = useRef<HTMLElement>(null);
+  const mobileToggle = useRef<HTMLButtonElement>(null);
+  const closeMobile = () => setMobileOpen(false);
+  const admin = perfil?.role === "admin";
+  const businessName = negocio?.name || "Mi Negocio";
+  const accountName = esPlatformAdmin ? "SUPERADMIN" : perfil?.full_name || "Mi cuenta";
 
-const {
-  perfil,
-  negocio,
-  sucursales,
-  sucursalActiva,
-  cambiarSucursal,
-  cargandoSucursales,
-  cerrarSesion,
-  puedeAdministrar,
-  esPlatformAdmin,
-} = useAuth();
-
-  const [mostrarMas, setMostrarMas] = useState(false);
-  const [mostrarUsuario, setMostrarUsuario] = useState(false);
-
-const menuMasRef = useRef<HTMLDivElement>(null);
-const menuUsuarioRef = useRef<HTMLDivElement>(null);
-
-const menuMasMovilRef = useRef<HTMLDivElement>(null);
-const menuUsuarioMovilRef = useRef<HTMLDivElement>(null);
-
-useEffect(() => {
-  function cerrarMenu(event: MouseEvent) {
-    const target = event.target as Node;
-
-    const dentroMenuMasDesktop =
-      menuMasRef.current?.contains(target);
-
-    const dentroMenuMasMovil =
-      menuMasMovilRef.current?.contains(target);
-
-    if (
-      !dentroMenuMasDesktop &&
-      !dentroMenuMasMovil
-    ) {
-      setMostrarMas(false);
+  useEffect(() => {
+    let vigente = true;
+    if (admin && negocio?.id) {
+      supabase.rpc("get_my_subscription").then(({ data }) => {
+        if (vigente) setBusinessConSucursales(isBusinessPlan(data?.[0]?.plan_slug) ? negocio.id : null);
+      });
     }
+    return () => { vigente = false; };
+  }, [admin, perfil?.id, negocio?.id, pathname]);
 
-    const dentroUsuarioDesktop =
-      menuUsuarioRef.current?.contains(target);
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const media = window.matchMedia("(min-width: 1100px)");
+    const onResize = () => { if (media.matches) setMobileOpen(false); };
+    const onBack = () => setMobileOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+        mobileToggle.current?.focus();
+      } else if (event.key === "Tab") {
+        const nodes = Array.from(sidebar.current?.querySelectorAll<HTMLElement>("a[href],button:not([disabled]),select:not([disabled])") || [])
+          .filter(node => node.getClientRects().length > 0);
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (!first || !last) return;
+        if (event.shiftKey && (document.activeElement === first || !sidebar.current?.contains(document.activeElement))) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !sidebar.current?.contains(document.activeElement))) {
+          event.preventDefault(); first.focus();
+        }
+      }
+    };
+    sidebar.current?.querySelector<HTMLButtonElement>(".pos-mobile-close")?.focus();
+    media.addEventListener("change", onResize);
+    window.addEventListener("popstate", onBack);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      media.removeEventListener("change", onResize);
+      window.removeEventListener("popstate", onBack);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [mobileOpen]);
 
-    const dentroUsuarioMovil =
-      menuUsuarioMovilRef.current?.contains(target);
-
-    if (
-      !dentroUsuarioDesktop &&
-      !dentroUsuarioMovil
-    ) {
-      setMostrarUsuario(false);
-    }
-  }
-
-  document.addEventListener(
-    "mousedown",
-    cerrarMenu
-  );
-
-  return () => {
-    document.removeEventListener(
-      "mousedown",
-      cerrarMenu
-    );
-  };
-}, []);
-
-  async function manejarCerrarSesion() {
-    setMostrarUsuario(false);
-
+  async function logout() {
+    closeMobile();
     await cerrarSesion();
-
     router.push("/login");
     router.refresh();
   }
 
-  const nombreCuenta = esPlatformAdmin ? "SUPERADMIN" : perfil?.full_name;
-  const primerNombre = esPlatformAdmin ? nombreCuenta :
-  perfil?.full_name?.trim().split(/\s+/)[0] || "Cuenta";
-
-  const encabezadoCuenta = esPlatformAdmin ? (
-    <div className="border-b border-slate-100 pb-1">
-      <Link href="/superadmin" onClick={() => setMostrarUsuario(false)}
-        className="block rounded-xl px-4 py-3 transition hover:bg-green-50">
-        <p className="text-sm font-semibold text-green-700">Administración SaaS</p>
-        <p className="mt-1 text-xs text-slate-500">Gestiona negocios de la plataforma</p>
-      </Link>
-    </div>
-  ) : perfil && (
-    <div className="border-b border-slate-100 px-4 py-3">
-      <p className="font-semibold text-slate-900">{nombreCuenta}</p>
-      <p className="mt-1 text-xs text-slate-500">{nombreRol(perfil.role)}</p>
-    </div>
-  );
-
-  const [businessConSucursales, setBusinessConSucursales] = useState<string | null>(null);
-  useEffect(() => {
-    let vigente = true;
-    setBusinessConSucursales(null);
-    if (perfil?.role === "admin" && negocio?.id) {
-      supabase.rpc("get_my_subscription").then(({ data }) => {
-        if (vigente && isBusinessPlan(data?.[0]?.plan_slug)) setBusinessConSucursales(negocio.id);
-      });
-    }
-    return () => { vigente = false; };
-  }, [perfil?.id, perfil?.role, negocio?.id, pathname]);
-
-  const selectorSucursal = sucursalActiva && sucursales.length > 1 ? (
-      <select
-        value={sucursalActiva.id}
-        onChange={(e) =>
-          cambiarSucursal(e.target.value)
-        }
-        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none transition focus:border-green-400"
-        aria-label="Sucursal activa"
-      >
-        {sucursales.map((sucursal) => (
-          <option
-            key={sucursal.id}
-            value={sucursal.id}
-          >
-            {sucursal.name}
-          </option>
-        ))}
-      </select>
-  ) : null;
-
-  const opcionesCuenta = [
-    { href: "/mi-presupuesto", nombre: "Mi Presupuesto", descripcion: "Gastos, ingresos y metas personales", visible: true },
-    { href: "/sucursales", nombre: "Sucursales", descripcion: "Administra las ubicaciones de tu negocio", visible: perfil?.role === "admin" && !!negocio && businessConSucursales === negocio.id },
-    { href: "/usuarios", nombre: "Empleados", descripcion: "Administra usuarios, roles y accesos", visible: perfil?.role === "admin" },
-    { href: "/configuracion/pagos", nombre: "Configuración", descripcion: "Pagos y transferencias", visible: puedeAdministrar },
-  ].filter(opcion => opcion.visible).map(opcion => (
-    <Link key={opcion.href} href={opcion.href} onClick={() => setMostrarUsuario(false)}
-      aria-current={pathname === opcion.href ? "page" : undefined}
-      className="block rounded-xl px-4 py-3 transition hover:bg-slate-50 aria-[current=page]:bg-slate-100">
-      <p className="text-sm font-semibold text-slate-900">{opcion.nombre}</p>
-      <p className="mt-1 text-xs text-slate-500">{opcion.descripcion}</p>
-    </Link>
-  ));
-
-  return (
-    <header className="sticky top-0 z-40 border-b bg-white/95 backdrop-blur">
-
-{/* ========================= */}
-{/* NAVEGACIÓN MÓVIL */}
-{/* ========================= */}
-
-<div className="md:hidden">
-  <div className="flex w-full items-center justify-between gap-3 px-4 py-3">
-
-    {/* MARCA */}
-
-    <Link
-      href="/"
-      className="min-w-0 shrink"
-      onClick={() => {
-        setMostrarMas(false);
-        setMostrarUsuario(false);
-      }}
-    >
-      <p className="truncate text-sm font-bold uppercase tracking-[0.18em] text-green-600">
-        {negocio?.name || "Mi Negocio"}
-      </p>
-    </Link>
-
-
-    <div className="flex shrink-0 items-center gap-2">
-
-      {/* MENÚ PRINCIPAL */}
-
-      <div
-        ref={menuMasMovilRef}
-        className="relative"
-      >
-        <button
-          type="button"
-          onClick={() => {
-            setMostrarMas((actual) => !actual);
-            setMostrarUsuario(false);
-          }}
-className={`flex h-11 items-center gap-2 rounded-xl border px-3 font-semibold transition ${
-  mostrarMas
-    ? "border-slate-900 bg-slate-900 text-white"
-    : "border-slate-200 bg-white text-slate-700 active:bg-slate-100"
-}`}        >
-          <span
-            aria-hidden="true"
-            className="text-lg leading-none"
-          >
-            ☰
-          </span>
-
-          <span className="text-sm">
-            Más
-          </span>
-
-          <span
-className={`text-xs transition-transform duration-200 ${
-  mostrarMas
-    ? "rotate-180 text-slate-300"
-    : "text-slate-400"
-}`}
-          >
-            ▾
-          </span>
-        </button>
-
-
-
-{mostrarMas && (
-  <div className="fixed left-4 right-4 top-[5.5rem] z-50 max-h-[calc(100dvh-7rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-
-            {opciones.map((opcion) => {
-              const activo =
-                pathname === opcion.href;
-
-              return (
-                <Link
-                  key={opcion.href}
-                  href={opcion.href}
-                  onClick={() =>
-                    setMostrarMas(false)
-                  }
-                  className={`block rounded-xl px-4 py-3 transition ${
-                    activo
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-900 hover:bg-slate-50"
-                  }`}
-                >
-<p className="text-sm font-semibold">
-  {opcion.nombre}
-</p>
-
-<p
-  className={`mt-1 text-xs ${
-    activo ? "text-slate-300" : "text-slate-500"
-  }`}
->
-  {opcion.descripcion}
-</p>
-                </Link>
-              );
-            })}
-
-
-            <div className="my-2 border-t border-slate-100" />
-
-            {/* COMPRAS */}
-
-            {puedeAdministrar && (
-              <Link
-                href="/compras"
-                onClick={() =>
-                  setMostrarMas(false)
-                }
-                className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-              >
-                <p className="text-sm font-semibold text-slate-900">
-                  Compras
-                </p>
-
-                <p className="mt-1 text-xs text-slate-500">
-                  Registra compras de mercancía
-                </p>
-              </Link>
-            )}
-
-
-
-            {/* DISPOSITIVOS */}
-
-{perfil?.role === "admin" && (
-  <Link
-    href="/dispositivos"
-    onClick={() => setMostrarMas(false)}
-    className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-  >
-    <p className="text-sm font-semibold text-slate-900">
-      Dispositivos
-    </p>
-
-    <p className="mt-1 text-xs text-slate-500">
-      Vincula y administra teléfonos y tabletas
-    </p>
-  </Link>
-)}
-
-{/* DISPOSITIVOS */}
-
-{perfil?.role === "admin" && (
-  <Link
-    href="/dispositivos"
-    onClick={() => setMostrarMas(false)}
-    className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-  >
-    <p className="text-sm font-semibold text-slate-900">
-      Dispositivos
-    </p>
-
-    <p className="mt-1 text-xs text-slate-500">
-      Vincula y administra teléfonos y tabletas
-    </p>
-  </Link>
-)}
-
-            <Link
-              href="/historial"
-              onClick={() =>
-                setMostrarMas(false)
-              }
-              className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-            >
-              <p className="text-sm font-semibold text-slate-900">
-                Historial de ventas
-              </p>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Consulta ventas anteriores
-              </p>
-            </Link>
-
-
-            <Link
-              href="/movimientos"
-              onClick={() =>
-                setMostrarMas(false)
-              }
-              className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-            >
-              <p className="text-sm font-semibold text-slate-900">
-                Movimientos
-              </p>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Entradas y ajustes de inventario
-              </p>
-            </Link>
-
-{perfil?.role === "admin" && (
-  <Link
-    href="/transferencias"
-    onClick={() => setMostrarMas(false)}
-    className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-  >
-    <p className="text-sm font-semibold text-slate-900">
-      Transferencias
-    </p>
-
-    <p className="mt-1 text-xs text-slate-500">
-      Envía y recibe inventario entre sucursales
-    </p>
-  </Link>
-)}
-
-            <Link
-              href="/historial-cajas"
-              onClick={() =>
-                setMostrarMas(false)
-              }
-              className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-            >
-              <p className="text-sm font-semibold text-slate-900">
-                Historial de cajas
-              </p>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Aperturas, cierres y arqueos
-              </p>
-            </Link>
-
-
-          </div>
-        )}
-      </div>
-
-
-      {/* MENÚ DEL USUARIO */}
-
-      {perfil && (
-        <div
-          ref={menuUsuarioMovilRef}
-          className="relative"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setMostrarUsuario(
-                (actual) => !actual
-              );
-              setMostrarMas(false);
-            }}
-            aria-label={nombreCuenta}
-            className={`flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 transition active:bg-slate-100 ${esPlatformAdmin ? "" : "max-w-[135px]"}`}
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-green-100 text-sm font-bold text-green-700">
-              {(esPlatformAdmin ? "A" : nombreCuenta)
-                ?.charAt(0)
-                .toUpperCase()}
-            </div>
-
-            <span className={`truncate text-sm font-semibold text-slate-800 ${esPlatformAdmin ? "" : "max-w-[62px]"}`}>
-              {primerNombre}
-            </span>
-
-            <span
-              className={`text-xs text-slate-400 transition-transform duration-200 ${
-                mostrarUsuario
-                  ? "rotate-180"
-                  : ""
-              }`}
-            >
-              ▾
-            </span>
-          </button>
-
-
-          {mostrarUsuario && (
-            <div className="absolute right-0 top-full z-50 mt-2 w-[min(17rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-
-              {encabezadoCuenta}
-
-
-              {opcionesCuenta}
-              {perfil.role === "admin" && (
-                <Link
-                  href="/plan"
-                  onClick={() =>
-                    setMostrarUsuario(false)
-                  }
-                  className="mt-2 block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-                >
-                  <p className="text-sm font-semibold text-slate-900">
-                    Plan y uso
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Consulta tu plan y límites
-                  </p>
-                </Link>
-              )}
-
-
-              <button
-                type="button"
-                onClick={manejarCerrarSesion}
-                className="mt-2 w-full rounded-xl px-4 py-3 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50"
-              >
-                Cerrar sesión
-              </button>
-
-            </div>
-          )}
-        </div>
-      )}
-
-    </div>
-  </div>
-  {selectorSucursal && <div className="px-4 pb-2">{selectorSucursal}</div>}
-</div>
-<div className="mx-auto hidden w-full max-w-7xl items-center justify-between gap-6 px-6 py-4 md:flex">
-      <div className="flex min-w-0 items-center gap-4">
-        {/* MARCA */}
-
-        <Link
-          href="/"
-          className="shrink-0"
-        >
-<p className="max-w-[220px] truncate text-base font-bold uppercase tracking-[0.18em] text-green-600">
-  {negocio?.name || "Mi Negocio"}
-</p>
-        </Link>
-
-{/* SUCURSAL ACTIVA */}
-
-<div className="min-w-[150px]">
-  {cargandoSucursales ? (
-    <p className="text-xs text-slate-400">
-      Cargando sucursal...
-    </p>
-  ) : sucursalActiva ? (
-    sucursales.length > 1 ? (
-      selectorSucursal
-    ) : (
-      <div className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2">
-        <p className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
-          Sucursal
-        </p>
-
-        <p className="max-w-[160px] truncate text-sm font-semibold text-slate-700">
-          {sucursalActiva.name}
-        </p>
-      </div>
-    )
-  ) : null}
-</div>
-
-      </div>
-
-        {/* NAVEGACIÓN */}
-
-<nav className="flex items-center gap-1">         {opciones.map((opcion) => {
-            const activo = pathname === opcion.href;
-
-            return (
-              <Link
-                key={opcion.href}
-                href={opcion.href}
-                className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition ${
-                  activo
-                    ? "bg-slate-900 text-white"
-                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                }`}
-              >
-                {opcion.nombre}
-              </Link>
-            );
-          })}
-
-{/* MÁS */}
-
-<div
-  ref={menuMasRef}
-  className="relative"
->
-  <button
-    type="button"
-    onClick={() => {
-      setMostrarMas(!mostrarMas);
-      setMostrarUsuario(false);
-    }}
-    className={`whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition ${
-      mostrarMas ||
-      pathname === "/compras" ||
-      pathname === "/historial" ||
-      pathname === "/movimientos" ||
-      pathname === "/transferencias" ||
-      pathname === "/historial-cajas" ||
-      pathname === "/dispositivos"
-        ? "bg-slate-900 text-white"
-        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-    }`}
-  >
-    Más
-
-    <span
-      className={`ml-2 inline-block text-xs transition-transform duration-200 ${
-        mostrarMas ? "rotate-180" : "rotate-0"
-      }`}
-    >
-      ▾
-    </span>
-  </button>
-
-{mostrarMas && (
-  <div className="absolute right-0 top-full z-50 mt-2 w-80 max-h-[calc(100vh-7rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-{puedeAdministrar && (
-  <Link
-    href="/compras"
-    onClick={() => setMostrarMas(false)}
-    className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-  >
-    <p className="text-sm font-semibold text-slate-900">
-      Compras
-    </p>
-
-    <p className="mt-1 text-xs text-slate-500">
-      Registra compras de mercancía
-    </p>
-  </Link>
-)}
-
-
-                <Link
-                  href="/historial"
-                  onClick={() => setMostrarMas(false)}
-                  className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-                >
-                  <p className="text-sm font-semibold text-slate-900">
-                    Historial de ventas
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Consulta ventas anteriores
-                  </p>
-                </Link>
-
-                <Link
-                  href="/movimientos"
-                  onClick={() => setMostrarMas(false)}
-                  className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-                >
-                  <p className="text-sm font-semibold text-slate-900">
-                    Movimientos
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Entradas y ajustes de inventario
-                  </p>
-                </Link>
-
-{perfil?.role === "admin" && (
-  <Link
-    href="/transferencias"
-    onClick={() => setMostrarMas(false)}
-    className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-  >
-    <p className="text-sm font-semibold text-slate-900">
-      Transferencias
-    </p>
-
-    <p className="mt-1 text-xs text-slate-500">
-      Envía y recibe inventario entre sucursales
-    </p>
-  </Link>
-)}
-
-                <Link
-                  href="/historial-cajas"
-                  onClick={() => setMostrarMas(false)}
-                  className="block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-                >
-                  <p className="text-sm font-semibold text-slate-900">
-                    Historial de cajas
-                  </p>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Aperturas, cierres y arqueos
-                  </p>
-                </Link>
-
-
-              </div>
-            )}
-          </div>
-
-          {/* USUARIO */}
-
-          {perfil && (
-            <div
-              ref={menuUsuarioRef}
-              className="relative ml-2"
-            >
-              <button
-                type="button"
-onClick={() => {
-  setMostrarUsuario((actual) => !actual);
-  setMostrarMas(false);
-}}
-                className="flex items-center gap-3 rounded-xl px-3 py-2 text-left transition hover:bg-slate-100"
-              >
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100 font-bold text-green-700">
-                  {(esPlatformAdmin ? "A" : nombreCuenta)
-                    ?.charAt(0)
-                    .toUpperCase()}
-                </div>
-
-                <div className="hidden lg:block">
-                  <p className="text-sm font-semibold text-slate-900">
-                    {nombreCuenta}
-                  </p>
-
-                  {!esPlatformAdmin && <p className="text-xs text-slate-500">
-                    {nombreRol(perfil.role)}
-                  </p>}
-                </div>
-
-                <span className="text-xs text-slate-400">
-                  ▾
-                </span>
-              </button>
-
-              {mostrarUsuario && (
-<div className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-2xl border bg-white p-2 shadow-xl">
-                  {encabezadoCuenta}
-
-                  {opcionesCuenta}
-                  {perfil.role === "admin" && (
-  <Link
-    href="/plan"
-    onClick={() => setMostrarUsuario(false)}
-    className="mt-2 block rounded-xl px-4 py-3 transition hover:bg-slate-50"
-  >
-    <p className="text-sm font-semibold text-slate-900">
-      Plan y uso
-    </p>
-
-    <p className="mt-1 text-xs text-slate-500">
-      Consulta tu plan y límites
-    </p>
-  </Link>
-)}
-
-
-                  <button
-                    type="button"
-                    onClick={manejarCerrarSesion}
-                    className="mt-2 w-full rounded-xl px-4 py-3 text-left text-sm font-semibold text-red-600 transition hover:bg-red-50"
-                  >
-                    Cerrar sesión
-                  </button>
-
-                </div>
-              )}
-            </div>
-          )}
-
-        </nav>
-      </div>
+  const groups: { name: string; items: NavItem[] }[] = [
+    { name: "General", items: [
+      { href: "/", name: "Inicio", icon: "home" },
+      { href: "/ventas", name: "Ventas", icon: "cart" },
+      { href: "/caja", name: "Caja", icon: "wallet" },
+      { href: "/historial", name: "Historial de ventas", icon: "history" },
+      { href: "/historial-cajas", name: "Historial de cajas", icon: "history" },
+    ] },
+    { name: "Operación", items: [
+      { href: "/inventario", name: "Inventario", icon: "box" },
+      { href: "/compras", name: "Compras", icon: "truck", visible: puedeAdministrar },
+      { href: "/movimientos", name: "Movimientos", icon: "movement" },
+      { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: admin },
+    ] },
+    { name: "Crecimiento", items: [
+      { href: "/crm", name: "CRM", icon: "users" },
+    ] },
+    { name: "Personal", items: [
+      { href: "/mi-presupuesto", name: "Mi Presupuesto", icon: "budget" },
+    ] },
+    { name: "Administración", items: [
+      { href: "/sucursales", name: "Sucursales", icon: "store", visible: admin && !!negocio && businessConSucursales === negocio.id },
+      { href: "/usuarios", name: "Empleados", icon: "badge", visible: admin },
+      { href: "/configuracion/pagos", name: "Configuración", icon: "settings", visible: puedeAdministrar },
+      { href: "/dispositivos", name: "Dispositivos", icon: "device", visible: admin },
+      { href: "/plan", name: "Plan y uso", icon: "plan", visible: admin },
+    ] },
+  ];
+  const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(item => item.visible !== false) })).filter(group => group.items.length > 0);
+  const platformItem: NavItem = { href: "/superadmin", name: "Administración SaaS", icon: "shield" };
+  const currentName = [...(esPlatformAdmin ? [platformItem] : []), ...visibleGroups.flatMap(group => group.items)].find(item => isCurrent(pathname, item.href))?.name;
+  function navLink(item: NavItem) {
+    return <Link key={item.href} href={item.href} onClick={closeMobile} title={item.name} aria-label={item.name}
+      aria-current={isCurrent(pathname, item.href) ? "page" : undefined} className="pos-side-link">
+      <Icon name={item.icon} /><span className="pos-side-text">{item.name}</span>
+    </Link>;
+  }
+
+  return <>
+    <style>{`
+      .pos-sidebar { position:fixed; inset:0 auto 0 0; width:248px; height:100dvh; z-index:60; background:#111b2b; color:#e2e8f0; display:flex; flex-direction:column; padding:14px 12px; border-right:1px solid #263449; font-size:14px; }
+      .pos-sidebar svg,.pos-topbar svg { flex-shrink:0; }
+      .pos-sidebar a,.pos-sidebar button { -webkit-tap-highlight-color:transparent; }
+      .pos-sidebar :focus-visible,.pos-topbar :focus-visible { outline:2px solid #34d399; outline-offset:2px; }
+      .pos-brand-row { display:flex; align-items:center; gap:8px; min-height:38px; margin-bottom:10px; }
+      .pos-brand { display:flex; align-items:center; gap:10px; min-width:0; flex:1; color:#36d17c; font-weight:800; font-size:15px; letter-spacing:.09em; text-transform:uppercase; }
+      .pos-brand-mark { display:none; background:#1b4539; border-radius:10px; color:#6ee7a4; width:38px; height:38px; align-items:center; justify-content:center; flex:none; letter-spacing:0; }
+      .pos-brand .pos-side-text { overflow-wrap:anywhere; }
+      .pos-side-link { display:flex; align-items:center; gap:10px; min-height:40px; border-radius:9px; padding:9px 10px; color:#dbe5ef; font-weight:550; line-height:1.3; text-decoration:none; }
+      .pos-side-link:hover,.pos-side-link:focus-visible { background:#243247; color:white; }
+      .pos-side-link[aria-current="page"] { background:#176443; color:white; font-weight:700; }
+      .pos-platform { margin-bottom:10px; }
+      .pos-platform .pos-side-link { border:1px solid #335b4b; background:#1a332f; color:#86efac; }
+      .pos-platform .pos-side-link[aria-current="page"] { background:#176443; color:white; }
+      .pos-branch { background:#202e41; border:1px solid #334257; padding:10px; border-radius:10px; margin-bottom:12px; min-width:0; }
+      .pos-branch-label { color:#aebed0; font-size:11px; font-weight:600; display:block; margin-bottom:5px; }
+      .pos-branch select { display:block; width:100%; min-width:0; font:inherit; font-weight:650; color:#f1f5f9; background:#202e41; border:1px solid #44546a; border-radius:7px; padding:7px 5px; color-scheme:dark; }
+      .pos-branch-name { font-weight:650; color:#f1f5f9; overflow-wrap:anywhere; display:block; }
+      .pos-branch-compact { display:none; width:100%; justify-content:center; padding:10px 0; color:#dbe5ef; border-radius:9px; background:#202e41; margin-bottom:12px; }
+      .pos-side-scroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#455469 transparent; flex:1; padding:0 1px 6px; }
+      .pos-group + .pos-group { margin-top:14px; }
+      .pos-group-title { color:#94a8bd; text-transform:uppercase; font-size:10px; letter-spacing:.08em; font-weight:700; margin:0 0 4px 10px; }
+      .pos-group-links { display:grid; gap:2px; }
+      .pos-account { border-top:1px solid #354257; margin-top:10px; padding-top:10px; }
+      .pos-account-info { display:flex; gap:10px; align-items:center; min-width:0; padding:4px 5px 8px; }
+      .pos-avatar { flex:none; display:grid; place-items:center; border-radius:50%; background:#214d3a; color:#a7f3d0; width:36px; height:36px; font-weight:800; }
+      .pos-account-name { font-size:13px; font-weight:700; color:#f1f5f9; overflow-wrap:anywhere; }
+      .pos-account-role { font-size:11px; color:#9eafc3; }
+      .pos-logout { width:100%; text-align:left; color:#fecaca; background:none; border:0; cursor:pointer; }
+      .pos-topbar { position:sticky; top:0; z-index:40; display:flex; gap:12px; align-items:center; min-height:56px; padding:8px 18px; border-bottom:1px solid #dbe3ed; background:#fff; color:#26354b; }
+      .pos-toggle,.pos-mobile-close { display:grid; place-items:center; width:40px; height:40px; border:1px solid #dbe3ed; border-radius:9px; cursor:pointer; background:#f8fafc; }
+      .pos-toggle:hover { background:#e9eef4; }
+      .pos-mobile-close { border-color:#354257; background:#202e41; color:#e2e8f0; flex:none; }
+      .pos-topbar-name { font-size:14px; font-weight:650; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .pos-desktop-toggle { display:none; }
+      .pos-backdrop { display:none; }
+      @media (min-width:1100px) {
+        body:has(#pos-sidebar) { padding-left:248px; }
+        body:has(#pos-sidebar[data-collapsed="true"]) { padding-left:72px; }
+        .pos-sidebar { z-index:45; }
+        .pos-sidebar[data-collapsed="true"] { width:72px; padding-inline:10px; }
+        .pos-sidebar[data-collapsed="true"] .pos-side-text { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+        .pos-sidebar[data-collapsed="true"] .pos-brand { justify-content:center; }
+        .pos-sidebar[data-collapsed="true"] .pos-brand-mark { display:flex; }
+        .pos-sidebar[data-collapsed="true"] .pos-side-link { justify-content:center; padding-inline:0; }
+        .pos-sidebar[data-collapsed="true"] .pos-group-title { display:none; }
+        .pos-sidebar[data-collapsed="true"] .pos-group + .pos-group { border-top:1px solid #334155; margin-top:8px; padding-top:8px; }
+        .pos-sidebar[data-collapsed="true"] .pos-branch { display:none; }
+        .pos-sidebar[data-collapsed="true"] .pos-branch-compact { display:flex; }
+        .pos-sidebar[data-collapsed="true"] .pos-account-info { justify-content:center; padding-inline:0; }
+        .pos-mobile-toggle,.pos-mobile-close { display:none; }
+        .pos-desktop-toggle { display:grid; }
+      }
+      @media (max-width:1099px) {
+        .pos-sidebar { width:min(290px,calc(100vw - 42px)); transform:translateX(-100%); visibility:hidden; }
+        .pos-sidebar[data-mobile-open="true"] { transform:translateX(0); visibility:visible; }
+        .pos-backdrop[data-mobile-open="true"] { display:block; position:fixed; inset:0; z-index:55; background:rgba(15,23,42,.55); }
+        html:has(#pos-sidebar[data-mobile-open="true"]),body:has(#pos-sidebar[data-mobile-open="true"]) { overflow:hidden; }
+        .pos-topbar { padding-inline:12px; }
+      }
+      @media (prefers-reduced-motion:no-preference) {
+        @media (max-width:1099px) { .pos-sidebar { transition:transform .2s ease,visibility .2s; } }
+      }
+    `}</style>
+    <header className="pos-topbar">
+      <button type="button" className="pos-toggle pos-desktop-toggle" aria-label={collapsed ? "Expandir navegación" : "Contraer navegación"}
+        aria-expanded={!collapsed} aria-controls="pos-sidebar" title={collapsed ? "Expandir navegación" : "Contraer navegación"}
+        onClick={() => setCollapsed(value => !value)}><Icon name="panel" /></button>
+      <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
+        aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button>
+      <span className="pos-topbar-name">{currentName || businessName}</span>
     </header>
-  );
+    <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }} />
+    <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación">
+      <div className="pos-brand-row">
+        <Link href="/" className="pos-brand" onClick={closeMobile} title={businessName} aria-label={businessName}>
+          <span className="pos-brand-mark" aria-hidden="true">{businessName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{businessName}</span>
+        </Link>
+        <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }}><Icon name="close" /></button>
+      </div>
+      {esPlatformAdmin && <div className="pos-platform">{navLink(platformItem)}</div>}
+      <div className="pos-branch">
+        <span className="pos-branch-label">Sucursal actual</span>
+        {cargandoSucursales ? <span className="pos-branch-name">Cargando…</span> : sucursalActiva && sucursales.length > 1 ?
+          <select aria-label="Sucursal activa" value={sucursalActiva.id} onChange={event => cambiarSucursal(event.target.value)}>
+            {sucursales.map(sucursal => <option key={sucursal.id} value={sucursal.id}>{sucursal.name}</option>)}
+          </select> : <span className="pos-branch-name">{sucursalActiva?.name || "Sin sucursal activa"}</span>}
+      </div>
+      <button type="button" className="pos-branch-compact" onClick={() => setCollapsed(false)} title={sucursalActiva?.name || "Sucursal actual"} aria-label="Expandir selector de sucursal"><Icon name="store" /></button>
+      <nav className="pos-side-scroll" aria-label="Navegación principal">
+        {visibleGroups.map(group => <div className="pos-group" key={group.name}>
+          <p className="pos-group-title">{group.name}</p><div className="pos-group-links">{group.items.map(navLink)}</div>
+        </div>)}
+      </nav>
+      {perfil && <div className="pos-account">
+        <div className="pos-account-info" title={accountName}>
+          <span className="pos-avatar" aria-hidden="true">{esPlatformAdmin ? "A" : accountName.charAt(0).toUpperCase()}</span>
+          <div className="pos-side-text"><div className="pos-account-name">{accountName}</div>
+            <div className="pos-account-role">{esPlatformAdmin ? "Administrador de plataforma" : nombreRol(perfil.role)}</div>
+          </div>
+        </div>
+        <button type="button" className="pos-side-link pos-logout" onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión"><Icon name="logout" /><span className="pos-side-text">Cerrar sesión</span></button>
+      </div>}
+    </aside>
+  </>;
 }
