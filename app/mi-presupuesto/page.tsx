@@ -14,6 +14,12 @@ import "./budget.css";
 
 const views = ["Inicio", "Metas", "Tarjetas", "Historial"] as const;
 
+function isGoalBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
+  if (event.target !== event.currentTarget) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+}
+
 function PersonalBudget({ owner }: { owner: string }) {
   const [view, setView] = useState<typeof views[number]>("Inicio");
   const budgetRef = useRef<HTMLElement>(null);
@@ -36,6 +42,7 @@ function PersonalBudget({ owner }: { owner: string }) {
   const [result, setResult] = useState<{ key: string; data: Summary | null } | null>(null);
   const goalDialog = useRef<HTMLDialogElement>(null);
   const goalPending = useRef(false);
+  const goalBackdropPressed = useRef(false);
   const [goalError, setGoalError] = useState("");
   const [goalName, setGoalName] = useState("");
   const [manualIcon, setManualIcon] = useState<GoalIconKey | null>(null);
@@ -68,6 +75,7 @@ function PersonalBudget({ owner }: { owner: string }) {
 
   function openGoal() {
     if (goalBusy || goalPending.current) return;
+    goalBackdropPressed.current = false;
     setGoalError("");
     setGoalNotice("");
     setGoalName("");
@@ -75,6 +83,17 @@ function PersonalBudget({ owner }: { owner: string }) {
     setManualColor(null);
     goalDialog.current?.querySelector("form")?.reset();
     goalDialog.current?.showModal();
+  }
+
+  function closeGoalFromBackdrop() {
+    const dialog = goalDialog.current;
+    if (!dialog?.open || goalBusy || goalPending.current) return;
+    const name = dialog.querySelector<HTMLInputElement>('input[name="name"]');
+    const amount = dialog.querySelector<HTMLInputElement>('input[name="target"]');
+    const initial = suggestGoalAppearance("");
+    const dirty = Boolean(goalName || name?.value || amount?.value || amount?.validity.badInput
+      || selectedIcon !== initial.icon || selectedColor !== initial.color);
+    if (!dirty) dialog.close();
   }
 
   async function createGoal(event: FormEvent<HTMLFormElement>) {
@@ -146,7 +165,14 @@ function PersonalBudget({ owner }: { owner: string }) {
           disabled={goalBusy} onClick={openGoal}>Crear meta</button>
       </div>
           <dialog id="create-personal-goal" ref={goalDialog} className="card-editor movement-dialog goal-dialog" aria-labelledby="create-goal-title"
-            onCancel={event => { if (goalPending.current) event.preventDefault(); }}>
+            onCancel={event => { if (goalPending.current) event.preventDefault(); }}
+            onPointerDown={event => { goalBackdropPressed.current = event.isPrimary && event.button === 0 && isGoalBackdrop(event); }}
+            onPointerCancel={() => { goalBackdropPressed.current = false; }}
+            onClick={event => {
+              const startedOutside = goalBackdropPressed.current;
+              goalBackdropPressed.current = false;
+              if (startedOutside && isGoalBackdrop(event)) closeGoalFromBackdrop();
+            }}>
             <div className="row"><h2 id="create-goal-title">Crear meta de ahorro</h2>
               <button type="button" className="close-movement" disabled={goalBusy} aria-label="Cerrar" onClick={() => goalDialog.current?.close()}>×</button>
             </div>
