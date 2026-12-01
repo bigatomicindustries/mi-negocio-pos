@@ -263,7 +263,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
 
           <Link
             href="/inventario"
-            className="rounded-xl border bg-white px-5 py-3 text-center font-semibold text-slate-700 transition hover:bg-slate-50"
+            className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-center font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             ← Inventario
           </Link>
@@ -282,7 +282,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
 
         <div className="mt-10 grid gap-5 md:grid-cols-3">
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Movimientos registrados
             </p>
@@ -292,7 +292,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Unidades de entrada
             </p>
@@ -302,7 +302,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Unidades de salida
             </p>
@@ -329,7 +329,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
 
     await cargarMovimientos(branchId);
   }}
-  className="rounded-xl border bg-white px-5 py-4 outline-none focus:border-green-500"
+  className="rounded-xl border border-slate-300 bg-white px-5 py-4 outline-none focus:border-green-500"
 >
   {sucursalesHistorial.map((sucursal) => (
     <option
@@ -347,7 +347,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar producto, código o movimiento..."
-            className="flex-1 rounded-xl border bg-white px-5 py-4 outline-none transition focus:border-green-500"
+            className="flex-1 rounded-xl border border-slate-300 bg-white px-5 py-4 outline-none transition focus:border-green-500"
           />
 
           <select
@@ -355,7 +355,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
             onChange={(e) =>
               setFiltroTipo(e.target.value as FiltroTipo)
             }
-            className="rounded-xl border bg-white px-5 py-4 outline-none focus:border-green-500"
+            className="rounded-xl border border-slate-300 bg-white px-5 py-4 outline-none focus:border-green-500"
           >
             <option value="all">
               Todos los movimientos
@@ -391,13 +391,13 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
 
         {/* TABLA */}
 
-        <div className="mt-6 overflow-hidden rounded-2xl border bg-white">
+        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
           <div className="overflow-x-auto">
 
             <table className="w-full">
 
-              <thead className="border-b bg-slate-50">
+              <thead className="border-b border-slate-200 bg-slate-50">
 
                 <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
 
@@ -433,7 +433,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
 
               </thead>
 
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-slate-200">
 
                 {movimientosFiltrados.map((movimiento) => {
 
