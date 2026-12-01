@@ -585,7 +585,7 @@ const efectivoEsperadoCaja =
 
         <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Ventas de hoy
             </p>
@@ -595,7 +595,7 @@ const efectivoEsperadoCaja =
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Ingresos
             </p>
@@ -606,7 +606,7 @@ const efectivoEsperadoCaja =
           </div>
 
 {puedeAdministrar && (
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Utilidad bruta
             </p>
@@ -623,7 +623,7 @@ const efectivoEsperadoCaja =
   </div>
 )}
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Ticket promedio
             </p>
@@ -646,7 +646,7 @@ const efectivoEsperadoCaja =
 
     <Link
       href="/ventas"
-      className="group rounded-2xl border bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
+      className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
     >
       <div className="flex items-center gap-4">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-50 text-xl">
@@ -668,7 +668,7 @@ const efectivoEsperadoCaja =
 {puedeAdministrar && (
   <Link
     href="/inventario"
-    className="group rounded-2xl border bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
+    className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
   >
     <div className="flex items-center gap-4">
       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-50 text-xl">
@@ -690,7 +690,7 @@ const efectivoEsperadoCaja =
 
     <Link
   href="/historial"
-  className="group rounded-2xl border bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
+  className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
 >
   <div className="flex items-center gap-4">
     <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-50 text-xl">
@@ -711,7 +711,7 @@ const efectivoEsperadoCaja =
 
     <Link
       href="/caja"
-      className="group rounded-2xl border bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
+      className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
     >
       <div className="flex items-center gap-4">
         <div
@@ -747,7 +747,7 @@ const efectivoEsperadoCaja =
 
 {/* CAJA */}
 
-<div className="rounded-2xl border bg-white p-6">
+<div className="rounded-2xl border border-slate-200 bg-white p-6">
   {vistaDashboard === "all" && puedeAdministrar ? (
     // VISTA GLOBAL
     <div>
@@ -874,7 +874,7 @@ const efectivoEsperadoCaja =
 </div>
           {/* STOCK BAJO */}
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
 
             <div className="flex items-start justify-between gap-4">
 
@@ -944,9 +944,9 @@ const efectivoEsperadoCaja =
 
           {/* ÚLTIMAS VENTAS */}
 
-          <div className="overflow-hidden rounded-2xl border bg-white">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
-            <div className="border-b px-6 py-5">
+            <div className="border-b border-slate-200 px-6 py-5">
               <h2 className="font-bold text-slate-900">
                 Últimas ventas
               </h2>
@@ -968,7 +968,7 @@ const efectivoEsperadoCaja =
     key={venta.id}
     type="button"
     onClick={() => setVentaSeleccionada(venta)}
-    className="flex w-full items-center justify-between border-b px-6 py-4 text-left transition hover:bg-slate-50 last:border-b-0"
+    className="flex w-full items-center justify-between border-b border-slate-200 px-6 py-4 text-left transition hover:bg-slate-50 last:border-b-0"
   >
                   <div>
                     <p className="font-semibold text-slate-900">
@@ -1001,9 +1001,9 @@ const efectivoEsperadoCaja =
 
           {/* ALERTAS DE INVENTARIO */}
 
-          <div className="overflow-hidden rounded-2xl border bg-white">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
-            <div className="border-b px-6 py-5">
+            <div className="border-b border-slate-200 px-6 py-5">
               <h2 className="font-bold text-slate-900">
                 Inventario
               </h2>
@@ -1029,7 +1029,7 @@ const efectivoEsperadoCaja =
                 .map((producto) => (
                   <div
                     key={producto.id}
-                    className="flex items-center justify-between border-b px-6 py-4 last:border-b-0"
+                    className="flex items-center justify-between border-b border-slate-200 px-6 py-4 last:border-b-0"
                   >
                     <div>
                       <p className="font-semibold text-slate-900">
