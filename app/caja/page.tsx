@@ -493,7 +493,7 @@ const diferencia = contado - efectivoEsperado;
 
         {/* ESTADO DE CAJA */}
 {!sesionCaja ? (
-  <div className="mt-8 rounded-2xl border bg-white p-6">
+  <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
     <div className="flex items-center gap-3">
       <span className="h-3 w-3 rounded-full bg-red-500"></span>
 
@@ -523,7 +523,7 @@ const diferencia = contado - efectivoEsperado;
           value={fondoInicial}
           onChange={(e) => setFondoInicial(e.target.value)}
           placeholder="500.00"
-          className="w-full rounded-xl border px-8 py-3 outline-none focus:border-green-500"
+          className="w-full rounded-xl border border-slate-300 px-8 py-3 outline-none focus:border-green-500"
         />
       </div>
 
@@ -537,7 +537,7 @@ const diferencia = contado - efectivoEsperado;
     </div>
   </div>
 ) : (
-  <div className="mt-8 rounded-2xl border bg-white p-6">
+  <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
     <div className="flex items-center justify-between gap-4">
       <div>
         <div className="flex items-center gap-3">
@@ -578,7 +578,7 @@ const diferencia = contado - efectivoEsperado;
 
         <div className="mt-10 grid gap-5 md:grid-cols-3">
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Ventas realizadas
             </p>
@@ -588,7 +588,7 @@ const diferencia = contado - efectivoEsperado;
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Ingresos
             </p>
@@ -598,7 +598,7 @@ const diferencia = contado - efectivoEsperado;
             </p>
           </div>
 
-          <div className="rounded-2xl border bg-white p-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
               Ticket promedio
             </p>
@@ -610,7 +610,7 @@ const diferencia = contado - efectivoEsperado;
 
 {puedeAdministrar && (
   <>
-    <div className="rounded-2xl border bg-white p-6">
+    <div className="rounded-2xl border border-slate-200 bg-white p-6">
       <p className="text-sm text-slate-500">
         Costo de productos
       </p>
@@ -620,7 +620,7 @@ const diferencia = contado - efectivoEsperado;
       </p>
     </div>
 
-    <div className="rounded-2xl border bg-white p-6">
+    <div className="rounded-2xl border border-slate-200 bg-white p-6">
       <p className="text-sm text-slate-500">
         Utilidad bruta
       </p>
@@ -636,7 +636,7 @@ const diferencia = contado - efectivoEsperado;
 
         {/* VENTAS POR MÉTODO DE PAGO */}
 
-<div className="mt-8 rounded-2xl border bg-white p-6">
+<div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
   <div>
     <h2 className="text-lg font-bold">
       Ventas por método de pago
@@ -729,7 +729,7 @@ const diferencia = contado - efectivoEsperado;
 
 {/* MOVIMIENTO DE EFECTIVO */}
 
-<div className="mt-8 rounded-2xl border bg-white p-6">
+<div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
   <h2 className="text-lg font-bold">
     Movimiento de efectivo
   </h2>
@@ -755,7 +755,7 @@ const diferencia = contado - efectivoEsperado;
       </span>
     </div>
 
-    <div className="flex justify-between border-t pt-4">
+    <div className="flex justify-between border-t border-slate-200 pt-4">
       <span className="font-bold">
         Efectivo neto de ventas
       </span>
@@ -767,7 +767,7 @@ const diferencia = contado - efectivoEsperado;
 
     {sesionCaja && (
       <>
-        <div className="flex justify-between border-t pt-4">
+        <div className="flex justify-between border-t border-slate-200 pt-4">
           <span className="text-slate-500">
             Entradas adicionales
           </span>
@@ -787,7 +787,7 @@ const diferencia = contado - efectivoEsperado;
           </span>
         </div>
 
-        <div className="flex justify-between border-t pt-4">
+        <div className="flex justify-between border-t border-slate-200 pt-4">
           <span className="font-bold">
             Efectivo esperado
           </span>
@@ -833,8 +833,8 @@ const diferencia = contado - efectivoEsperado;
 {/* HISTORIAL DE MOVIMIENTOS DE CAJA */}
 
 {sesionCaja && (
-  <div className="mt-8 overflow-hidden rounded-2xl border bg-white">
-    <div className="border-b px-6 py-5">
+  <div className="mt-8 overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div className="border-b border-slate-200 px-6 py-5">
       <h2 className="text-lg font-bold">
         Movimientos de caja
       </h2>
@@ -852,7 +852,7 @@ const diferencia = contado - efectivoEsperado;
       movimientosCaja.map((movimiento) => (
         <div
           key={movimiento.id}
-          className="flex items-center justify-between border-b px-6 py-4 last:border-b-0"
+          className="flex items-center justify-between border-b border-slate-200 px-6 py-4 last:border-b-0"
         >
           <div>
             <p className="font-semibold">
@@ -949,7 +949,7 @@ const diferencia = contado - efectivoEsperado;
             setMontoMovimiento(e.target.value)
           }
           placeholder="0.00"
-          className="w-full rounded-xl border px-8 py-3 text-lg font-semibold outline-none focus:border-green-500"
+          className="w-full rounded-xl border border-slate-300 px-8 py-3 text-lg font-semibold outline-none focus:border-green-500"
         />
       </div>
 
@@ -968,7 +968,7 @@ const diferencia = contado - efectivoEsperado;
             ? "Ej. Cambio agregado a caja"
             : "Ej. Pago a proveedor"
         }
-        className="mt-2 w-full rounded-xl border px-4 py-3 outline-none focus:border-green-500"
+        className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
       />
 
       <button
@@ -1063,7 +1063,7 @@ const diferencia = contado - efectivoEsperado;
 </div>
 
   {/* VENTAS TOTALES */}
-  <div className="flex justify-between border-t pt-3">
+  <div className="flex justify-between border-t border-slate-200 pt-3">
     <span className="font-medium text-slate-700">
       Ventas totales
     </span>
@@ -1096,7 +1096,7 @@ const diferencia = contado - efectivoEsperado;
   </div>
 
   {/* EFECTIVO FÍSICO ESPERADO */}
-  <div className="flex justify-between border-t pt-3">
+  <div className="flex justify-between border-t border-slate-200 pt-3">
     <span className="font-bold">
       Efectivo físico esperado
     </span>
@@ -1130,12 +1130,12 @@ const diferencia = contado - efectivoEsperado;
             }
           }}
           placeholder="0.00"
-          className="w-full rounded-xl border px-8 py-4 text-2xl font-bold outline-none focus:border-green-500"
+          className="w-full rounded-xl border border-slate-300 px-8 py-4 text-2xl font-bold outline-none focus:border-green-500"
         />
       </div>
 
       {efectivoContado !== "" && (
-        <div className="mt-5 rounded-2xl border p-4">
+        <div className="mt-5 rounded-2xl border border-slate-200 p-4">
           <div className="flex items-center justify-between">
             <span className="font-medium">Diferencia</span>
 
