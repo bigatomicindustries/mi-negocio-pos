@@ -46,3 +46,38 @@ export function summarize(entries: Entry[]) {
     })),
   };
 }
+
+export function compareCashFlow(entries: Entry[], day: string, period: Period) {
+  const { period_start, period_end } = periodBounds(day, period);
+  const end = new Date(period_end);
+  const groups: { label: string; from: string; until: string; income: number; expense: number }[] = [];
+
+  for (let start = new Date(period_start); start < end;) {
+    const next = new Date(start);
+    let label: string;
+    if (period === "Año") {
+      next.setMonth(start.getMonth() + 3);
+      label = ["Ene–mar", "Abr–jun", "Jul–sep", "Oct–dic"][start.getMonth() / 3];
+    } else if (period === "Mes") {
+      next.setDate(start.getDate() + 7);
+      if (next > end) next.setTime(end.getTime());
+      const last = new Date(next.getTime() - 1).getDate();
+      label = last === start.getDate() ? String(last) : `${start.getDate()}–${last}`;
+    } else {
+      next.setDate(start.getDate() + 1);
+      label = start.toLocaleDateString("es-MX", period === "Día"
+        ? { day: "numeric", month: "short" } : { weekday: "short" });
+    }
+    groups.push({ label, from: localDate(start).slice(0, 10), until: localDate(next).slice(0, 10), income: 0, expense: 0 });
+    start = next;
+  }
+
+  // The RPC already selects this period, including entries with a date but no time.
+  for (const entry of entries) {
+    if (entry.kind === "Ahorro") continue;
+    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0, 10);
+    const group = groups.find(item => item.from <= date && date < item.until);
+    if (group) group[entry.kind === "Ingreso" ? "income" : "expense"] += Math.round(entry.amount * 100);
+  }
+  return groups.map(({ label, income, expense }) => ({ label, income: income / 100, expense: expense / 100 }));
+}
