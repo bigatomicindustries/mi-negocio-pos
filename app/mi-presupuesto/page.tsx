@@ -153,15 +153,14 @@ function PersonalBudget({ owner }: { owner: string }) {
             <form onSubmit={createGoal}><fieldset disabled={goalBusy}>
               <label>Nombre de la meta<input name="name" required maxLength={80} pattern=".*\S.*" placeholder="Vacaciones" value={goalName} onChange={event => setGoalName(event.target.value)} /></label>
               <label>Importe objetivo (MXN)<input type="number" name="target" required step="0.01" min="0.01" max="999999999999.99" inputMode="decimal" /></label>
-              <div className="goal-picker-heading"><b>Seleccionar icono</b><button type="button" className="goal-auto" aria-pressed={manualIcon === null} onClick={() => setManualIcon(null)}>Automático</button></div>
+              <div className="goal-picker-heading"><b>Seleccionar icono</b></div>
               <div className="goal-icon-grid" role="group" aria-label="Icono de la meta" style={goalColorStyle(selectedColor)}>
                 {goalIconKeys.map(icon => <button key={icon} type="button" aria-label={goalIcons[icon].label} title={goalIcons[icon].label} aria-pressed={selectedIcon === icon} onClick={() => setManualIcon(icon)}><GoalIcon icon={icon} /><span>{goalIcons[icon].label}</span></button>)}
               </div>
-              <div className="goal-picker-heading"><b>Seleccionar color</b><button type="button" className="goal-auto" aria-pressed={manualColor === null} onClick={() => setManualColor(null)}>Automático</button></div>
+              <div className="goal-picker-heading"><b>Seleccionar color</b></div>
               <div className="goal-color-grid" role="group" aria-label="Color de la meta">
                 {goalColorKeys.map(color => <button key={color} type="button" aria-label={goalColors[color].label} title={goalColors[color].label} aria-pressed={selectedColor === color} style={goalColorStyle(color)} onClick={() => setManualColor(color)}>{selectedColor === color && <span aria-hidden="true">✓</span>}</button>)}
               </div>
-              <div className="goal-preview"><small>Vista previa</small><GoalIdentity goal={{name: goalName.trim() || "Tu meta", icon_key: selectedIcon, color_key: selectedColor}} /></div>
               {goalError && <p role="alert">{goalError}</p>}
               <div className="dialog-footer">
                 <button type="button" onClick={() => goalDialog.current?.close()}>Cancelar</button>
