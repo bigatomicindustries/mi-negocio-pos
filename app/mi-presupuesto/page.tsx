@@ -9,6 +9,7 @@ import MovementDetail from "./MovementDetail";
 import MovementForm from "./MovementForm";
 import BudgetDashboard from "./BudgetDashboard";
 import { kinds, localDate, money, periodBounds, type Kind, type Period, type Summary } from "./budget";
+import { goalIcons, goalColors, goalIconKeys, goalColorKeys, suggestGoalAppearance, goalColorStyle, resolveGoalAppearance, GoalIcon, GoalIdentity, type GoalIconKey, type GoalColorKey } from "./goal-appearance";
 import "./budget.css";
 
 const views = ["Inicio", "Metas", "Tarjetas", "Historial"] as const;
@@ -36,6 +37,12 @@ function PersonalBudget({ owner }: { owner: string }) {
   const goalDialog = useRef<HTMLDialogElement>(null);
   const goalPending = useRef(false);
   const [goalError, setGoalError] = useState("");
+  const [goalName, setGoalName] = useState("");
+  const [manualIcon, setManualIcon] = useState<GoalIconKey | null>(null);
+  const [manualColor, setManualColor] = useState<GoalColorKey | null>(null);
+  const suggestion = suggestGoalAppearance(goalName);
+  const selectedIcon = manualIcon ?? suggestion.icon;
+  const selectedColor = manualColor ?? suggestion.color;
   const [goalBusy, setGoalBusy] = useState(false);
   const [goalNotice, setGoalNotice] = useState("");
   const key = [day, period, revision].join("/");
@@ -63,6 +70,9 @@ function PersonalBudget({ owner }: { owner: string }) {
     if (goalBusy || goalPending.current) return;
     setGoalError("");
     setGoalNotice("");
+    setGoalName("");
+    setManualIcon(null);
+    setManualColor(null);
     goalDialog.current?.querySelector("form")?.reset();
     goalDialog.current?.showModal();
   }
@@ -79,6 +89,7 @@ function PersonalBudget({ owner }: { owner: string }) {
     try {
       const { error } = await supabase.from("personal_goals").insert({
         owner_id: owner, name: String(fields.get("name")).trim(), target: fields.get("target"),
+        icon_key: selectedIcon, color_key: selectedColor,
       });
       if (error) throw error;
       form.reset();
@@ -134,14 +145,23 @@ function PersonalBudget({ owner }: { owner: string }) {
         <button type="button" className="primary" aria-haspopup="dialog" aria-controls="create-personal-goal"
           disabled={goalBusy} onClick={openGoal}>Crear meta</button>
       </div>
-          <dialog id="create-personal-goal" ref={goalDialog} className="card-editor movement-dialog" aria-labelledby="create-goal-title"
+          <dialog id="create-personal-goal" ref={goalDialog} className="card-editor movement-dialog goal-dialog" aria-labelledby="create-goal-title"
             onCancel={event => { if (goalPending.current) event.preventDefault(); }}>
             <div className="row"><h2 id="create-goal-title">Crear meta de ahorro</h2>
               <button type="button" className="close-movement" disabled={goalBusy} aria-label="Cerrar" onClick={() => goalDialog.current?.close()}>×</button>
             </div>
             <form onSubmit={createGoal}><fieldset disabled={goalBusy}>
-              <label>Nombre de la meta<input name="name" required maxLength={80} pattern=".*\S.*" placeholder="Vacaciones" /></label>
+              <label>Nombre de la meta<input name="name" required maxLength={80} pattern=".*\S.*" placeholder="Vacaciones" value={goalName} onChange={event => setGoalName(event.target.value)} /></label>
               <label>Importe objetivo (MXN)<input type="number" name="target" required step="0.01" min="0.01" max="999999999999.99" inputMode="decimal" /></label>
+              <div className="goal-picker-heading"><b>Seleccionar icono</b><button type="button" className="goal-auto" aria-pressed={manualIcon === null} onClick={() => setManualIcon(null)}>Automático</button></div>
+              <div className="goal-icon-grid" role="group" aria-label="Icono de la meta" style={goalColorStyle(selectedColor)}>
+                {goalIconKeys.map(icon => <button key={icon} type="button" aria-label={goalIcons[icon].label} title={goalIcons[icon].label} aria-pressed={selectedIcon === icon} onClick={() => setManualIcon(icon)}><GoalIcon icon={icon} /><span>{goalIcons[icon].label}</span></button>)}
+              </div>
+              <div className="goal-picker-heading"><b>Seleccionar color</b><button type="button" className="goal-auto" aria-pressed={manualColor === null} onClick={() => setManualColor(null)}>Automático</button></div>
+              <div className="goal-color-grid" role="group" aria-label="Color de la meta">
+                {goalColorKeys.map(color => <button key={color} type="button" aria-label={goalColors[color].label} title={goalColors[color].label} aria-pressed={selectedColor === color} style={goalColorStyle(color)} onClick={() => setManualColor(color)}>{selectedColor === color && <span aria-hidden="true">✓</span>}</button>)}
+              </div>
+              <div className="goal-preview"><small>Vista previa</small><GoalIdentity goal={{name: goalName.trim() || "Tu meta", icon_key: selectedIcon, color_key: selectedColor}} /></div>
               {goalError && <p role="alert">{goalError}</p>}
               <div className="dialog-footer">
                 <button type="button" onClick={() => goalDialog.current?.close()}>Cancelar</button>
@@ -151,7 +171,7 @@ function PersonalBudget({ owner }: { owner: string }) {
           </dialog>
           {!data && loadStatus}
           {data && <><div className="row"><span>Ahorro general acumulado</span><strong>{money(data.general)}</strong></div>
-          {data.goals.filter(goal => !goal.completed_at).map(goal => <div className="category" key={goal.id}><div className="row"><b>{goal.name}</b><span>{money(goal.saved)} de {money(goal.target)}</span></div>
+          {data.goals.filter(goal => !goal.completed_at).map(goal => <div className="category goal-themed" key={goal.id} style={goalColorStyle(resolveGoalAppearance(goal).color)}><div className="row"><GoalIdentity goal={goal} /><span>{money(goal.saved)} de {money(goal.target)}</span></div>
             <div className="goal-progress">
               <progress aria-label={goal.name} value={Math.min(goal.saved, goal.target)} max={goal.target} />
               {goal.saved >= goal.target && <button type="button" className="goal-check" disabled={goalBusy}
@@ -164,7 +184,7 @@ function PersonalBudget({ owner }: { owner: string }) {
     <section className="panel goal-history" hidden={view !== "Metas"}><h2>Historial de metas</h2>
       {data && !data.goals.some(goal => goal.completed_at) && <p>Aún no hay metas cumplidas.</p>}
       {data?.goals.filter(goal => goal.completed_at).sort((a,b) => b.completed_at!.localeCompare(a.completed_at!)).map(goal =>
-        <div className="row entry" key={goal.id}><div><b>{goal.name}</b>
+        <div className="row entry" key={goal.id}><div><GoalIdentity goal={goal} />
           <small>Cumplida el {new Date(goal.completed_at!).toLocaleDateString("es-MX")}</small></div>
           <span>{money(goal.saved)} de {money(goal.target)}</span></div>)}
     </section>
