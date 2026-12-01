@@ -182,9 +182,9 @@ export default function Navbar() {
       .pos-topbar-name { font-size:14px; font-weight:650; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
       .pos-toggle { flex-shrink:0; }
       .pos-top-links { margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0; }
-      .pos-top-link { display:flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:8px 13px; border-radius:9px; border:1px solid #dbe3ed; background:#f8fafc; color:#26354b; font-size:13px; font-weight:650; white-space:nowrap; text-decoration:none; }
-      .pos-top-link:hover { background:#e9eef4; }
-      .pos-top-link[aria-current="page"] { background:#176443; color:#fff; border-color:#176443; }
+      .pos-top-link { display:flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:8px 13px; border-radius:9px; border:1px solid #15803D; background:#15803D; color:#fff; font-size:13px; font-weight:650; white-space:nowrap; text-decoration:none; }
+      .pos-top-link:hover { background:#166534; border-color:#166534; }
+      .pos-top-link[aria-current="page"] { background:#15803D; color:#fff; border-color:#15803D; box-shadow:inset 0 0 0 2px #fff; }
       .pos-top-link svg { width:17px; height:17px; }
       @media (max-width:640px) {
         .pos-topbar { flex-wrap:wrap; gap:8px; }
