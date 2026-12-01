@@ -203,7 +203,7 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
           <p className="mt-2">Al terminar, podrás consultar y descargar tu información. Para seguir operando, contrata un plan.</p>
         </section>}
 
-        <div className="mt-10 rounded-3xl border bg-white p-8">
+        <div className="mt-10 rounded-3xl border border-slate-200 bg-white p-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-medium text-slate-500">
@@ -233,7 +233,7 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
         <div className="mt-6 grid gap-6 md:grid-cols-2">
           {/* USUARIOS */}
 
-          <div className="rounded-3xl border bg-white p-7">
+          <div className="rounded-3xl border border-slate-200 bg-white p-7">
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-slate-500">
@@ -289,7 +289,7 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
 
           {/* PRODUCTOS */}
 
-          <div className="rounded-3xl border bg-white p-7">
+          <div className="rounded-3xl border border-slate-200 bg-white p-7">
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-slate-500">
