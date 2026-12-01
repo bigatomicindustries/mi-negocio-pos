@@ -139,7 +139,6 @@ export default function Navbar() {
   ];
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(item => item.visible !== false) })).filter(group => group.items.length > 0);
   const platformItem: NavItem = { href: "/superadmin", name: "Administración SaaS", icon: "shield" };
-  const currentName = [...(esPlatformAdmin ? [platformItem] : []), ...visibleGroups.flatMap(group => group.items)].find(item => isCurrent(pathname, item.href))?.name;
   function navLink(item: NavItem) {
     return <Link key={item.href} href={item.href} onClick={closeMobile} title={item.name} aria-label={item.name}
       aria-current={isCurrent(pathname, item.href) ? "page" : undefined} className="pos-side-link">
@@ -219,7 +218,7 @@ export default function Navbar() {
         onClick={() => setCollapsed(value => !value)}><Icon name="panel" /></button>
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
         aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button>
-      <span className="pos-topbar-name">{currentName || businessName}</span>
+      <span className="pos-topbar-name" title={businessName}>{businessName}</span>
     </header>
     <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }} />
     <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación">
