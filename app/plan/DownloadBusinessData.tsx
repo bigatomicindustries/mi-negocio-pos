@@ -42,13 +42,13 @@ export default function DownloadBusinessData({ businessId }: { businessId: strin
     } catch { setError("No se pudo completar la descarga. Inténtalo de nuevo."); }
     finally { setBusy(false); }
   }
-  return <section className="mt-6 rounded-2xl border bg-white p-6">
+  return <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6">
     <h2 className="text-xl font-bold">Descargar datos del negocio</h2>
     <div className="mt-4 flex flex-wrap items-center gap-3">
-      <label>Datos <select disabled={busy} className="rounded-lg border p-2" value={source} onChange={event => setSource(event.target.value as keyof typeof sources)}>
+      <label>Datos <select disabled={busy} className="rounded-lg border border-slate-300 p-2" value={source} onChange={event => setSource(event.target.value as keyof typeof sources)}>
         {Object.entries(sources).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
       </select></label>
-      <button disabled={busy} onClick={download} className="rounded-lg border px-4 py-2 font-semibold">{busy ? "Preparando…" : "Descargar JSON"}</button>
+      <button disabled={busy} onClick={download} className="rounded-lg border border-slate-300 px-4 py-2 font-semibold">{busy ? "Preparando…" : "Descargar JSON"}</button>
       <a className="text-emerald-800 underline" href="/crm?seccion=contactos">Descargar contactos en el CRM</a>
     </div>{error && <p role="alert">{error}</p>}
   </section>;
