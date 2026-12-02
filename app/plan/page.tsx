@@ -142,7 +142,14 @@ function PlanContent() {
 
           <div className="mt-2 flex items-center justify-between gap-3">
             <h1 className="text-3xl font-bold text-slate-900">Plan y uso</h1>
-            <ComparadorPlanes suscripcion={suscripcion} ventasHabilitadas={enabled} obtenerCheckout={obtenerCheckout} />
+            <ComparadorPlanes suscripcion={suscripcion} ventasHabilitadas={enabled} obtenerCheckout={obtenerCheckout} cambiarPlanPrueba={async plan => {
+              const { error: cambioError } = await supabase.rpc("change_my_trial_plan", { p_tier: plan });
+              if (cambioError) throw new Error(cambioError.message);
+              const { data, error: consultaError } = await supabase.rpc("get_my_subscription");
+              if (consultaError) throw new Error("Plan cambiado. Actualiza la página para consultar los límites.");
+              setSuscripcion(data?.[0] ?? null);
+              setNotice("Plan de prueba actualizado. Conservas tu fecha original de vencimiento.");
+            }} />
           </div>
 
           <p className="mt-2 text-slate-500">
@@ -219,9 +226,9 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
             </div>
 
             <span className="w-fit rounded-full bg-green-100 px-4 py-2 text-sm font-semibold text-green-700">
-              {suscripcion.status === "active"
-                ? (endsAt && days === 0 ? "Solo lectura" : "Activo")
-                : suscripcion.status}
+              {suscripcion.status === "trialing"
+                ? (endsAt && days === 0 ? "Solo lectura" : "En prueba gratuita")
+                : suscripcion.status === "active" ? "Activo" : suscripcion.status}
             </span>
           </div>
         </div>

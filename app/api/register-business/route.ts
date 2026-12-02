@@ -532,22 +532,22 @@ if (perfilError) {
 }
 
 // =====================================================
-// 8. BUSCAR PLAN FREE
+// 8. BUSCAR PLAN BÁSICO
 // =====================================================
 
 const {
-  data: planFree,
+  data: planInicial,
   error: planError,
 } = await supabaseAdmin
   .from("plans")
   .select("id")
-  .eq("slug", "free")
+  .eq("slug", "basic-v1")
   .eq("active", true)
   .single();
 
-if (planError || !planFree) {
+if (planError || !planInicial) {
   console.error(
-    "Error buscando plan Free:",
+    "Error buscando plan Básico:",
     planError
   );
 
@@ -563,7 +563,7 @@ if (planError || !planFree) {
 }
 
 // =====================================================
-// 9. CREAR SUSCRIPCIÓN FREE
+// 9. CREAR PRUEBA BÁSICO
 // =====================================================
 
 const {
@@ -573,8 +573,8 @@ const {
   .from("subscriptions")
   .insert({
     business_id: nuevoNegocioId,
-    plan_id: planFree.id,
-    status: "active",
+    plan_id: planInicial.id,
+    status: "trialing",
   })
   .select("id, status, plan_id")
   .single();
@@ -684,7 +684,7 @@ if (asignacionSucursalError) {
         },
 subscription: {
   id: nuevaSuscripcion.id,
-  plan: "free",
+  plan: "basic",
   plan_id: nuevaSuscripcion.plan_id,
   status: nuevaSuscripcion.status,
 },

@@ -4,9 +4,8 @@ import { useRef, useState } from "react";
 import { useBusinessTrial } from "../components/BusinessTrial";
 import { PRICING, type BillingInterval, type CommercialPlan } from "@/lib/pricing-v1";
 
-const planes = ["free", "basic", "pro", "business"] as const;
+const planes = ["basic", "pro", "business"] as const;
 const detalles = {
-  free: ["1 usuario", "100 productos", "1 sucursal", "Punto de venta e inventario"],
   basic: ["1 usuario", "100 productos", "1 sucursal", "Punto de venta e inventario", "Historial de ventas y corte de caja", "Reportes básicos"],
   pro: ["3 usuarios", "1,000 productos", "1 sucursal", "Todo lo de Básico", "Compras y proveedores", "Empleados y alertas de stock"],
   business: ["10 usuarios", "10,000 productos", "3 sucursales", "Todo lo de Pro", "Reportes avanzados", "Soporte prioritario"],
@@ -16,10 +15,11 @@ const moneda = new Intl.NumberFormat("es-MX", { style: "currency", currency: "MX
 type Props = {
   suscripcion: { plan_slug: string; status: string } | null;
   ventasHabilitadas: boolean;
+  cambiarPlanPrueba: (plan: CommercialPlan) => Promise<void>;
   obtenerCheckout: (plan: CommercialPlan, intervalo: BillingInterval) => Promise<string>;
 };
 
-export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obtenerCheckout }: Props) {
+export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obtenerCheckout, cambiarPlanPrueba }: Props) {
   const { endsAt, days } = useBusinessTrial();
   const dialogo = useRef<HTMLDialogElement>(null);
   const intento = useRef(0);
@@ -28,10 +28,22 @@ export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obten
   const [error, setError] = useState("");
   const vigente = suscripcion && suscripcion.status !== "cancelled" ? suscripcion : null;
   const planActual = vigente?.plan_slug.replace(/-v1$/, "");
-  const contratoVigente = Boolean(vigente && planActual !== "free");
+  const enPrueba = vigente?.status === "trialing";
+  const pruebaDisponible = Boolean(enPrueba && endsAt && days > 0);
+  const cargandoPrueba = Boolean(enPrueba && !endsAt);
+  const contratoVigente = Boolean(vigente && !enPrueba && planActual !== "free");
+
+  async function probar(plan: CommercialPlan) {
+    if (procesando || !pruebaDisponible || plan === planActual) return;
+    setError("");
+    setProcesando(plan);
+    try { await cambiarPlanPrueba(plan); }
+    catch (e) { setError(e instanceof Error ? e.message : "No se pudo cambiar el plan de prueba."); }
+    finally { setProcesando(null); }
+  }
 
   async function contratar(plan: CommercialPlan) {
-    if (procesando || contratoVigente || !ventasHabilitadas) return;
+    if (procesando || contratoVigente || pruebaDisponible || cargandoPrueba || !ventasHabilitadas) return;
     const numero = ++intento.current;
     setError("");
     setProcesando(plan);
@@ -47,7 +59,7 @@ export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obten
   }
 
   function cerrar() {
-    dialogo.current?.close();
+    if (!procesando) dialogo.current?.close();
   }
 
   return <>
@@ -58,6 +70,7 @@ export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obten
     </button>
 
     <dialog ref={dialogo} id="comparador-planes" aria-labelledby="titulo-comparador"
+      onCancel={event => { if (procesando) event.preventDefault(); }}
       onClose={() => { intento.current++; setProcesando(null); setError(""); }}
       onClick={event => { if (event.target === event.currentTarget) cerrar(); }}
       className="fixed inset-0 m-auto max-h-none w-[min(72rem,calc(100%-1.5rem))] max-w-none overflow-visible rounded-3xl bg-white text-slate-900 shadow-2xl backdrop:bg-slate-950/50">
@@ -80,16 +93,18 @@ export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obten
           <p className="mt-2 text-sm text-slate-600">
             {intervalo === "monthly" ? "Cobro cada mes en MXN, IVA incluido." : "Cobro cada 12 meses en MXN, IVA incluido."}
           </p>
+          {pruebaDisponible && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Te quedan {days} {days === 1 ? "día" : "días"} gratis. Puedes probar cualquier plan sin reiniciar tu prueba ni realizar un pago.</p>}
+          {cargandoPrueba && <p className="mt-2 text-sm text-slate-600">Consultando la vigencia de tu prueba…</p>}
           {error ? <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> :
             contratoVigente ? <p className="mt-2 text-sm text-slate-700">Tu negocio ya tiene un contrato vigente.</p> :
-            !ventasHabilitadas && <p className="mt-2 text-sm text-slate-700">La contratación está temporalmente deshabilitada.</p>}
+            !pruebaDisponible && !cargandoPrueba && !ventasHabilitadas && <p className="mt-2 text-sm text-slate-700">La contratación está temporalmente deshabilitada.</p>}
         </header>
         <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {planes.map(plan => {
               const actual = plan === planActual;
-              const nombre = plan === "free" ? "Free" : PRICING[plan].name;
-              const precio = plan === "free" ? 0 : PRICING[plan][intervalo];
+              const nombre = PRICING[plan].name;
+              const precio = PRICING[plan][intervalo];
               return <section key={plan} aria-label={nombre}
                 className={`flex flex-col rounded-2xl border p-4 ${actual ? "border-green-600 bg-green-50/40" : "border-slate-200"}`}>
                 <h3 className="text-lg font-bold">{nombre}</h3>
@@ -98,15 +113,19 @@ export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obten
                 </div>
                 <p className="mt-3 text-3xl font-bold tracking-tight">
                   {moneda.format(precio / 100)}
-                  <span className="ml-1 text-sm font-normal text-slate-600">{plan === "free" ? "gratis durante 30 días para cuentas nuevas" : intervalo === "monthly" ? "/ mes" : "/ año"}</span>
+                  <span className="ml-1 text-sm font-normal text-slate-600">{intervalo === "monthly" ? "/ mes" : "/ año"}</span>
                 </p>
                 <ul className="my-4 flex-1 space-y-2 border-t border-slate-200 pt-4 text-sm text-slate-700">
                   {[...detalles[plan], "CRM incluido"].map(linea => <li key={linea} className="flex gap-2">
                     <span aria-hidden="true" className="text-green-700">✓</span>{linea}
                   </li>)}
                 </ul>
-                {plan === "free" && endsAt && <p className="font-semibold text-emerald-800">{days === 0 ? "Prueba finalizada" : days === 1 ? "Te queda 1 día gratis" : `Te quedan ${days} días gratis`}</p>}
-                {plan !== "free" && !contratoVigente && <button type="button"
+                {pruebaDisponible ? <button type="button"
+                  disabled={actual || procesando !== null}
+                  onClick={() => void probar(plan)}
+                  className="w-full rounded-xl bg-green-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:bg-slate-200 disabled:text-slate-600">
+                  {procesando === plan ? "Cambiando plan…" : actual ? "Plan en prueba" : "Probar " + nombre}
+                </button> : !contratoVigente && !cargandoPrueba && <button type="button"
                   disabled={!ventasHabilitadas || procesando !== null}
                   onClick={() => void contratar(plan)}
                   className="w-full rounded-xl bg-green-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:bg-slate-200 disabled:text-slate-600">
