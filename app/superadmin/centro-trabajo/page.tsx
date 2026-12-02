@@ -76,7 +76,7 @@ export default function CentroTrabajoPage() {
       setCargando(true);
       setError("");
       // Limite deliberado: no presentar una lista incompleta como si fuera exhaustiva.
-      const resultado = await supabase.from("crm_prospectos")
+      const resultado = await supabase.from("crm_prospectos_unicos")
         .select("id,fuente,nombre,negocio,whatsapp,estado,crm_prioridad,crm_proximo_contacto")
         .in("estado", abiertos)
         .order("created_at", { ascending: false })

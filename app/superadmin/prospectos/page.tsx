@@ -45,10 +45,15 @@ type Prospecto = {
   updated_at: string;
   crm_prioridad: Prioridad;
   crm_proximo_contacto: string | null;
+  registros: number;
+  primer_registro: string;
+  ultimo_registro: string;
 };
 type Actividad = {
   id: string;
-  tipo: TipoActividad;
+  tipo: TipoActividad | "registro";
+  fuente: Fuente;
+  clase: "registro" | "actividad";
   detalle: string;
   created_at: string;
 };
@@ -207,6 +212,8 @@ export default function ProspectosPage() {
 
   const [activities, setActivities] = useState<Actividad[]>([]);
   const [activitiesLoading, setActivitiesLoading] = useState(false);
+  const [activityPage, setActivityPage] = useState(0);
+  const [activityTotal, setActivityTotal] = useState(0);
   const [activitiesError, setActivitiesError] = useState("");
   const [activityType, setActivityType] = useState<TipoActividad>("llamada");
   const [activityText, setActivityText] = useState("");
@@ -227,7 +234,7 @@ export default function ProspectosPage() {
     if (authLoading || !esPlatformAdmin) return;
     let cancelled = false;
     async function loadSummary() {
-      const base = () => supabase.from("crm_prospectos").select("id", { count: "exact", head: true });
+      const base = () => supabase.from("crm_prospectos_unicos").select("id", { count: "exact", head: true });
       const [all, overdue, today, undated] = await Promise.all([
         base(),
         base().lt("crm_proximo_contacto", hoy),
@@ -257,7 +264,7 @@ export default function ProspectosPage() {
     async function load() {
       setLoading(true);
       setError("");
-      let request = supabase.from("crm_prospectos").select("*", { count: "exact" });
+      let request = supabase.from("crm_prospectos_unicos").select("*", { count: "exact" });
       if (status) request = request.eq("estado", status);
       if (source) request = request.eq("fuente", source);
       if (priorityFilter) request = request.eq("crm_prioridad", priorityFilter);
@@ -273,7 +280,7 @@ export default function ProspectosPage() {
         .map(field => field + ".ilike.%" + term + "%").join(","));
       const { data, error: err, count } = await request
         .order("crm_proximo_contacto", { ascending: true, nullsFirst: false })
-        .order("created_at", { ascending: false })
+        .order("ultimo_registro", { ascending: false })
         .order("fuente").order("id")
         .range(page * pageSize, (page + 1) * pageSize - 1);
       if (cancelled) return;
@@ -317,24 +324,24 @@ export default function ProspectosPage() {
     async function loadActivities() {
       setActivitiesLoading(true);
       setActivitiesError("");
-      const foreignKey = prospect.fuente === "demo" ? "demo_request_id" : "lead_id";
-      const { data, error: err } = await supabase.from("crm_actividades")
-        .select("id, tipo, detalle, created_at")
-        .eq(foreignKey, prospect.id)
-        .order("created_at", { ascending: false })
-        .limit(50);
+      const { data, error: err, count } = await supabase.from("crm_prospectos_historial")
+        .select("id, fuente, clase, tipo, detalle, created_at", {count: "exact"})
+        .eq("principal_fuente", prospect.fuente).eq("principal_id", prospect.id)
+        .order("created_at", { ascending: false }).order("clase").order("fuente").order("id")
+        .range(activityPage * 50, (activityPage + 1) * 50 - 1);
       if (cancelled) return;
       if (err) {
         setActivitiesError("No se pudo cargar el historial: " + err.message);
         setActivities([]);
       } else {
         setActivities((data ?? []) as Actividad[]);
+        setActivityTotal(count ?? 0);
       }
       setActivitiesLoading(false);
     }
     void loadActivities();
     return () => { cancelled = true; };
-  }, [selected, authLoading, esPlatformAdmin, activityRevision]);
+  }, [selected, authLoading, esPlatformAdmin, activityRevision, activityPage]);
 
   useEffect(() => {
     if (authLoading || !esPlatformAdmin) return;
@@ -345,8 +352,15 @@ export default function ProspectosPage() {
         !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return;
     let cancelled = false;
     async function openLinkedProspect() {
-      const { data, error: err } = await supabase.from("crm_prospectos")
-        .select("*").eq("fuente", fuente).eq("id", id).maybeSingle();
+      const { data: member, error: memberError } = await supabase.from("crm_prospectos_miembros")
+        .select("principal_id,principal_fuente").eq("fuente", fuente).eq("id", id).maybeSingle();
+      if (cancelled) return;
+      if (memberError || !member) {
+        setError(memberError?.message || "No se encontró la solicitud vinculada.");
+        return;
+      }
+      const { data, error: err } = await supabase.from("crm_prospectos_unicos")
+        .select("*").eq("fuente", member.principal_fuente).eq("id", member.principal_id).maybeSingle();
       if (cancelled) return;
       if (err || !data) {
         setError(err?.message || "No se encontró la solicitud vinculada.");
@@ -395,6 +409,8 @@ export default function ProspectosPage() {
     setActivityNotice("");
     setActivitiesError("");
     setActivities([]);
+    setActivityPage(0);
+    setActivityTotal(0);
     setActivityType("llamada");
     setActivityText("");
     setNotice("");
@@ -446,6 +462,7 @@ export default function ProspectosPage() {
       if (err) { setActivitiesError(err.message); return; }
       setActivityText("");
       setActivityNotice("Actividad registrada en el historial.");
+      setActivityPage(0);
       setActivityRevision(value => value + 1);
     } catch {
       setActivitiesError("No se pudo registrar la actividad. Intenta nuevamente.");
@@ -548,7 +565,7 @@ export default function ProspectosPage() {
                       </td>
                       <td className="px-4 py-4"><span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{etiquetaEstado(p.estado)}</span></td>
                       <td className="px-4 py-4"><span className={"whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold " + (p.crm_prioridad === "alta" ? "bg-red-50 text-red-700" : p.crm_prioridad === "media" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600")}>{etiquetaPrioridad(p.crm_prioridad)}</span></td>
-                      <td className="whitespace-nowrap px-4 py-4 text-slate-600">{fechaRegistro(p.created_at)}</td>
+                      <td className="whitespace-nowrap px-4 py-4 text-slate-600">{fechaRegistro(p.primer_registro)}</td>
                       <td className={"whitespace-nowrap px-4 py-4 font-medium " + (overdue ? "text-red-700" : "text-slate-600")}>{agendaLabel}</td>
                       <td className="px-4 py-4 text-slate-600">{p.fuente === "demo" ? "Landing" : p.origen}</td>
                       <td className="px-4 py-4"><div className="flex gap-2">
@@ -571,7 +588,7 @@ export default function ProspectosPage() {
         {selected && <CrmModal
           open={true}
           title={selected.negocio || selected.nombre || "Solicitud de demo"}
-          description={`${selected.whatsapp || "Sin WhatsApp"} · ${selected.email || "Sin correo"}`}
+          description={`${selected.whatsapp || "Sin WhatsApp"} · ${selected.email || "Sin correo"} · ${selected.registros} ${selected.registros === 1 ? "registro" : "registros"}`}
           onClose={() => setSelected(null)}
           busy={saving || activitySaving || linkBusy}
           size="lg"
@@ -630,18 +647,20 @@ export default function ProspectosPage() {
           <ProspectRegistration key={"registro:"+selected.fuente+":"+selected.id} prospecto={selected}/>
           <div className="border-t pt-5">
             <h3 className="text-lg font-bold text-slate-900">Historial de actividades</h3>
-            <p className="mt-1 text-xs text-slate-500">Últimas 50 interacciones, ordenadas de la más reciente a la más antigua.</p>
+            <p className="mt-1 text-xs text-slate-500">Registros de solicitudes e interacciones comerciales, del más reciente al más antiguo.</p>
             {activitiesLoading ? <p className="mt-4 text-sm text-slate-500">Cargando historial…</p>
+              : activitiesError ? <p role="alert" className="mt-4 text-sm text-red-700">{activitiesError}</p>
               : activities.length === 0 ? <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-500">Todavía no hay actividades registradas.</p>
               : <ol className="mt-4 space-y-3">{activities.map(activity => (
-                <li key={activity.id} className="rounded-xl border p-4">
+                <li key={activity.clase + ":" + activity.fuente + ":" + activity.id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-sm text-slate-900">{tiposActividad[activity.tipo] ?? activity.tipo}</strong>
-                    <time dateTime={activity.created_at} className="text-xs text-slate-500">{fechaHora(activity.created_at)}</time>
+                    <strong className="text-sm text-slate-900">{activity.tipo === "registro" ? "Solicitud registrada" : tiposActividad[activity.tipo] ?? activity.tipo}</strong>
+                    <time dateTime={activity.created_at} className="text-xs text-slate-500">{fechaExacta(activity.created_at)}</time>
                   </div>
                   <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{activity.detalle}</p>
                 </li>
               ))}</ol>}
+            {!activitiesLoading && !activitiesError && activityTotal > 50 && <div className="mt-4 flex items-center justify-between gap-2 text-sm text-slate-600"><button type="button" disabled={activityPage===0} onClick={()=>setActivityPage(v=>v-1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Anterior</button><span>Página {activityPage+1} de {Math.ceil(activityTotal/50)}</span><button type="button" disabled={(activityPage+1)*50>=activityTotal} onClick={()=>setActivityPage(v=>v+1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Siguiente</button></div>}
           </div>
         </CrmModal>}
       </div>

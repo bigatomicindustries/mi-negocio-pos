@@ -187,10 +187,10 @@ export default function TableroComercialPage() {
       const inicio = inicioPeriodo(periodo, hoy);
       const corte = inicioDiaMexico(sumarDias(hoy, 1));
       const basePeriodo = () => {
-        let q = supabase.from("crm_prospectos")
+        let q = supabase.from("crm_prospectos_unicos")
           .select("id", { count: "exact", head: true })
-          .lt("created_at", corte);
-        if (inicio) q = q.gte("created_at", inicioDiaMexico(inicio));
+          .lt("primer_registro", corte);
+        if (inicio) q = q.gte("primer_registro", inicioDiaMexico(inicio));
         return q;
       };
       const base = () => {
@@ -199,7 +199,7 @@ export default function TableroComercialPage() {
         return q;
       };
       const baseAgenda = () => {
-        let q = supabase.from("crm_prospectos")
+        let q = supabase.from("crm_prospectos_unicos")
           .select("id", { count: "exact", head: true })
           .in("estado", estadosAbiertos);
         if (fuente !== "todas") q = q.eq("fuente", fuente);
@@ -218,8 +218,8 @@ export default function TableroComercialPage() {
         basePeriodo().eq("fuente", "demo").eq("estado", "convertido"),
         basePeriodo().eq("fuente", "lead"),
         basePeriodo().eq("fuente", "lead").eq("estado", "convertido"),
-        ...intervalos.map(p => base().gte("created_at", inicioDiaMexico(p.desde))
-          .lt("created_at", inicioDiaMexico(sumarDias(p.hasta, 1)))),
+        ...intervalos.map(p => base().gte("primer_registro", inicioDiaMexico(p.desde))
+          .lt("primer_registro", inicioDiaMexico(sumarDias(p.hasta, 1)))),
       ]);
       if (cancelled) return;
       if (respuestas.some(respuesta => respuesta.error)) {
@@ -261,7 +261,7 @@ export default function TableroComercialPage() {
       setErrorActividades("");
       const [agendaResult, actividadResult] = await Promise.all([
         (() => {
-          let q = supabase.from("crm_prospectos")
+          let q = supabase.from("crm_prospectos_unicos")
             .select("id,fuente,nombre,negocio,estado,crm_prioridad,crm_proximo_contacto")
             .in("estado", estadosAbiertos)
             .lte("crm_proximo_contacto", sumarDias(hoy, 7));
