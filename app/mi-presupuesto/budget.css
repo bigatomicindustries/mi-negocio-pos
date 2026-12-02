@@ -49,8 +49,10 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 @media(max-width: 30rem) { .budget .budget-nav button { padding-inline:.25rem; font-size:.8rem; } }
 .budget .goal-history { margin-top:1rem; }
 .budget .movement-open { display:flex; align-items:center; gap:.6rem; width:100%; text-align:left; padding:.5rem 0; }
-.budget .movement-open::before { content:"▸"; color:#126545; }
-.budget .movement-open strong { margin-left:auto; }
+.budget .movement-category-icon { display:grid; place-items:center; flex:none; width:2.5rem; height:2.5rem; border-radius:.7rem; align-self:flex-start; margin-top:.15rem; }
+.budget .movement-category-icon svg { width:1.3rem; height:1.3rem; }
+.budget .movement-description { min-width:0; flex:1; overflow-wrap:anywhere; }
+.budget .movement-open strong { margin-left:auto; flex:none; max-width:45%; text-align:right; font-variant-numeric:tabular-nums; }
 .budget .movement-detail form { margin-top:1rem; max-width:25rem; }
 
 .budget .goal-heading,.budget .goal-progress { display:flex; align-items:center; gap:.75rem; }
