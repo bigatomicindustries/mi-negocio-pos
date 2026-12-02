@@ -864,7 +864,12 @@ const { data, error } = await supabase.rpc(
                   return (
                     <tr
                       key={producto.id}
-                      className="transition hover:bg-slate-50"
+                      onClick={puedeAdministrar ? (event) => {
+                        if (event.defaultPrevented || (event.target instanceof Element &&
+                            event.target.closest("button, a, input, select, textarea, label, [role='button']"))) return;
+                        abrirEditor(producto);
+                      } : undefined}
+                      className={`transition hover:bg-slate-50 ${puedeAdministrar ? "cursor-pointer" : ""}`}
                     >
 
                       <td className="px-6 py-5">
