@@ -95,6 +95,7 @@ function NegocioCRMContent(){
  const [error,setError]=useState(""),[notice,setNotice]=useState(""),[saving,setSaving]=useState(false);
  const [title,setTitle]=useState(""),[contact,setContact]=useState(""),[amount,setAmount]=useState("0");
  const [taskTitle,setTaskTitle]=useState(""),[taskDue,setTaskDue]=useState(""),[taskOpp,setTaskOpp]=useState("");
+ const deletingOpportunity=useRef(false);
  const [editing,setEditing]=useState<Opportunity|null>(null),[editTitle,setEditTitle]=useState(""),[renaming,setRenaming]=useState(false),[editAmount,setEditAmount]=useState("0"),[editStage,setEditStage]=useState<CRMStage>("nuevo"),[editOriginal,setEditOriginal]=useState(""),[editError,setEditError]=useState("");
  const verifyAccess=useCallback(async()=>{
   if(!negocio?.id||!user?.id)return false;
@@ -111,6 +112,21 @@ function NegocioCRMContent(){
  function openOpportunity(id:string){const row=boardRows.find(o=>o.id===id);if(row){setProfileContact(null);showOpportunity(row);}}
  function showOpportunity(row:Opportunity){setEditing(row);setEditLines(row.partidas??[]);setEditNote(row.nota_fija??"");setEditTitle(row.titulo);setRenaming(false);setEditAmount(String(row.valor_estimado));setEditStage(row.etapa as CRMStage);setEditOriginal(editSnapshot(row.titulo,String(row.valor_estimado),row.etapa as CRMStage));setEditError("");}
  function closeOpportunity(){if(saving)return;if(editDirty&&!window.confirm("¿Descartar cambios sin guardar?"))return;setEditing(null);setEditError("");}
+ async function deleteOpportunity(){
+  if(!editing||saving||deletingOpportunity.current||!allowed||readOnly||!user||!negocio)return;
+  if(!window.confirm("¿Eliminar la oportunidad «"+editing.titulo+"»? Dejará de aparecer en el tablero y sus seguimientos saldrán de la agenda. Se conservarán el contacto y los registros históricos en la base de datos."+ (editDirty?" Los cambios sin guardar se descartarán.":"")))return;
+  const id=editing.id;
+  deletingOpportunity.current=true;setSaving(true);setEditError("");setNotice("");
+  try{
+   if(!await verifyAccess())return;
+   const now=new Date().toISOString();
+   const r=await supabase.from("crm_negocio_oportunidades").update({archivado_at:now,updated_at:now}).eq("id",id).eq("business_id",negocio.id).is("archivado_at",null).eq("updated_at",editing.updated_at).select("id");
+   if(r.error){setEditError("No se pudo eliminar la oportunidad: "+r.error.message);return;}
+   if(!r.data?.length){setEditError("No se confirmó la eliminación. Verifica tus permisos o vuelve a abrir la oportunidad para consultar la versión actual.");return;}
+   setBoardRows(rows=>rows.filter(row=>row.id!==id));setEditing(null);setEditError("");setNotice("Oportunidad eliminada.");setAgendaRevision(v=>v+1);await load();
+  }catch{setEditError("No se pudo confirmar la eliminación. Recarga la página y verifica si la oportunidad todavía aparece antes de reintentar.");}
+  finally{deletingOpportunity.current=false;setSaving(false);}
+ }
  async function saveOpportunity(e:React.FormEvent){e.preventDefault();if(!editing||!editDirty||saving||!allowed||!negocio)return;const value=Number(editAmount);if(!editTitle.trim()||editTitle.trim().length>240||!Number.isFinite(value)||value<0){setEditError("Revisa el nombre y el valor estimado.");return;}setSaving(true);setEditError("");try{if(!await verifyAccess())return;const changedNote=editNote!==(editing.nota_fija??"");
   let request=supabase.from("crm_negocio_oportunidades").update({
     ...(editTitle.trim()!==editing.titulo?{titulo:editTitle.trim()}:{}),
@@ -297,6 +313,7 @@ function NegocioCRMContent(){
     </select>
      <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -mt-1.5 h-2 w-2 rotate-45 border-b-2 border-r-2" />
     </div>
+    <button type="button" disabled={saving||readOnly} onClick={()=>void deleteOpportunity()} className="rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Eliminar oportunidad</button>
     <button type="button" disabled={saving} onClick={closeOpportunity} className="rounded-xl border px-4 py-2 text-sm font-semibold">{editDirty?"Cancelar":"Cerrar"}</button>
    </div>
   </div>{editError&&<p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{editError}</p>}<form id="crm-edit-opportunity" onSubmit={saveOpportunity} className="mt-5 space-y-4"><div className="grid gap-4 sm:grid-cols-2">
