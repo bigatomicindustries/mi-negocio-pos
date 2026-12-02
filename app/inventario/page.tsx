@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
@@ -38,6 +38,14 @@ const [guardandoProducto, setGuardandoProducto] = useState(false);
 
 const [productoEditando, setProductoEditando] = useState<Producto | null>(null);
 const [guardandoEdicion, setGuardandoEdicion] = useState(false);
+const [cambiandoEstado, setCambiandoEstado] = useState<string | null>(null);
+const pendienteEstado = useRef(false);
+const [mostrarEliminados, setMostrarEliminados] = useState(false);
+const [eliminados, setEliminados] = useState<Array<Pick<Producto, "id" | "name" | "barcode" | "updated_at">>>([]);
+const [cargandoEliminados, setCargandoEliminados] = useState(false);
+const [errorEliminados, setErrorEliminados] = useState("");
+const [revisionEliminados, setRevisionEliminados] = useState(0);
+const [aviso, setAviso] = useState("");
 
 const [productoEditado, setProductoEditado] = useState({
   name: "",
@@ -79,6 +87,61 @@ useEffect(() => {
   cargandoSucursales,
   sucursalActiva?.id,
 ]);
+
+useEffect(() => {
+  if (!mostrarEliminados || !puedeAdministrar || !sucursalActiva) return;
+  let vigente = true;
+  setCargandoEliminados(true);
+  setErrorEliminados("");
+  setEliminados([]);
+  async function cargarEliminados() {
+    try {
+      const { data, error } = await supabase.from("products")
+        .select("id,name,barcode,updated_at")
+        .not("archived_at", "is", null)
+        .order("name").order("id").limit(100);
+      if (!vigente) return;
+      if (error) throw error;
+      setEliminados(data ?? []);
+    } catch (error: any) {
+      if (vigente) setErrorEliminados(error?.message || "No se pudieron consultar los productos eliminados.");
+    } finally {
+      if (vigente) setCargandoEliminados(false);
+    }
+  }
+  void cargarEliminados();
+  return () => { vigente = false; };
+}, [mostrarEliminados, puedeAdministrar, sucursalActiva?.id, revisionEliminados]);
+
+async function cambiarEstadoProducto(producto: Pick<Producto, "id" | "name" | "updated_at">, eliminar: boolean) {
+  if (!puedeAdministrar || !sucursalActiva || guardandoEdicion || pendienteEstado.current) return;
+  if (!window.confirm(eliminar
+    ? "¿Eliminar el producto «" + producto.name + "» de todas las sucursales? Se conservará su historial. Debe tener cero existencias y no tener operaciones o dispositivos pendientes. Los cambios sin guardar se descartarán."
+    : "¿Restaurar el producto «" + producto.name + "» al inventario activo?")) return;
+  pendienteEstado.current = true;
+  setCambiandoEstado(producto.id);
+  setError(""); setErrorEliminados(""); setAviso("");
+  try {
+    const { data, error } = await supabase.rpc("set_product_archived", {
+      p_product_id: producto.id,
+      p_branch_id: sucursalActiva.id,
+      p_archived: eliminar,
+      p_expected_updated_at: producto.updated_at,
+    });
+    if (error) throw error;
+    if (data !== producto.id) throw new Error("No se confirmó el cambio. Actualiza el inventario antes de reintentar.");
+    if (eliminar) setProductoEditando(null);
+    setAviso(eliminar ? "Producto eliminado del inventario." : "Producto restaurado.");
+    setRevisionEliminados(v => v + 1);
+    await cargarProductos();
+  } catch (error: any) {
+    const message = error?.message || "No se pudo completar la operación.";
+    if (eliminar) setError(message); else setErrorEliminados(message);
+  } finally {
+    pendienteEstado.current = false;
+    setCambiandoEstado(null);
+  }
+}
 
 async function cargarProductos() {
   setLoading(true);
@@ -339,7 +402,7 @@ setProductoEditado({
 }
 
 async function guardarEdicion() {
-  if (!productoEditando) return;
+  if (!productoEditando || !puedeAdministrar || guardandoEdicion || pendienteEstado.current) return;
   if (!sucursalActiva) {
   setError("No hay una sucursal activa seleccionada.");
   return;
@@ -483,7 +546,6 @@ const { data, error } = await supabase.rpc(
           ? {
               ...producto,
               stock: nuevoStock,
-              updated_at: new Date().toISOString(),
             }
           : producto
       )
@@ -555,7 +617,6 @@ const { data, error } = await supabase.rpc(
           ? {
               ...producto,
               stock: nuevoStock,
-              updated_at: new Date().toISOString(),
             }
           : producto
       )
@@ -639,6 +700,8 @@ const { data, error } = await supabase.rpc(
     </div>
 )}
 
+        {aviso && <div role="status" className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{aviso}</div>}
+
         {/* RESUMEN */}
         <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
 
@@ -718,6 +781,32 @@ const { data, error } = await supabase.rpc(
             className="w-full rounded-xl border border-slate-300 bg-white px-5 py-4 outline-none transition focus:border-green-500"
           />
         </div>
+
+        {puedeAdministrar && (
+          <div className="mt-3">
+            <button type="button" aria-expanded={mostrarEliminados}
+              onClick={() => setMostrarEliminados(v => !v)}
+              className="text-sm font-medium text-slate-600 hover:text-green-700">
+              {mostrarEliminados ? "Ocultar productos eliminados" : "Ver productos eliminados"}
+            </button>
+            {mostrarEliminados && (
+              <section className="mt-3 space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+                <h2 className="font-bold text-slate-900">Productos eliminados</h2>
+                <p className="text-sm text-slate-500">Puedes restaurar un producto para volver a utilizarlo o registrar una devolución. Se conserva su historial.</p>
+                {errorEliminados && <p role="alert" className="text-sm text-red-700">{errorEliminados}</p>}
+                {cargandoEliminados ? <p className="text-sm text-slate-500">Cargando…</p> : !eliminados.length ? <p className="text-sm text-slate-500">No hay productos eliminados.</p> :
+                  <div className="divide-y divide-slate-200">
+                    {eliminados.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0 break-words"><p className="font-medium">{p.name}</p><p className="text-xs text-slate-500">{p.barcode || "Sin código"}</p></div>
+                      <button type="button" disabled={cambiandoEstado !== null} onClick={() => void cambiarEstadoProducto(p, false)}
+                        className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50">{cambiandoEstado === p.id ? "Restaurando..." : "Restaurar"}</button>
+                    </div>)}
+                    {eliminados.length === 100 && <p className="pt-3 text-xs text-slate-500">Mostrando los primeros 100 productos eliminados.</p>}
+                  </div>}
+              </section>
+            )}
+          </div>
+        )}
 
         {/* TABLA */}
         <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -1262,7 +1351,7 @@ const { data, error } = await supabase.rpc(
 
       <button
         onClick={guardarEdicion}
-        disabled={guardandoEdicion}
+        disabled={guardandoEdicion || cambiandoEstado !== null}
         className="mt-6 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
       >
         {guardandoEdicion
@@ -1270,12 +1359,20 @@ const { data, error } = await supabase.rpc(
           : "Guardar cambios"}
       </button>
 
+      {puedeAdministrar && (
+        <button type="button" onClick={() => void cambiarEstadoProducto(productoEditando, true)}
+          disabled={guardandoEdicion || cambiandoEstado !== null}
+          className="mt-3 w-full rounded-xl border border-red-200 bg-white px-5 py-3 font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50">
+          {cambiandoEstado === productoEditando.id ? "Eliminando..." : "Eliminar producto"}
+        </button>
+      )}
+
       <button
         onClick={() => {
           setError("");
           setProductoEditando(null);
         }}
-        disabled={guardandoEdicion}
+        disabled={guardandoEdicion || cambiandoEstado !== null}
         className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 transition hover:bg-slate-200"
       >
         Cancelar
