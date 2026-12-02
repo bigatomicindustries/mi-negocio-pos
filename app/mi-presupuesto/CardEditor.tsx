@@ -3,11 +3,14 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Card } from "./budget";
+import { BankFields, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
 
 export default function CardEditor({ card, owner, onClose, onSave }: {
   card: Card; owner: string; onClose: () => void; onSave: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [bank,setBank] = useState<BankId>(()=>bankFor(card.name,card.bank_id).id);
+  const [color,setColor] = useState<CardColorId|null>(()=>colorFor(card.color_id));
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -25,7 +28,7 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
     const values = new FormData(event.currentTarget);
     const total = Number(values.get("amount"));
     const patch = confirm ? { archived_at: new Date().toISOString() } : {
-      name: String(values.get("name")).trim(), cutoff_day: values.get("cutoff") || null,
+      name: String(values.get("name")).trim() || bankFor("",bank).name, bank_id: bank, color_id: color, cutoff_day: values.get("cutoff") || null,
       credit_limit: credit ? total : null, opening_available: (Math.round(total * 100) - initialDebt) / 100,
     };
     setBusy(true);
@@ -46,7 +49,7 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
     <div className="row"><h2 id="card-editor-title">{confirm ? "Eliminar tarjeta" : "Editar tarjeta"}</h2>
       <button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar">✕</button></div>
     <form onSubmit={submit}><fieldset disabled={busy}>
-      <div hidden={confirm}><label>Nombre de la tarjeta<input name="name" defaultValue={card.name} maxLength={60} required={!confirm} /></label>
+      <div hidden={confirm}><BankFields bank={bank} color={color} onBank={id=>{setBank(id);setColor(null);}} onColor={setColor}/><label>Nombre personalizado<input name="name" defaultValue={card.name} maxLength={60} placeholder={bankFor("",bank).name}/></label>
         <label>{credit ? "Límite de crédito (MXN)" : "Saldo inicial (MXN)"}<input name="amount" type="number" step="0.01"
           min={initialDebt / 100} max="999999999999.99" defaultValue={card.credit_limit ?? card.opening_available} required={!confirm} /></label>
         <label>Día de corte mensual{!credit && " (opcional)"}<input name="cutoff" type="number" min="1" max="31" defaultValue={card.cutoff_day ?? ""} required={credit && !confirm} /></label></div>
