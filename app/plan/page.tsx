@@ -206,14 +206,6 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
     Number(suscripcion.max_products);
 
   return <>
-        {endsAt && <section className="mt-8 rounded-3xl border border-emerald-200 bg-emerald-50 p-6">
-          <p>Prueba gratuita de 30 días</p>
-          <h2 className="my-2 text-2xl font-bold text-emerald-800">{days === 0 ? "Tu prueba ha terminado" : days === 1 ? "Te queda 1 día gratis" : `Te quedan ${days} días gratis`}</h2>
-          <progress aria-label="Días disponibles" max={30} value={days} className="w-full accent-emerald-700" />
-          <p>{30-days} de 30 días transcurridos · Vencimiento: {new Date(endsAt).toLocaleString("es-MX", { dateStyle:"long", timeStyle:"short", timeZone:"America/Mexico_City" })} (hora de Ciudad de México)</p>
-          <p className="mt-2">Al terminar, podrás consultar y descargar tu información. Para seguir operando, contrata un plan.</p>
-        </section>}
-
         <div className="mt-10 rounded-3xl border border-slate-200 bg-white p-8">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -354,6 +346,13 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
             </p>
           </div>
         </div>
+        {endsAt && <section className="mt-8 rounded-3xl border border-emerald-200 bg-emerald-50 p-6">
+          <p>Prueba gratuita de 30 días</p>
+          <h2 className="my-2 text-2xl font-bold text-emerald-800">{days === 0 ? "Tu prueba ha terminado" : days === 1 ? "Te queda 1 día gratis" : `Te quedan ${days} días gratis`}</h2>
+          <progress aria-label="Días disponibles" max={30} value={days} className="w-full accent-emerald-700" />
+          <p>{30-days} de 30 días transcurridos · Vencimiento: {new Date(endsAt).toLocaleString("es-MX", { dateStyle:"long", timeStyle:"short", timeZone:"America/Mexico_City" })} (hora de Ciudad de México)</p>
+          <p className="mt-2">Al terminar, podrás consultar y descargar tu información. Para seguir operando, contrata un plan.</p>
+        </section>}
 
   </>;
 }
