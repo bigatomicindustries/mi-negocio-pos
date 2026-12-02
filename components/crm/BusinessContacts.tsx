@@ -28,6 +28,9 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
  const readOnly=Boolean(endsAt && days===0);
  const [query,setQuery]=useState(""),[selected,setSelected]=useState<Contact|null>(null),[open,setOpen]=useState(false),[form,setForm]=useState<FormData>({...blank}),[original,setOriginal]=useState<FormData>({...blank}),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const pendingDelete=useRef(false);
+ const pendingSave=useRef(false);
+ const backdropPressed=useRef<number|null>(null);
+ const backdropReleased=useRef(false);
  const [tab,setTab]=useState<Tab>("resumen"),[editMode,setEditMode]=useState(false);
  const [page,setPage]=useState(1);
  const pageSize=25;
@@ -67,11 +70,15 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
   },250);
   return()=>{cancelled=true;clearTimeout(timer);};
  },[businessId,query,page,revision]);
- function edit(c:Contact|null){const next=getForm(c);setSelected(c);setForm(next);setOriginal(next);setOpen(true);setDetail(null);setRecording(false);setTab("datos");setEditMode(!c);setError("");setNotice("");}
- function cancel(){if(saving)return;if(dirty&&!window.confirm("¿Descartar cambios sin guardar?"))return;setOpen(false);setEditMode(false);setError("");}
+ function edit(c:Contact|null){backdropPressed.current=null;backdropReleased.current=false;const next=getForm(c);setSelected(c);setForm(next);setOriginal(next);setOpen(true);setDetail(null);setRecording(false);setTab("datos");setEditMode(!c);setError("");setNotice("");}
+ function cancel(){if(saving||pendingSave.current||pendingDelete.current)return;if(dirty&&!window.confirm("¿Descartar cambios sin guardar?"))return;setOpen(false);setEditMode(false);setError("");}
+ function closeFromBackdrop(){
+  if(!open||behindDialog||detail||recording||dirty||saving||pendingSave.current||pendingDelete.current)return;
+  cancel();
+ }
  useEffect(()=>{setOpen(false);setSelected(null);setTab("resumen");setEditMode(false);setQuery("");setPage(1);},[businessId]);
  async function deleteContact(){
-  if(!selected||saving||pendingDelete.current||readOnly||editMode||dirty)return;
+  if(!selected||saving||pendingSave.current||pendingDelete.current||readOnly||editMode||dirty)return;
   const contact=selected;
   const name=[contact.nombre,contact.apellido].filter(Boolean).join(" ")||contact.empresa||"este contacto";
   if(!window.confirm("¿Eliminar el contacto «"+name+"»? Dejará de aparecer en el directorio activo. Se conservará su historial. Si tiene oportunidades vinculadas sin eliminar, primero deberás eliminarlas."))return;
@@ -85,7 +92,7 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
   }catch{setError("No se pudo confirmar la eliminación. Actualiza el directorio antes de reintentar.");}
   finally{pendingDelete.current=false;setSaving(false);}
  }
- async function save(e:React.FormEvent){e.preventDefault();if(saving||pendingDelete.current||readOnly||!dirty&&!selected)return;
+ async function save(e:React.FormEvent){e.preventDefault();if(saving||pendingSave.current||pendingDelete.current||readOnly||!dirty&&!selected)return;
   if(!form.nombre.trim()&&!form.empresa.trim()){setError("Indica un nombre o empresa.");return;}
   if(form.nombre.length>120||form.apellido.length>120||form.empresa.length>180||form.direccion.length>2000||form.notas.length>4000){setError("Uno de los campos supera la longitud permitida.");return;}
   const medios=form.medios.filter(m=>m.valor.trim()).map(({tipo,valor,etiqueta})=>({tipo,valor:valor.trim(),etiqueta:etiqueta.trim()}));
@@ -96,10 +103,10 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
    const digits=medio.valor.replace(/\D/g,"");
    if(medio.tipo==="telefono"&&(digits.length<7||digits.length>15)){setError("Cada teléfono debe tener entre 7 y 15 dígitos.");return;}
   }
-  setSaving(true);setError("");setNotice("");
+  pendingSave.current=true;setSaving(true);setError("");setNotice("");
   try{const {error:err}=await supabase.rpc("crm_guardar_contacto_con_medios",{p_fuente:form.fuente||null,p_contacto_id:selected?.id||null,p_nombre:form.nombre,p_apellido:form.apellido,p_empresa:form.empresa,p_direccion:form.direccion,p_notas:form.notas,p_medios:medios,p_expected_updated_at:selected?.updated_at||null});
   if(err){setError(err.code==="23505"?"El correo o teléfono está repetido en este negocio. No se guardaron cambios.":err.message);setSaving(false);return;}
-  setOpen(false);setEditMode(false);setNotice(selected?"Contacto actualizado.":"Contacto creado.");setRevision(v=>v+1);await onSaved();}catch{setError("No se pudo confirmar el guardado. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{setSaving(false);}
+  setOpen(false);setEditMode(false);setNotice(selected?"Contacto actualizado.":"Contacto creado.");setRevision(v=>v+1);await onSaved();}catch{setError("No se pudo confirmar el guardado. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{pendingSave.current=false;setSaving(false);}
  }
  return <section className="space-y-5">
   <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -114,7 +121,11 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
    <div className="divide-y divide-slate-100">{visible.map(c=>{const fullName=[c.nombre,c.apellido].filter(Boolean).join(" ")||c.empresa||"Sin nombre";const initial=fullName.trim().charAt(0).toUpperCase();const phone=c.crm_contacto_medios?.find(m=>m.tipo==="telefono")?.valor;const email=c.crm_contacto_medios?.find(m=>m.tipo==="correo")?.valor;return <button type="button" key={c.id} aria-label={"Ver / editar "+fullName} onClick={()=>edit(c)} className="w-full text-left flex flex-col gap-4 px-5 py-5 transition-colors hover:bg-slate-50 sm:flex-row sm:items-center sm:justify-between sm:px-6"><span className="flex min-w-0 items-center gap-4"><span aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-lg font-bold text-emerald-800">{initial}</span><span className="min-w-0"><span className="block truncate font-semibold text-slate-900">{fullName}</span><span className="block truncate text-sm text-slate-500">{c.empresa||"Sin empresa"}</span><span className="block break-all text-xs text-slate-600">{phone||"Sin teléfono"} · {email||"Sin correo"}</span></span></span><span className="shrink-0 self-start rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-emerald-50 sm:self-center">Ver / editar</span></button>;})}{listLoading&&<p className="px-6 py-8 text-sm text-slate-500">Cargando contactos…</p>}{listError&&<div role="alert" className="px-6 py-8 text-sm text-red-700">{listError} <button type="button" onClick={()=>setRevision(v=>v+1)} className="underline">Reintentar</button></div>}{!listLoading&&!listError&&!visible.length&&<p className="px-6 py-8 text-sm text-slate-500">No se encontraron contactos.</p>}</div>
    <div className="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-4 sm:px-6"><button type="button" disabled={listLoading||currentPage===1} onClick={()=>setPage(p=>Math.max(1,p-1))} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">Anterior</button><span className="text-sm text-slate-500">Página {currentPage} de {totalPages}</span><button type="button" disabled={listLoading||currentPage===totalPages} onClick={()=>setPage(p=>Math.min(totalPages,p+1))} className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">Siguiente</button></div>
   </div>
-  {open&&!behindDialog&&!detail&&!recording&&<div className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 pt-10" role="presentation"><div role="dialog" aria-modal="true" aria-label={selected?"Perfil comercial del contacto":"Nuevo contacto"} className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl">
+  {open&&!behindDialog&&!detail&&!recording&&<div className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 pt-10" role="presentation"
+   onPointerDown={event=>{backdropReleased.current=false;backdropPressed.current=event.isPrimary&&event.button===0&&event.target===event.currentTarget?event.pointerId:null;}}
+   onPointerUp={event=>{backdropReleased.current=backdropPressed.current===event.pointerId&&event.target===event.currentTarget;backdropPressed.current=null;}}
+   onPointerCancel={()=>{backdropPressed.current=null;backdropReleased.current=false;}}
+   onClick={event=>{const outside=backdropReleased.current;backdropReleased.current=false;backdropPressed.current=null;if(outside&&event.target===event.currentTarget)closeFromBackdrop();}}><div role="dialog" aria-modal="true" aria-label={selected?"Perfil comercial del contacto":"Nuevo contacto"} className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl">
    <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="min-w-0 break-words text-xl font-bold">{selected?([selected.nombre,selected.apellido].filter(Boolean).join(" ")||selected.empresa||"Perfil comercial"):"Nuevo contacto"}</h3><div className="flex flex-wrap items-center gap-2">{selected&&tab==="datos"&&!editMode&&!readOnly&&<button type="button" aria-label="Eliminar contacto" title="Eliminar contacto" disabled={saving} onClick={()=>void deleteContact()} className="inline-flex shrink-0 items-center justify-center rounded-xl border border-red-200 p-2.5 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6m4-6v6"/></svg></button>}{selected&&tab==="datos"&&!editMode&&!readOnly&&<button type="button" disabled={saving} onClick={()=>setEditMode(true)} className="rounded-xl border px-4 py-2 text-sm font-semibold">Editar datos</button>}{(!selected||editMode)&&dirty&&!readOnly&&<button form="crm-contact-form" type="submit" disabled={saving} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving?"Guardando…":"Guardar"}</button>}<button type="button" onClick={cancel} disabled={saving} className="rounded-xl border px-4 py-2 text-sm font-semibold">{dirty?"Cancelar":"Cerrar"}</button></div></div>
    {error&&<p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
    {selected&&<div className="mt-5 flex gap-2 border-b border-slate-200" role="tablist" aria-label="Secciones del contacto">{(["datos","resumen","actividad"] as Tab[]).map(t=><button key={t} type="button" role="tab" aria-selected={tab===t} disabled={saving} onClick={()=>{if(dirty&&!window.confirm("¿Descartar cambios sin guardar?"))return;setForm(getForm(selected));setOriginal(getForm(selected));setEditMode(false);setError("");setTab(t);}} className={"rounded-t-lg px-3 py-2 text-sm font-semibold capitalize "+(tab===t?"border-b-2 border-emerald-700 text-emerald-800":"text-slate-500")}>{t}</button>)}</div>}
