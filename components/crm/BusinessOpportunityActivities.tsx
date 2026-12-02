@@ -35,11 +35,13 @@ export function prepareActivity(mode:ActivityMode,channelId:string,title:string,
  if(!body||text.length>2000)return {error:"Escribe una descripción válida. El título, canal y descripción juntos no deben superar 2000 caracteres."};
  return {kind:"activity",type:mode==="nota"?"nota":channel!.type,description:text};
 }
-export default function BusinessOpportunityActivities({opportunityId,revision,children,busy,onRegister,onCreate}:{opportunityId:string;revision:number;children:ReactNode;busy:boolean;onRegister:(type:RecordedActivityType,description:string)=>Promise<string|null>;onCreate:(title:string,due:string)=>Promise<string|null>}){
+export default function BusinessOpportunityActivities({opportunityId,revision,children,busy,onRegister,onCreate,afterForm,onDraftChange,onPendingChange}:{opportunityId:string;revision:number;children:ReactNode;busy:boolean;afterForm?:ReactNode;onDraftChange?:(dirty:boolean)=>void;onPendingChange?:(pending:boolean)=>void;onRegister:(type:RecordedActivityType,description:string)=>Promise<string|null>;onCreate:(title:string,due:string)=>Promise<string|null>}){
  const [items,setItems]=useState<Activity[]>([]),[loading,setLoading]=useState(true),[historyError,setHistoryError]=useState("");
  const [mode,setMode]=useState<ActivityMode>("nota"),[channel,setChannel]=useState(""),[title,setTitle]=useState(""),[description,setDescription]=useState(""),[due,setDue]=useState("");
  const [saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const pending=useRef(false);
+ const draft=mode!=="nota"||channel!==""||title!==""||description!==""||due!=="";
+ useEffect(()=>{onDraftChange?.(draft);},[draft,onDraftChange]);
  const [limit,setLimit]=useState(100);
  const refresh=useCallback(async()=>{setLoading(true);try{const r=await supabase.from("crm_historial_oportunidad").select("id,tipo,descripcion,created_at").eq("oportunidad_id",opportunityId).order("created_at",{ascending:false}).order("id",{ascending:false}).limit(limit+1);if(r.error)setHistoryError("No se pudo consultar el historial: "+r.error.message);else{setItems(r.data||[]);setHistoryError("");}}catch{setHistoryError("No se pudo consultar el historial.");}finally{setLoading(false);}},[opportunityId,limit]);
  useEffect(()=>{void refresh();},[refresh,revision]);
@@ -48,15 +50,15 @@ export default function BusinessOpportunityActivities({opportunityId,revision,ch
   setError("");setNotice("");
   const data=prepareActivity(mode,channel,title,description,due);
   if("error" in data){setError(data.error);return;}
-  pending.current=true;setSaving(true);
+  pending.current=true;onPendingChange?.(true);setSaving(true);
   try{
    const failure=data.kind==="task"?await onCreate(data.title,data.due):await onRegister(data.type,data.description);
    if(failure){setError(failure);return;}
-   setTitle("");setDescription("");setDue("");
+   setTitle("");setDescription("");setDue("");setMode("nota");setChannel("");onDraftChange?.(false);
    setNotice(data.kind==="task"?"Seguimiento programado correctamente.":"Actividad registrada.");
    await refresh();
   }catch{setError("No se pudo confirmar el guardado. Verifica el historial antes de reintentar.");}
-  finally{pending.current=false;setSaving(false);}
+  finally{pending.current=false;onPendingChange?.(false);setSaving(false);}
  }
  const blocked=busy||saving;
  return <>
@@ -81,6 +83,7 @@ export default function BusinessOpportunityActivities({opportunityId,revision,ch
    </form>
    {error&&<p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}{notice&&<p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
   </section>
+  {afterForm}
   <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
    <section className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4">
     <h3 className="text-base font-bold text-slate-900">Historial comercial</h3>
