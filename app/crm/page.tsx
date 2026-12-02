@@ -17,8 +17,15 @@ import CRMOpportunityBoard,{type CRMStage} from "@/components/crm/CRMOpportunity
 import {useSearchParams} from "next/navigation";
 import Link from "next/link";
 
-type Opportunity={id:string;contacto_id:string;titulo:string;etapa:string;valor_estimado:number;partidas:CatalogLine[];nota_fija:string;updated_at:string;created_at:string};
+type Opportunity={id:string;contacto_id:string;titulo:string;etapa:string;valor_estimado:number;partidas:CatalogLine[];nota_fija:string;updated_at:string;created_at:string;fecha_creacion?:string|null;fecha_venta?:string|null};
 type Task={id:string;oportunidad_id:string;titulo:string;vence_at:string;fecha_sin_hora?:string|null;completada_at:string|null};
+function opportunityCreationDate(row:Opportunity){
+ if(row.fecha_creacion)return row.fecha_creacion;
+ const date=new Date(row.created_at);
+ if(Number.isNaN(date.getTime()))return "";
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+ return ["year","month","day"].map(type=>parts.find(p=>p.type===type)?.value??"").join("-");
+}
 const stages=["nuevo","contactado","propuesta","negociacion","ganado","perdido"];
 const money=(v:number)=>new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(v);
 const input="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm";
@@ -104,6 +111,11 @@ function NegocioCRMContent(){
  const [title,setTitle]=useState(""),[contact,setContact]=useState(""),[amount,setAmount]=useState("0");
  const [taskTitle,setTaskTitle]=useState(""),[taskDue,setTaskDue]=useState(""),[taskOpp,setTaskOpp]=useState("");
  const deletingOpportunity=useRef(false);
+ const savingOpportunity=useRef(false);
+ const opportunityBackdrop=useRef<number|null>(null);
+ const opportunityBackdropReleased=useRef(false);
+ const [activityDraft,setActivityDraft]=useState(false),[activityPending,setActivityPending]=useState(false);
+ const [editCreation,setEditCreation]=useState(""),[editSale,setEditSale]=useState("");
  const [editing,setEditing]=useState<Opportunity|null>(null),[editTitle,setEditTitle]=useState(""),[renaming,setRenaming]=useState(false),[editAmount,setEditAmount]=useState("0"),[editStage,setEditStage]=useState<CRMStage>("nuevo"),[editOriginal,setEditOriginal]=useState(""),[editError,setEditError]=useState("");
  const verifyAccess=useCallback(async()=>{
   if(!negocio?.id||!user?.id)return false;
@@ -116,13 +128,20 @@ function NegocioCRMContent(){
  const changedLines=!!editing&&JSON.stringify(editLines)!==JSON.stringify(editing.partidas??[]);
  const [editNote,setEditNote]=useState("");
  const editSnapshot=(t:string,a:string,s:CRMStage)=>JSON.stringify([t.trim(),Number(a),s]);
- const editDirty=!!editing&&(changedLines||editSnapshot(editTitle,editAmount,editStage)!==editOriginal||editNote!==(editing.nota_fija??""));
+ const changedDates=!!editing&&(editCreation!==opportunityCreationDate(editing)||editSale!==(editing.fecha_venta??""));
+ const editDirty=!!editing&&(changedLines||changedDates||editAmount.trim()===""||editSnapshot(editTitle,editAmount,editStage)!==editOriginal||editNote!==(editing.nota_fija??""));
+ const opportunityDirty=editDirty||activityDraft;
  function openOpportunity(id:string){const row=boardRows.find(o=>o.id===id);if(row){setProfileContact(null);showOpportunity(row);}}
- function showOpportunity(row:Opportunity){setEditing(row);setEditLines(row.partidas??[]);setEditNote(row.nota_fija??"");setEditTitle(row.titulo);setRenaming(false);setEditAmount(String(row.valor_estimado));setEditStage(row.etapa as CRMStage);setEditOriginal(editSnapshot(row.titulo,String(row.valor_estimado),row.etapa as CRMStage));setEditError("");}
- function closeOpportunity(){if(saving)return;if(editDirty&&!window.confirm("¿Descartar cambios sin guardar?"))return;setEditing(null);setEditError("");}
+ function showOpportunity(row:Opportunity){opportunityBackdrop.current=null;opportunityBackdropReleased.current=false;setActivityDraft(false);setActivityPending(false);setEditCreation(opportunityCreationDate(row));setEditSale(row.fecha_venta??"");setEditing(row);setEditLines(row.partidas??[]);setEditNote(row.nota_fija??"");setEditTitle(row.titulo);setRenaming(false);setEditAmount(String(row.valor_estimado));setEditStage(row.etapa as CRMStage);setEditOriginal(editSnapshot(row.titulo,String(row.valor_estimado),row.etapa as CRMStage));setEditError("");}
+ function closeOpportunity(){if(saving||activityPending||savingOpportunity.current||deletingOpportunity.current)return;if(opportunityDirty&&!window.confirm("¿Descartar cambios sin guardar?"))return;setEditing(null);setEditError("");}
+ function closeOpportunityFromBackdrop(backdrop:HTMLElement){
+  if(!editing||opportunityDirty||saving||activityPending||savingOpportunity.current||deletingOpportunity.current)return;
+  if(Array.from(backdrop.querySelectorAll("input")).some(field=>field.validity.badInput))return;
+  closeOpportunity();
+ }
  async function deleteOpportunity(){
-  if(!editing||saving||deletingOpportunity.current||!allowed||readOnly||!user||!negocio)return;
-  if(!window.confirm("¿Eliminar la oportunidad «"+editing.titulo+"»? Dejará de aparecer en el tablero y sus seguimientos saldrán de la agenda. Se conservarán el contacto y los registros históricos en la base de datos."+ (editDirty?" Los cambios sin guardar se descartarán.":"")))return;
+  if(!editing||saving||activityPending||savingOpportunity.current||deletingOpportunity.current||!allowed||readOnly||!user||!negocio)return;
+  if(!window.confirm("¿Eliminar la oportunidad «"+editing.titulo+"»? Dejará de aparecer en el tablero y sus seguimientos saldrán de la agenda. Se conservarán el contacto y los registros históricos en la base de datos."+ (opportunityDirty?" Los cambios sin guardar se descartarán.":"")))return;
   const id=editing.id;
   deletingOpportunity.current=true;setSaving(true);setEditError("");setNotice("");
   try{
@@ -135,15 +154,23 @@ function NegocioCRMContent(){
   }catch{setEditError("No se pudo confirmar la eliminación. Recarga la página y verifica si la oportunidad todavía aparece antes de reintentar.");}
   finally{deletingOpportunity.current=false;setSaving(false);}
  }
- async function saveOpportunity(e:React.FormEvent){e.preventDefault();if(!editing||!editDirty||saving||!allowed||!negocio)return;const value=Number(editAmount);if(!editTitle.trim()||editTitle.trim().length>240||!Number.isFinite(value)||value<0){setEditError("Revisa el nombre y el valor estimado.");return;}setSaving(true);setEditError("");try{if(!await verifyAccess())return;const changedNote=editNote!==(editing.nota_fija??"");
+ async function saveOpportunity(e:React.FormEvent){e.preventDefault();if(!editing||!editDirty||saving||activityPending||savingOpportunity.current||deletingOpportunity.current||readOnly||!allowed||!negocio)return;const value=Number(editAmount);if(!editTitle.trim()||editTitle.trim().length>240||!Number.isFinite(value)||value<0){setEditError("Revisa el nombre y el valor estimado.");return;}
+  if(!editCreation||!/^\d{4}-\d{2}-\d{2}$/.test(editCreation)||(editSale&&!/^\d{4}-\d{2}-\d{2}$/.test(editSale))){setEditError("Revisa las fechas de creación y venta.");return;}
+  savingOpportunity.current=true;setSaving(true);setEditError("");try{if(!await verifyAccess())return;const changedNote=editNote!==(editing.nota_fija??"");
   let request=supabase.from("crm_negocio_oportunidades").update({
     ...(editTitle.trim()!==editing.titulo?{titulo:editTitle.trim()}:{}),
     ...(value!==Number(editing.valor_estimado)?{valor_estimado:value}:{}),
     ...(editStage!==editing.etapa?{etapa:editStage}:{}),
-    ...(changedLines?{partidas:editLines}:{}),...(changedNote?{nota_fija:editNote}:{}),updated_at:new Date().toISOString()
+    ...(changedLines?{partidas:editLines}:{}),...(changedNote?{nota_fija:editNote}:{}),
+    ...(editCreation!==opportunityCreationDate(editing)?{fecha_creacion:editCreation}:{}),
+    ...(editSale!==(editing.fecha_venta??"")?{fecha_venta:editSale||null}:{}),updated_at:new Date().toISOString()
   }).eq("id",editing.id).eq("business_id",negocio.id);
-  if(changedNote||changedLines||value!==Number(editing.valor_estimado))request=request.eq("updated_at",editing.updated_at);
-  const r=await request.select("id");if(r.error)setEditError("No se pudo guardar: "+r.error.message);else if(!r.data?.length)setEditError("No se guardaron los cambios. Vuelve a abrir la oportunidad para consultar la versión actual.");else{setEditing(null);setNotice("Oportunidad actualizada.");await load();}}catch{setEditError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{setSaving(false);}}
+  if(changedDates||changedNote||changedLines||value!==Number(editing.valor_estimado))request=request.eq("updated_at",editing.updated_at);
+  const r=await request.select("id,contacto_id,titulo,etapa,valor_estimado,partidas,nota_fija,updated_at,created_at,fecha_creacion,fecha_venta");if(r.error)setEditError("No se pudo guardar: "+r.error.message);else if(!r.data?.length)setEditError("No se guardaron los cambios. Vuelve a abrir la oportunidad para consultar la versión actual.");else{
+   if(activityDraft){const saved=r.data[0] as Opportunity;setEditing(saved);setEditOriginal(editSnapshot(saved.titulo,String(saved.valor_estimado),saved.etapa as CRMStage));setEditTitle(saved.titulo);setEditAmount(String(saved.valor_estimado));setEditStage(saved.etapa as CRMStage);setEditLines(saved.partidas??[]);setEditNote(saved.nota_fija??"");setEditCreation(opportunityCreationDate(saved));setEditSale(saved.fecha_venta??"");setRenaming(false);}
+   else setEditing(null);
+   setNotice("Oportunidad actualizada.");await load();
+  }}catch{setEditError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{savingOpportunity.current=false;setSaving(false);}}
 
  const load=useCallback(async()=>{
   if(!negocio?.id)return;
@@ -309,7 +336,11 @@ function NegocioCRMContent(){
     <CrmModal open={dialog==="opportunity"} title="Crear oportunidad" description="Vincula una negociación a un contacto existente." onClose={()=>setDialog(null)} busy={saving} alert={error}>
      <form onSubmit={addOpportunity} className="mt-5 space-y-4"><label className="block text-sm font-semibold">Título<input className={input+" mt-1"} maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} required/></label>{profileContact?<p className="text-sm">Contacto: <strong>{[profileContact.nombre,profileContact.apellido].filter(Boolean).join(" ")||profileContact.empresa}</strong></p>:<ContactPicker businessId={negocio!.id} value={contact} onChange={setContact} disabled={saving}/>}<OpportunityEstimate businessId={negocio!.id} lines={createLines} setLines={setCreateLines} amount={amount} setAmount={setAmount} disabled={saving||readOnly}/><button disabled={saving||!contact} className="w-full rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">Crear oportunidad</button>{!contactCount&&<p className="text-sm text-amber-700">Necesitas un contacto registrado para crear oportunidades.</p>}</form>
     </CrmModal>
-  {editing&&<div className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 pt-10"><div role="dialog" aria-modal="true" aria-label="Editar oportunidad" className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl"><div className="flex flex-wrap items-start justify-between gap-3">
+  {editing&&<div className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-slate-950/60 p-4 pt-10" role="presentation"
+   onPointerDown={e=>{opportunityBackdropReleased.current=false;opportunityBackdrop.current=e.isPrimary&&e.button===0&&e.target===e.currentTarget?e.pointerId:null;}}
+   onPointerUp={e=>{opportunityBackdropReleased.current=opportunityBackdrop.current===e.pointerId&&e.target===e.currentTarget;opportunityBackdrop.current=null;}}
+   onPointerCancel={()=>{opportunityBackdrop.current=null;opportunityBackdropReleased.current=false;}}
+   onClick={e=>{const outside=opportunityBackdropReleased.current;opportunityBackdropReleased.current=false;opportunityBackdrop.current=null;if(outside&&e.target===e.currentTarget)closeOpportunityFromBackdrop(e.currentTarget);}}><div role="dialog" aria-modal="true" aria-label="Editar oportunidad" className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl"><div className="flex flex-wrap items-start justify-between gap-3">
    <h2 className="min-w-0 basis-full text-xl font-bold leading-snug sm:flex-1">
     {renaming ? <textarea autoFocus rows={1} form="crm-edit-opportunity" aria-label="Nombre de la oportunidad"
       required maxLength={240} value={editTitle} onChange={e=>setEditTitle(e.target.value.replace(/[\r\n]+/g," "))}
@@ -328,17 +359,25 @@ function NegocioCRMContent(){
     </select>
      <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -mt-1.5 h-2 w-2 rotate-45 border-b-2 border-r-2" />
     </div>
-    <button type="button" disabled={saving} onClick={closeOpportunity} className="rounded-xl border px-4 py-2 text-sm font-semibold">{editDirty?"Cancelar":"Cerrar"}</button>
-    {editDirty&&<button form="crm-edit-opportunity" type="submit" disabled={saving} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving?"Guardando…":"Guardar"}</button>}
+    <button type="button" disabled={saving||activityPending} onClick={closeOpportunity} className="rounded-xl border px-4 py-2 text-sm font-semibold">{opportunityDirty?"Cancelar":"Cerrar"}</button>
+    {editDirty&&<button form="crm-edit-opportunity" type="submit" disabled={saving||activityPending||readOnly} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving?"Guardando…":"Guardar"}</button>}
    </div>
-  </div>{editError&&<p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{editError}</p>}<form id="crm-edit-opportunity" onSubmit={saveOpportunity} className="mt-5 space-y-4"><div className="grid gap-4 sm:grid-cols-2">
+  </div>{editError&&<p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{editError}</p>}<div className="mt-5 grid gap-4 sm:grid-cols-2">
    <OpportunityContactCard contact={contacts.find(c=>c.id===editing.contacto_id)||(profileContact?.id===editing.contacto_id?profileContact:null)}/>
    <label className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
     <span className="font-bold">Nota fija</span>
-    <textarea value={editNote} onChange={e=>setEditNote(e.target.value)} disabled={saving||readOnly} rows={4} placeholder="Escribe una nota sobre esta oportunidad" className="min-h-24 flex-1 resize-y rounded-xl border bg-white p-3 text-sm"/>
+    <textarea form="crm-edit-opportunity" value={editNote} onChange={e=>setEditNote(e.target.value)} disabled={saving||readOnly} rows={4} placeholder="Escribe una nota sobre esta oportunidad" className="min-h-24 flex-1 resize-y rounded-xl border bg-white p-3 text-sm"/>
    </label>
-  </div><OpportunityEstimate businessId={negocio!.id} lines={editLines} original={editing.partidas} setLines={setEditLines} amount={editAmount} setAmount={setEditAmount} disabled={saving||readOnly}/></form>
-  <BusinessOpportunityActivities revision={agendaRevision} key={editing.id} opportunityId={editing.id} busy={saving||readOnly} onRegister={(type,description)=>registerOpportunityActivity(editing.id,type,description)} onCreate={(title,due)=>createOpportunityTask(editing.id,title,due)}>
+  </div>
+  <BusinessOpportunityActivities revision={agendaRevision} key={editing.id} opportunityId={editing.id} busy={saving||readOnly} onRegister={(type,description)=>registerOpportunityActivity(editing.id,type,description)} onCreate={(title,due)=>createOpportunityTask(editing.id,title,due)}
+   onDraftChange={setActivityDraft} onPendingChange={setActivityPending}
+   afterForm={<form id="crm-edit-opportunity" onSubmit={saveOpportunity} className="mt-5 space-y-4">
+    <OpportunityEstimate businessId={negocio!.id} lines={editLines} original={editing.partidas} setLines={setEditLines} amount={editAmount} setAmount={setEditAmount} disabled={saving||activityPending||readOnly}/>
+    <div className="grid gap-3 sm:grid-cols-2">
+     <label className="block text-sm font-semibold">Fecha de creación<input type="date" required value={editCreation} onChange={e=>setEditCreation(e.target.value)} disabled={saving||activityPending||readOnly} className={input+" mt-1"}/></label>
+     <label className="block text-sm font-semibold">Fecha de venta (opcional)<input type="date" value={editSale} onChange={e=>setEditSale(e.target.value)} disabled={saving||activityPending||readOnly} className={input+" mt-1"}/></label>
+    </div>
+   </form>}>
    <OpportunityCommercialOverview key={editing.id} opportunityId={editing.id} revision={agendaRevision} busy={saving||readOnly} onToggle={t=>void toggleTask(t)}/>
   </BusinessOpportunityActivities>
   <p className="mt-4 text-xs text-slate-500">Los cambios solo afectan oportunidades de tu negocio.</p></div></div>}
