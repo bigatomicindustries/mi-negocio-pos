@@ -426,7 +426,7 @@ export default function TableroComercialPage() {
         {errorResumen && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800">{errorResumen}</div>}
         <section aria-label="Indicadores clave" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {kpis.map((kpi, index) => (
-            <article key={kpi.label} className="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+            <article key={kpi.label} className={"relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md" + (kpi.label === "Prospectos captados" ? " focus-within:ring-2 focus-within:ring-emerald-600 focus-within:ring-offset-2" : "")}>
               <span aria-hidden="true" className={"absolute left-0 top-0 h-1 w-full " + kpi.accent} />
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{kpi.label}</p>
@@ -434,6 +434,9 @@ export default function TableroComercialPage() {
               </div>
               <p className={"mt-5 text-3xl font-extrabold tabular-nums tracking-tight " + kpi.color}>{hayDatos ? kpi.value : "—"}</p>
               <p className="mt-2 text-xs leading-5 text-slate-500">{kpi.detail}</p>
+              {kpi.label === "Prospectos captados" && (
+                <Link href="/superadmin/prospectos" aria-label="Ver prospectos captados" className="absolute inset-0 z-10 rounded-2xl cursor-pointer" />
+              )}
             </article>
           ))}
         </section>
