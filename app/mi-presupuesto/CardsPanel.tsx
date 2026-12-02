@@ -3,7 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import CardEditor from "./CardEditor";
-import { BankFields, CardFace, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
+import { BankSelect, CardColorPicker, CardFace, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
 import { money, type Card } from "./budget";
 
 function isCardBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
@@ -109,12 +109,13 @@ export default function CardsPanel({ owner, cards, onSave }: { owner: string; ca
         <button type="button" className="close-movement" disabled={busy} aria-label="Cerrar" onClick={() => dialog.current?.close()}>×</button>
       </div>
       <form id="card-form" onSubmit={create} onChange={event=>{const data=new FormData(event.currentTarget);setPreview({limit:String(data.get("limit")??""),available:String(data.get("available")??""),cutoff:String(data.get("cutoff")??"")});}}><fieldset disabled={busy}>
-        <BankFields bank={bank} color={color} onBank={id=>{setBank(id);setColor(null);}} onColor={setColor} />
+        <BankSelect bank={bank} onBank={id=>{setBank(id);setColor(null);}} />
         <label>Nombre personalizado<input name="name" maxLength={60} placeholder={bankFor("",bank).name} value={name} onChange={e=>setName(e.target.value)} /></label>
         <label>Tipo de tarjeta<select value={type} onChange={e => setType(e.target.value as Card["card_type"])}><option>Crédito</option><option>Débito</option></select></label>
         {type === "Crédito" && <label>Límite de crédito (MXN)<input name="limit" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required /></label>}
         <label>{type === "Crédito" ? "Crédito disponible actual (opcional)" : "Saldo disponible actual (MXN)"}<input name="available" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required={type === "Débito"} placeholder={type === "Crédito" ? "Por defecto, el límite completo" : "0.00"} /></label>
         <label>Día de corte mensual{type === "Débito" && " (opcional)"}<input type="number" name="cutoff" step="1" min="1" max="31" required={type === "Crédito"} placeholder="1–31" /></label>
+        <CardColorPicker bank={bank} color={color} onColor={setColor} />
         <div className="bank-preview"><small>Vista previa</small><CardFace name={name.trim()} bank={bank} color={color} type={type} available={Number(preview.available || (type==="Crédito"?preview.limit:0) || 0)} cutoff={preview.cutoff?Number(preview.cutoff):null}/></div>
         {notice && <p role="alert">{notice}</p>}
         <div className="dialog-footer">
