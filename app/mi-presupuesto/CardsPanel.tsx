@@ -1,9 +1,15 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import CardEditor from "./CardEditor";
 import { money, type Card } from "./budget";
+
+function isCardBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
+  if (event.target !== event.currentTarget) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+}
 
 function CardTile({ card, onEdit }: { card: Card; onEdit: () => void }) {
   const credit = card.card_type === "Crédito";
@@ -26,15 +32,34 @@ function CardTile({ card, onEdit }: { card: Card; onEdit: () => void }) {
 
 export default function CardsPanel({ owner, cards, onSave }: { owner: string; cards: Card[]; onSave: () => void }) {
   const [editing, setEditing] = useState<Card | null>(null);
-  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pending = useRef(false);
+  const backdropPressed = useRef(false);
   const [type, setType] = useState<Card["card_type"]>("Crédito");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  function openCard() {
+    if (busy || pending.current || dialog.current?.open) return;
+    setNotice("");
+    setType("Crédito");
+    backdropPressed.current = false;
+    dialog.current?.querySelector("form")?.reset();
+    dialog.current?.showModal();
+  }
+
+  function closeFromBackdrop() {
+    const modal = dialog.current;
+    if (!modal?.open || busy || pending.current) return;
+    const dirty = type !== "Crédito" || Array.from(modal.querySelectorAll("input")).some(input => input.value !== input.defaultValue || input.validity.badInput);
+    if (!dirty) modal.close();
+  }
+
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pending.current) return;
     const form = event.currentTarget;
     const values = new FormData(form);
+    pending.current = true;
     setBusy(true);
     setNotice("");
     try {
@@ -51,27 +76,45 @@ export default function CardsPanel({ owner, cards, onSave }: { owner: string; ca
       if (error) throw error;
       form.reset();
       setType("Crédito");
-      setOpen(false);
+      dialog.current?.close();
       onSave();
     } catch {
       setNotice("No se pudo confirmar el registro. Revisa tus tarjetas antes de volver a intentar.");
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
 
   return <>
     <div className="goal-heading"><h2>Mis tarjetas</h2>
-      <button type="button" className="primary" aria-controls="card-form" aria-expanded={open}
-        onClick={() => setOpen(value => !value)}>Nueva tarjeta</button></div>
-    <form className="card-form" id="card-form" hidden={!open} onSubmit={create}><fieldset disabled={busy}>
+      <button type="button" className="primary" aria-controls="new-personal-card" aria-haspopup="dialog"
+        disabled={busy} onClick={openCard}>Nueva tarjeta</button></div>
+    <dialog id="new-personal-card" ref={dialog} className="card-editor movement-dialog" aria-labelledby="new-card-title"
+      onCancel={event => { if (pending.current) event.preventDefault(); }}
+      onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isCardBackdrop(event); }}
+      onPointerCancel={() => { backdropPressed.current = false; }}
+      onClick={event => {
+        const startedOutside = backdropPressed.current;
+        backdropPressed.current = false;
+        if (startedOutside && isCardBackdrop(event)) closeFromBackdrop();
+      }}>
+      <div className="row"><h2 id="new-card-title">Nueva tarjeta</h2>
+        <button type="button" className="close-movement" disabled={busy} aria-label="Cerrar" onClick={() => dialog.current?.close()}>×</button>
+      </div>
+      <form id="card-form" onSubmit={create}><fieldset disabled={busy}>
         <label>Nombre de la tarjeta<input name="name" maxLength={60} pattern=".*\S.*" placeholder="Ej. BBVA personal" required /></label>
         <label>Tipo de tarjeta<select value={type} onChange={e => setType(e.target.value as Card["card_type"])}><option>Crédito</option><option>Débito</option></select></label>
         {type === "Crédito" && <label>Límite de crédito (MXN)<input name="limit" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required /></label>}
         <label>{type === "Crédito" ? "Crédito disponible actual (opcional)" : "Saldo disponible actual (MXN)"}<input name="available" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required={type === "Débito"} placeholder={type === "Crédito" ? "Por defecto, el límite completo" : "0.00"} /></label>
         <label>Día de corte mensual{type === "Débito" && " (opcional)"}<input type="number" name="cutoff" step="1" min="1" max="31" required={type === "Crédito"} placeholder="1–31" /></label>
-        <button className="primary" disabled={busy}>{busy ? "Guardando…" : "Guardar tarjeta"}</button>
-      </fieldset><p role="status">{notice}</p></form>
+        {notice && <p role="alert">{notice}</p>}
+        <div className="dialog-footer">
+          <button type="button" onClick={() => dialog.current?.close()}>Cancelar</button>
+          <button type="submit" className="primary">{busy ? "Guardando…" : "Guardar tarjeta"}</button>
+        </div>
+      </fieldset></form>
+    </dialog>
     <div className="personal-cards">{cards.map(card => <CardTile key={card.id} card={card} onEdit={() => setEditing(card)} />)}</div>
     {editing && <CardEditor card={editing} owner={owner} onClose={() => setEditing(null)} onSave={onSave} />}
   </>;
