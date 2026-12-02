@@ -1,6 +1,7 @@
 "use client";
 import {formatFollowUp,followUpDeadline} from "@/lib/followUpDate";
 import {Suspense,useCallback,useEffect,useRef,useState} from "react";
+import {createPortal} from "react-dom";
 import {useAuth} from "@/context/AuthContext";
 import {supabase} from "@/lib/supabase";
 import ProductCatalog, {OpportunityEstimate,type CatalogLine} from "@/components/crm/ProductCatalog";
@@ -92,7 +93,14 @@ function NegocioCRMContent(){
  const [metrics,setMetrics]=useState<{counts:Record<string,number>;amounts:Record<string,number>;agenda:{counts:Record<string,number>;rows:(Task&{oportunidad_titulo:string})[]}}|null>(null);
  const [contactCount,setContactCount]=useState(0);
  const [contacts,setContacts]=useState<Contact[]>([]);
- const [error,setError]=useState(""),[notice,setNotice]=useState(""),[saving,setSaving]=useState(false);
+ const [error,setError]=useState(""),[saving,setSaving]=useState(false);
+ const [notice,setNoticeState]=useState<{message:string}|null>(null);
+ const setNotice=useCallback((message:string)=>setNoticeState(message?{message}:null),[]);
+ useEffect(()=>{
+  if(!notice)return;
+  const timer=window.setTimeout(()=>setNoticeState(current=>current===notice?null:current),4000);
+  return ()=>window.clearTimeout(timer);
+ },[notice]);
  const [title,setTitle]=useState(""),[contact,setContact]=useState(""),[amount,setAmount]=useState("0");
  const [taskTitle,setTaskTitle]=useState(""),[taskDue,setTaskDue]=useState(""),[taskOpp,setTaskOpp]=useState("");
  const deletingOpportunity=useRef(false);
@@ -252,7 +260,14 @@ function NegocioCRMContent(){
  const totalAmount=Object.values(metrics?.amounts||{}).reduce((a,b)=>a+Number(b),0);
  return <CRMWorkspace basePath="/crm" section={section} subtitle={negocio?.name+" · Datos exclusivos de tu negocio"}>
   {error&&!dialog&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">{error}</p>}
-  {notice&&<p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-800">{notice}</p>}
+  {notice&&createPortal(
+   <div className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[120] flex justify-end sm:inset-x-auto sm:right-6 sm:bottom-6">
+    <div className="pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3 text-slate-900 shadow-lg sm:w-auto">
+     <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg></span>
+     <p role="status" className="min-w-0 flex-1 break-words text-sm font-medium">{notice.message}</p>
+     <button type="button" aria-label="Cerrar notificación" onClick={()=>setNotice("")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-700"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+   </div>,document.body)}
   {section==="resumen"&&<div className="space-y-6">
    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
     {label:"Contactos activos",value:contactCount,detail:"Directorio comercial",href:"contactos"},
