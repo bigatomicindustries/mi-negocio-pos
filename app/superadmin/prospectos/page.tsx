@@ -157,7 +157,7 @@ function ProspectRegistration({prospecto}:{prospecto:Prospecto}) {
     ["Ciudad aproximada",context?.ciudad],
     ["Dispositivo",context?.dispositivo],["Sistema operativo",context?.sistema],
     ["Navegador",context?.navegador],["Idioma",context?.idioma],
-    ["Página de registro",context?.pagina],["Tiempo visible hasta el registro",duracion(context?.segundos)],
+    ["Tiempo visible hasta el registro",duracion(context?.segundos)],
   ];
   return <section aria-label="Datos del registro" className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
     <h3 className="text-lg font-bold text-slate-900">Datos del registro</h3>
@@ -576,7 +576,6 @@ export default function ProspectosPage() {
           busy={saving || activitySaving || linkBusy}
           size="lg"
         >
-          <ProspectRegistration key={"registro:"+selected.fuente+":"+selected.id} prospecto={selected}/>
           <ProspectContactLink key={selected.fuente + ":" + selected.id}
             prospecto={selected} disabled={saving || activitySaving} onBusyChange={setLinkBusy} onChange={reload}
             warnUnsaved={editStatus !== selected.estado || editPriority !== selected.crm_prioridad ||
@@ -628,6 +627,7 @@ export default function ProspectosPage() {
               </button>
             </div>
           </div>
+          <ProspectRegistration key={"registro:"+selected.fuente+":"+selected.id} prospecto={selected}/>
           <div className="border-t pt-5">
             <h3 className="text-lg font-bold text-slate-900">Historial de actividades</h3>
             <p className="mt-1 text-xs text-slate-500">Últimas 50 interacciones, ordenadas de la más reciente a la más antigua.</p>
