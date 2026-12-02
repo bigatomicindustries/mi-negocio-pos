@@ -79,6 +79,14 @@ function fechaHora(fecha: string) {
     timeZone: timezone, dateStyle: "medium", timeStyle: "short",
   });
 }
+function fechaRegistro(fecha: string | null) {
+  if (!fecha) return "—";
+  const date = new Date(fecha);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return date.toLocaleDateString("es-MX", {
+    timeZone: timezone, day: "numeric", month: "short", year: "numeric",
+  });
+}
 function etiquetaAgenda(fecha: string | null, hoy: string) {
   if (!fecha) return "Sin fecha";
   if (fecha < hoy) return "Vencido";
@@ -457,7 +465,7 @@ export default function ProspectosPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                    <tr>{["Prospecto", "Contacto", "Estado", "Prioridad", "Próximo contacto", "Fuente", "Acciones"].map(h => <th key={h} scope="col" className="whitespace-nowrap px-4 py-4">{h}</th>)}</tr>
+                    <tr>{["Prospecto", "Contacto", "Estado", "Prioridad", "Fecha de registro", "Próximo contacto", "Fuente", "Acciones"].map(h => <th key={h} scope="col" className="whitespace-nowrap px-4 py-4">{h}</th>)}</tr>
                   </thead>
                   <tbody>{rows.map(p => {
                     const url = whatsappUrl(p.whatsapp);
@@ -470,6 +478,7 @@ export default function ProspectosPage() {
                       </td>
                       <td className="px-4 py-4"><span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{etiquetaEstado(p.estado)}</span></td>
                       <td className="px-4 py-4"><span className={"whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold " + (p.crm_prioridad === "alta" ? "bg-red-50 text-red-700" : p.crm_prioridad === "media" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600")}>{etiquetaPrioridad(p.crm_prioridad)}</span></td>
+                      <td className="whitespace-nowrap px-4 py-4 text-slate-600">{fechaRegistro(p.created_at)}</td>
                       <td className={"whitespace-nowrap px-4 py-4 font-medium " + (overdue ? "text-red-700" : "text-slate-600")}>{agendaLabel}</td>
                       <td className="px-4 py-4 text-slate-600">{p.fuente === "demo" ? "Landing" : p.origen}</td>
                       <td className="px-4 py-4"><div className="flex gap-2">
