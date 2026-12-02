@@ -247,7 +247,7 @@ function NegocioCRMContent(){
  useEffect(()=>{if(!allowed||!negocio?.id){setMetrics(null);return;}let cancelled=false;async function refreshAlerts(){try{const r=await supabase.rpc("crm_indicadores_negocio",{p_business_id:negocio!.id});if(!cancelled){if(r.error){setMetrics(null);return;}setMetrics(r.data);}}catch{}}void refreshAlerts();const timer=setInterval(refreshAlerts,60000);return()=>{cancelled=true;clearInterval(timer);};},[allowed,negocio?.id,agendaRevision]);
  if(cargando||checking)return <main className="mx-auto max-w-6xl p-8">Validando acceso al CRM…</main>;
  if(!allowed)return <main className="mx-auto max-w-3xl p-8"><h1 className="text-2xl font-bold">CRM no disponible</h1><p className="mt-3 text-slate-600">Tu cuenta no tiene acceso al CRM de este negocio. Consulta al administrador.</p>{error&&<p role="alert" className="mt-3 text-red-700">{error}</p>}</main>;
- const contactName=(id:string)=>{const c=contacts.find(x=>x.id===id);return c?[c.nombre,c.apellido,c.empresa].filter(Boolean).join(" · "):"Contacto no disponible";};
+ const contactName=(id:string)=>{const c=contacts.find(x=>x.id===id);return c?[[c.nombre,c.apellido].filter(Boolean).join(" "),c.empresa].filter(Boolean).join(" · "):"Contacto no disponible";};
  const totalOpps=Object.values(metrics?.counts||{}).reduce((a,b)=>a+Number(b),0);
  const totalAmount=Object.values(metrics?.amounts||{}).reduce((a,b)=>a+Number(b),0);
  return <CRMWorkspace basePath="/crm" section={section} subtitle={negocio?.name+" · Datos exclusivos de tu negocio"}>
