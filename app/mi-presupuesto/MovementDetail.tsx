@@ -5,6 +5,12 @@ import { supabase } from "@/lib/supabase";
 import { categories, localDate, money, savingsConcept, type Entry } from "./budget";
 import { MovementCategoryIcon } from "./movement-appearance";
 
+function isMovementBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
+  if (event.target !== event.currentTarget) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+}
+
 export default function MovementDetail({ entry, owner, category, card, onSave }: {
   entry: Entry; owner: string; category: string; card?: string; onSave: () => void;
 }) {
@@ -16,9 +22,13 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
+  const pending = useRef(false);
+  const backdropPressed = useRef(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   function open() {
+    if (pending.current || dialog.current?.open) return;
+    backdropPressed.current = false;
     setDate(entry.date_only ?? local.slice(0, 10));
     setTime(entry.date_only ? "" : local.slice(11));
     setAmount(String(entry.amount));
@@ -28,8 +38,19 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
     setEditing(true);
     dialog.current?.showModal();
   }
+  function closeFromBackdrop() {
+    const modal = dialog.current;
+    if (!modal?.open || !editing || busy || pending.current || confirmDelete) return;
+    const dirty = date !== (entry.date_only ?? local.slice(0, 10))
+      || time !== (entry.date_only ? "" : local.slice(11))
+      || amount !== String(entry.amount)
+      || (entry.kind === "Gasto" && selectedCategory !== entry.category)
+      || Array.from(modal.querySelectorAll("input")).some(input => input.validity.badInput);
+    if (!dirty) modal.close();
+  }
   async function remove() {
-    if (busy || !confirmDelete) return;
+    if (busy || pending.current || !confirmDelete) return;
+    pending.current = true;
     setBusy(true);
     setNotice("");
     try {
@@ -40,16 +61,17 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
       onSave();
     } catch {
       setNotice("No se pudo confirmar la eliminación. Revisa el historial antes de volver a intentar.");
-    } finally { setBusy(false); }
+    } finally { pending.current = false; setBusy(false); }
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pending.current) return;
     const value = Number(amount);
     if (!Number.isFinite(value) || value < 0.01 || value > 999999999999.99 || !/^\d+(?:\.\d{1,2})?$/.test(amount)) {
       setNotice("Introduce un monto válido, mayor que cero y con hasta dos decimales.");
       return;
     }
+    pending.current = true;
     setBusy(true);
     setNotice("");
     try {
@@ -67,7 +89,7 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
       onSave();
     } catch {
       setNotice("No se pudieron guardar los cambios del movimiento. Revisa los datos e inténtalo de nuevo.");
-    } finally { setBusy(false); }
+    } finally { pending.current = false; setBusy(false); }
   }
   const title = entry.kind === "Ahorro" ? savingsConcept(entry.goal_id ? category : undefined)
     : entry.concept || (entry.kind === "Gasto" ? entry.category : entry.kind);
@@ -81,7 +103,14 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
       <small>{entry.kind} · {entry.method}{card && " · " + card}</small><small>{labelDate}</small></span>
       <strong data-kind={entry.kind}>{entry.kind === "Gasto" ? "−" : "+"}{money(entry.amount)}</strong></button>
     <dialog ref={dialog} className="card-editor" aria-labelledby={`movement-title-${entry.id}`}
-      onCancel={e => { if (busy) e.preventDefault(); }} onClose={() => setEditing(false)}>
+      onCancel={e => { if (busy || pending.current) e.preventDefault(); }} onClose={() => { backdropPressed.current = false; setEditing(false); }}
+      onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isMovementBackdrop(event); }}
+      onPointerCancel={() => { backdropPressed.current = false; }}
+      onClick={event => {
+        const startedOutside = backdropPressed.current;
+        backdropPressed.current = false;
+        if (startedOutside && isMovementBackdrop(event)) closeFromBackdrop();
+      }}>
       {editing && <><div className="row"><h2 id={`movement-title-${entry.id}`}>{confirmDelete ? "Eliminar registro" : "Editar movimiento"}</h2>
         <button type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>✕</button></div>
       <p><b>{title}</b> · {money(entry.amount)}</p>
