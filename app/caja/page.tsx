@@ -546,6 +546,106 @@ const diferencia = contado - efectivoEsperado;
           </p>
         </div>
 
+        {sesionCaja?.status === "open" && cajaDisponible && (
+{/* MOVIMIENTO DE EFECTIVO */}
+
+<div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
+  <h2 className="text-lg font-bold">
+    Movimiento de efectivo
+  </h2>
+
+  <div className="mt-6 space-y-4">
+    <div className="flex justify-between">
+      <span className="text-slate-500">
+        Efectivo recibido
+      </span>
+
+      <span className="font-semibold">
+        {formatoDinero(efectivoRecibido)}
+      </span>
+    </div>
+
+    <div className="flex justify-between">
+      <span className="text-slate-500">
+        Cambio entregado
+      </span>
+
+      <span className="font-semibold">
+        {formatoDinero(cambioEntregado)}
+      </span>
+    </div>
+
+    <div className="flex justify-between border-t border-slate-200 pt-4">
+      <span className="font-bold">
+        Efectivo neto de ventas
+      </span>
+
+      <span className="text-xl font-bold">
+        {formatoDinero(efectivoNeto)}
+      </span>
+    </div>
+
+        <div className="flex justify-between border-t border-slate-200 pt-4">
+          <span className="text-slate-500">
+            Entradas adicionales
+          </span>
+
+          <span className="font-semibold text-green-600">
+            +{formatoDinero(entradasCaja)}
+          </span>
+        </div>
+
+        <div className="flex justify-between">
+          <span className="text-slate-500">
+            Salidas de efectivo
+          </span>
+
+          <span className="font-semibold text-red-600">
+            -{formatoDinero(salidasCaja)}
+          </span>
+        </div>
+
+        <div className="flex justify-between border-t border-slate-200 pt-4">
+          <span className="font-bold">
+            Efectivo esperado
+          </span>
+
+          <span className="text-xl font-bold">
+            {formatoDinero(efectivoEsperado)}
+          </span>
+        </div>
+
+        <div className="grid gap-3 pt-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => {
+              setTipoMovimiento("income");
+              setMontoMovimiento("");
+              setConceptoMovimiento("");
+              setMostrarMovimiento(true);
+            }}
+            className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700"
+          >
+            + Registrar entrada
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTipoMovimiento("expense");
+              setMontoMovimiento("");
+              setConceptoMovimiento("");
+              setMostrarMovimiento(true);
+            }}
+            className="rounded-xl bg-red-600 px-5 py-3 font-semibold text-white transition hover:bg-red-700"
+          >
+            − Registrar salida
+          </button>
+        </div>
+  </div>
+</div>
+        )}
+
         {error && (
           <div className="mt-6 rounded-xl bg-red-50 p-4 text-red-700">
             {error}
@@ -702,109 +802,6 @@ const diferencia = contado - efectivoEsperado;
 
   </div>
 </div>
-
-{/* MOVIMIENTO DE EFECTIVO */}
-
-<div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
-  <h2 className="text-lg font-bold">
-    Movimiento de efectivo
-  </h2>
-
-  <div className="mt-6 space-y-4">
-    <div className="flex justify-between">
-      <span className="text-slate-500">
-        Efectivo recibido
-      </span>
-
-      <span className="font-semibold">
-        {formatoDinero(efectivoRecibido)}
-      </span>
-    </div>
-
-    <div className="flex justify-between">
-      <span className="text-slate-500">
-        Cambio entregado
-      </span>
-
-      <span className="font-semibold">
-        {formatoDinero(cambioEntregado)}
-      </span>
-    </div>
-
-    <div className="flex justify-between border-t border-slate-200 pt-4">
-      <span className="font-bold">
-        Efectivo neto de ventas
-      </span>
-
-      <span className="text-xl font-bold">
-        {formatoDinero(efectivoNeto)}
-      </span>
-    </div>
-
-    {sesionCaja && (
-      <>
-        <div className="flex justify-between border-t border-slate-200 pt-4">
-          <span className="text-slate-500">
-            Entradas adicionales
-          </span>
-
-          <span className="font-semibold text-green-600">
-            +{formatoDinero(entradasCaja)}
-          </span>
-        </div>
-
-        <div className="flex justify-between">
-          <span className="text-slate-500">
-            Salidas de efectivo
-          </span>
-
-          <span className="font-semibold text-red-600">
-            -{formatoDinero(salidasCaja)}
-          </span>
-        </div>
-
-        <div className="flex justify-between border-t border-slate-200 pt-4">
-          <span className="font-bold">
-            Efectivo esperado
-          </span>
-
-          <span className="text-xl font-bold">
-            {formatoDinero(efectivoEsperado)}
-          </span>
-        </div>
-
-        <div className="grid gap-3 pt-3 sm:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => {
-              setTipoMovimiento("income");
-              setMontoMovimiento("");
-              setConceptoMovimiento("");
-              setMostrarMovimiento(true);
-            }}
-            className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700"
-          >
-            + Registrar entrada
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setTipoMovimiento("expense");
-              setMontoMovimiento("");
-              setConceptoMovimiento("");
-              setMostrarMovimiento(true);
-            }}
-            className="rounded-xl bg-red-600 px-5 py-3 font-semibold text-white transition hover:bg-red-700"
-          >
-            − Registrar salida
-          </button>
-        </div>
-      </>
-    )}
-  </div>
-</div>
-
 
 {/* HISTORIAL DE MOVIMIENTOS DE CAJA */}
 
