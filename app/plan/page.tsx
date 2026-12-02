@@ -346,12 +346,40 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
             </p>
           </div>
         </div>
-        {endsAt && <section className="mt-8 rounded-3xl border border-emerald-200 bg-emerald-50 p-6">
-          <p>Prueba gratuita de 30 días</p>
-          <h2 className="my-2 text-2xl font-bold text-emerald-800">{days === 0 ? "Tu prueba ha terminado" : days === 1 ? "Te queda 1 día gratis" : `Te quedan ${days} días gratis`}</h2>
-          <progress aria-label="Días disponibles" max={30} value={days} className="w-full accent-emerald-700" />
-          <p>{30-days} de 30 días transcurridos · Vencimiento: {new Date(endsAt).toLocaleString("es-MX", { dateStyle:"long", timeStyle:"short", timeZone:"America/Mexico_City" })} (hora de Ciudad de México)</p>
-          <p className="mt-2">Al terminar, podrás consultar y descargar tu información. Para seguir operando, contrata un plan.</p>
+        {endsAt && <section aria-labelledby="trial-title" className="mt-6 rounded-3xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50 p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              </span>
+              <div>
+                <p className="text-sm font-medium text-emerald-800">Prueba gratuita de 30 días</p>
+                <h2 id="trial-title" className="mt-1 text-2xl font-bold tracking-tight text-slate-900">{days === 0 ? "Tu prueba ha terminado" : days === 1 ? "Te queda 1 día gratis" : `Te quedan ${days} días gratis`}</h2>
+              </div>
+            </div>
+            <span className="rounded-full bg-emerald-100 px-3 py-1.5 text-sm font-semibold text-emerald-800">{Math.round(Math.max(0, Math.min(30, days)) / 30 * 100)}% restante</span>
+          </div>
+
+          <div className="mt-6">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="text-slate-500">{30-days} de 30 días transcurridos</span>
+              <span className="font-semibold text-emerald-800">{days} de 30 días disponibles</span>
+            </div>
+            <div role="progressbar" aria-label="Días disponibles de prueba gratuita" aria-valuemin={0} aria-valuemax={30} aria-valuenow={Math.max(0, Math.min(30, days))} className="h-3 overflow-hidden rounded-full bg-emerald-100">
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-600 to-green-500 transition-all duration-300 motion-reduce:transition-none" style={{ width: `${Math.max(0, Math.min(30, days)) / 30 * 100}%` }} />
+            </div>
+          </div>
+
+          <div className="mt-6 border-t border-emerald-100 pt-5">
+            <div className="flex items-start gap-2.5">
+              <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>
+              <div>
+                <p className="text-sm font-semibold text-slate-800">Vencimiento: {new Date(endsAt).toLocaleString("es-MX", { dateStyle:"long", timeStyle:"short", timeZone:"America/Mexico_City" })}</p>
+                <p className="mt-0.5 text-xs text-slate-500">Hora de Ciudad de México</p>
+              </div>
+            </div>
+            <p className="mt-4 text-sm leading-relaxed text-slate-600">Al terminar, podrás consultar y descargar tu información. Para seguir operando, contrata un plan.</p>
+          </div>
         </section>}
 
   </>;
