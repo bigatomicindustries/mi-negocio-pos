@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import { categories, localDate, money, savingsConcept, type Entry } from "./budget";
+import { MovementCategoryIcon } from "./movement-appearance";
 
 export default function MovementDetail({ entry, owner, category, card, onSave }: {
   entry: Entry; owner: string; category: string; card?: string; onSave: () => void;
@@ -74,8 +75,10 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
     ? new Date(entry.date_only + "T12:00").toLocaleDateString("es-MX", {dateStyle:"medium"}) + " · --:--"
     : new Date(entry.occurred_at).toLocaleString("es-MX", {dateStyle:"medium", timeStyle:"short"});
   return <div className="entry movement-detail">
-    <button type="button" className="movement-open" onClick={open} aria-haspopup="dialog"><span><b>{title}</b>
-      <small>{entry.kind} · {category} · {entry.method}{card && " · " + card}</small><small>{labelDate}</small></span>
+    <button type="button" className="movement-open" onClick={open} aria-haspopup="dialog">
+      <MovementCategoryIcon kind={entry.kind} category={category} />
+      <span className="movement-description"><b>{title}</b>
+      <small>{entry.kind} · {entry.method}{card && " · " + card}</small><small>{labelDate}</small></span>
       <strong data-kind={entry.kind}>{entry.kind === "Gasto" ? "−" : "+"}{money(entry.amount)}</strong></button>
     <dialog ref={dialog} className="card-editor" aria-labelledby={`movement-title-${entry.id}`}
       onCancel={e => { if (busy) e.preventDefault(); }} onClose={() => setEditing(false)}>
