@@ -37,11 +37,17 @@ export function cardStyle(bank: BankId, color: CardColorId | null): CSSPropertie
   const palette = cardColors.find(item => item.id === color) ?? bankFor("",bank);
   return {"--card-main":palette.primary,"--card-accent":palette.secondary,"--card-text":palette.text} as CSSProperties;
 }
-export function BankFields({bank,color,onBank,onColor}: {bank: BankId; color: CardColorId|null; onBank:(id:BankId)=>void; onColor:(id:CardColorId|null)=>void}) {
+export function BankSelect({bank,onBank}: {bank: BankId; onBank:(id:BankId)=>void}) {
+  return <label>Institución bancaria<select name="bank" value={bank} onChange={event=>onBank(event.target.value as BankId)}>{banks.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>;
+}
+export function CardColorPicker({bank,color,onColor}: {bank: BankId; color: CardColorId|null; onColor:(id:CardColorId|null)=>void}) {
+  const palette = bankFor("",bank);
   return <>
-    <label>Institución bancaria<select name="bank" value={bank} onChange={event=>onBank(event.target.value as BankId)}>{banks.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-    <div className="bank-color-heading"><b>Personalizar color</b><button type="button" className="bank-reset" aria-pressed={color===null} onClick={()=>onColor(null)}>Color del banco</button></div>
-    <div className="bank-colors" role="group" aria-label="Color de la tarjeta">{cardColors.map(item=><button key={item.id} type="button" aria-label={item.name} title={item.name} aria-pressed={color===item.id} style={{background:item.primary,color:item.text}} onClick={()=>onColor(item.id)}>{color===item.id?"✓":""}</button>)}</div>
+    <div className="bank-color-heading"><b>Personalizar color</b></div>
+    <div className="bank-colors" role="group" aria-label="Color de la tarjeta">
+      <button type="button" aria-label="Restaurar color predeterminado" title="Color predeterminado de la institución" aria-pressed={color===null} style={{background:palette.primary,color:palette.text}} onClick={()=>onColor(null)}>{color===null?"✓":""}</button>
+      {cardColors.map(item=><button key={item.id} type="button" aria-label={item.name} title={item.name} aria-pressed={color===item.id} style={{background:item.primary,color:item.text}} onClick={()=>onColor(item.id)}>{color===item.id?"✓":""}</button>)}
+    </div>
   </>;
 }
 export function CardFace({name,bank,color,type,available,cutoff,children}: {name:string;bank:BankId;color:CardColorId|null;type:"Crédito"|"Débito";available:number;cutoff?:number|null;children?:React.ReactNode}) {
