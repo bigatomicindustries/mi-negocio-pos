@@ -3,12 +3,20 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
 import type { Card } from "./budget";
-import { BankFields, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
+import { BankSelect, CardColorPicker, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
+
+function isBackdrop(event: {currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number}) {
+  if (event.target !== event.currentTarget) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+}
 
 export default function CardEditor({ card, owner, onClose, onSave }: {
   card: Card; owner: string; onClose: () => void; onSave: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pending = useRef(false);
+  const backdropPressed = useRef(false);
   const [bank,setBank] = useState<BankId>(()=>bankFor(card.name,card.bank_id).id);
   const [color,setColor] = useState<CardColorId|null>(()=>colorFor(card.color_id));
   const [confirm, setConfirm] = useState(false);
@@ -22,15 +30,24 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
     return () => element?.close();
   }, []);
 
+  function closeFromBackdrop() {
+    const modal = dialog.current;
+    if (!modal?.open || busy || pending.current || confirm) return;
+    const dirty = bank !== bankFor(card.name,card.bank_id).id || color !== colorFor(card.color_id)
+      || Array.from(modal.querySelectorAll("input")).some(input => input.value !== input.defaultValue || input.validity.badInput);
+    if (!dirty) onClose();
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || pending.current) return;
     const values = new FormData(event.currentTarget);
     const total = Number(values.get("amount"));
     const patch = confirm ? { archived_at: new Date().toISOString() } : {
       name: String(values.get("name")).trim() || bankFor("",bank).name, bank_id: bank, color_id: color, cutoff_day: values.get("cutoff") || null,
       credit_limit: credit ? total : null, opening_available: (Math.round(total * 100) - initialDebt) / 100,
     };
+    pending.current = true;
     setBusy(true);
     setError("");
     try {
@@ -41,18 +58,26 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
       onSave();
     } catch {
       setError("No se pudo confirmar el cambio. Revisa la tarjeta antes de volver a intentar.");
-    } finally { setBusy(false); }
+    } finally { pending.current = false; setBusy(false); }
   }
 
   return <dialog ref={dialog} className="card-editor" aria-labelledby="card-editor-title"
-    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+    onCancel={event => { event.preventDefault(); if (!busy && !pending.current) onClose(); }}
+    onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isBackdrop(event); }}
+    onPointerCancel={() => { backdropPressed.current = false; }}
+    onClick={event => {
+      const startedOutside = backdropPressed.current;
+      backdropPressed.current = false;
+      if (startedOutside && isBackdrop(event)) closeFromBackdrop();
+    }}>
     <div className="row"><h2 id="card-editor-title">{confirm ? "Eliminar tarjeta" : "Editar tarjeta"}</h2>
       <button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar">✕</button></div>
     <form onSubmit={submit}><fieldset disabled={busy}>
-      <div hidden={confirm}><BankFields bank={bank} color={color} onBank={id=>{setBank(id);setColor(null);}} onColor={setColor}/><label>Nombre personalizado<input name="name" defaultValue={card.name} maxLength={60} placeholder={bankFor("",bank).name}/></label>
+      <div hidden={confirm}><BankSelect bank={bank} onBank={id=>{setBank(id);setColor(null);}}/><label>Nombre personalizado<input name="name" defaultValue={card.name} maxLength={60} placeholder={bankFor("",bank).name}/></label>
         <label>{credit ? "Límite de crédito (MXN)" : "Saldo inicial (MXN)"}<input name="amount" type="number" step="0.01"
           min={initialDebt / 100} max="999999999999.99" defaultValue={card.credit_limit ?? card.opening_available} required={!confirm} /></label>
-        <label>Día de corte mensual{!credit && " (opcional)"}<input name="cutoff" type="number" min="1" max="31" defaultValue={card.cutoff_day ?? ""} required={credit && !confirm} /></label></div>
+        <label>Día de corte mensual{!credit && " (opcional)"}<input name="cutoff" type="number" min="1" max="31" defaultValue={card.cutoff_day ?? ""} required={credit && !confirm} /></label>
+        <CardColorPicker bank={bank} color={color} onColor={setColor}/></div>
       {confirm && <p>¿Eliminar «{card.name}» de Mis tarjetas? Los gastos registrados se conservarán en el historial.</p>}
       <div className="editor-actions">
         <button type="button" onClick={() => { setConfirm(!confirm); setError(""); }}>{confirm ? "Volver" : "Eliminar tarjeta"}</button>
