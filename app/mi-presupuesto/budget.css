@@ -250,3 +250,27 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .goal-dialog fieldset { min-width:0; }
 .budget .goal-dialog button:disabled { cursor:not-allowed; opacity:.65; }
 @media(max-width:32rem) { .budget .goal-icon-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } .budget .goal-dialog { padding:1rem; } }
+
+/* Bank card themes */
+.budget .bank-color-heading { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.85rem; margin:.85rem 0 .5rem; }
+.budget .bank-reset { color:#126545; font-size:.8rem; padding:.35rem .5rem; border-radius:.4rem; }
+.budget .bank-reset[aria-pressed=true] { background:#e6f3eb; }
+.budget .bank-colors { display:flex; flex-wrap:wrap; justify-content:center; gap:.65rem; margin:.65rem 0 1rem; }
+.budget .bank-colors button { width:1.9rem; height:1.9rem; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:700; }
+.budget .bank-colors button[aria-pressed=true] { outline:2px solid currentColor; outline-offset:2px; box-shadow:0 0 0 3px #64748b; }
+.budget .bank-face { position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column; gap:.75rem; min-width:0; padding:1rem; border-radius:.85rem; background:var(--card-main); color:var(--card-text); }
+.budget .bank-decoration { position:absolute; z-index:-1; top:18%; right:-12%; width:55%; height:63%; border-radius:50%; background:var(--card-accent); opacity:.45; }
+.budget .bank-decoration:after { content:""; position:absolute; inset:0 -22% 0 33%; background:var(--card-accent); border-radius:50%; }
+.budget .bank-face-top,.budget .bank-face-bottom { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
+.budget .bank-face-top strong { min-width:0; overflow-wrap:anywhere; font-size:1rem; }
+.budget .bank-face-top svg { flex:none; }
+.budget .bank-chip { width:3.2rem; height:2.35rem; border-radius:.48rem; background:linear-gradient(90deg,transparent 31%,#a99b76 32%,#a99b76 34%,transparent 35%,transparent 65%,#a99b76 66%,#a99b76 68%,transparent 69%),linear-gradient(0deg,transparent 31%,#a99b76 32%,#a99b76 34%,transparent 35%,transparent 65%,#a99b76 66%,#a99b76 68%,transparent 69%),#d6c9a5; }
+.budget .bank-face small { color:inherit; opacity:.9; font-size:.75rem; }
+.budget .bank-face-balance strong { display:block; font-size:1.35rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .bank-face-bottom { font-size:.72rem; flex-wrap:wrap; }
+.budget .bank-preview { border-top:1px solid #e2e8f0; margin-top:1rem; padding-top:.85rem; }
+.budget .bank-preview > small { margin-bottom:.5rem; }
+.budget .personal-cards article.styled-bank-card { aspect-ratio:auto; padding:.65rem; background:#fff; border-color:#e2e8f0; gap:.75rem; }
+.budget .styled-bank-card .card-amounts,.budget .styled-bank-card > div:last-child { padding:0 .35rem; }
+.budget .styled-bank-card .card-open { z-index:2; }
+.budget .card-editor fieldset { min-width:0; }
