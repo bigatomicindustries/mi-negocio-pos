@@ -546,9 +546,8 @@ const diferencia = contado - efectivoEsperado;
           </p>
         </div>
 
+        {/* MOVIMIENTO DE EFECTIVO */}
         {sesionCaja?.status === "open" && cajaDisponible && (
-{/* MOVIMIENTO DE EFECTIVO */}
-
 <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
   <h2 className="text-lg font-bold">
     Movimiento de efectivo
