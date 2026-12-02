@@ -5,7 +5,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useBusinessTrial } from "../components/BusinessTrial";
-import DownloadBusinessData from "./DownloadBusinessData";
 import ComparadorPlanes from "./comparador-planes";
 import type { BillingInterval, CommercialPlan } from "@/lib/pricing-v1";
 
@@ -156,7 +155,6 @@ function PlanContent() {
         {notice && <p role="status" className="mt-4 rounded-xl bg-green-50 p-4 text-green-800">{notice}</p>}
 
         {suscripcion ? <PlanActual suscripcion={suscripcion} /> : <p className="mt-8">Este negocio aún no tiene una suscripción.</p>}
-        {negocio?.id && <DownloadBusinessData businessId={negocio.id} />}
 
       </div>
     </main>
