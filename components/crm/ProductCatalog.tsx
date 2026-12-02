@@ -183,7 +183,10 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
   }
  }
  return <section className="space-y-4 rounded-2xl border bg-white p-5">
-  <h2 className="text-xl font-bold">Catálogo de productos y servicios</h2>
+  <div className="flex flex-wrap items-center justify-between gap-3">
+   <h2 className="min-w-0 text-xl font-bold">Catálogo de productos y servicios</h2>
+   <button type="button" disabled={readOnly} className={primary+" ml-auto shrink-0"} onClick={()=>open(null)}>+ Nuevo producto o servicio</button>
+  </div>
   <div className="flex flex-wrap items-center gap-2">
    <input type="search" aria-label="Buscar en el catálogo" placeholder="Buscar por nombre, SKU o categoría" className="min-w-0 grow basis-48 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/>
    <select aria-label="Categoría" className={btn} value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">Todas las categorías</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
@@ -194,7 +197,6 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
    </select>
    <div className="flex max-w-full flex-wrap items-center gap-2">
     <label className="text-sm"><input type="checkbox" checked={archived} onChange={e=>{setArchived(e.target.checked);setPage(1);}}/> Archivados</label>
-    <button type="button" disabled={readOnly} className={primary} onClick={()=>open(null)}>+ Nuevo producto o servicio</button>
    </div>
   </div>
   {busy?<p>Cargando catálogo…</p>:error?<p role="alert">{error} <button onClick={reload}>Reintentar</button></p>:!filtered.length?<p className="py-6 text-sm text-slate-600">{items.length?"Sin coincidencias.":"Todavía no hay productos ni servicios en el catálogo."}</p>:
