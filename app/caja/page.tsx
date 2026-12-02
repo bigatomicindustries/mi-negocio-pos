@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { nombreRol } from "@/lib/roles";
@@ -44,6 +44,12 @@ type MovimientoCaja = {
   unit_cost: number;
 };
 
+function isCashBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
+  if (event.target !== event.currentTarget) return false;
+  const rect = event.currentTarget.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+}
+
 export default function CajaPage() {
 const {
   puedeAdministrar,
@@ -58,7 +64,11 @@ const {
   const [sesionCaja, setSesionCaja] = useState<SesionCaja | null>(null);
 const [fondoInicial, setFondoInicial] = useState("");
 const [abriendoCaja, setAbriendoCaja] = useState(false);
-const [mostrarCierre, setMostrarCierre] = useState(false);
+const cashDialog = useRef<HTMLDialogElement>(null);
+const cashPending = useRef(false);
+const backdropPressed = useRef(false);
+const [errorOperacionCaja, setErrorOperacionCaja] = useState("");
+const [sucursalCargada, setSucursalCargada] = useState<string | null>(null);
 const [efectivoContado, setEfectivoContado] = useState("");
 const [cerrandoCaja, setCerrandoCaja] = useState(false);
 const [movimientosCaja, setMovimientosCaja] =
@@ -76,6 +86,7 @@ const [guardandoMovimiento, setGuardandoMovimiento] = useState(false);
 useEffect(() => {
   if (cargandoAuth || cargandoSucursales) return;
 
+  setSucursalCargada(null);
   if (!sucursalActiva) {
     setSesionCaja(null);
     setVentas([]);
@@ -183,6 +194,7 @@ setItems(
   setItems([]);
 }
 
+      setSucursalCargada(branchId);
       setLoading(false);
     }
 
@@ -194,26 +206,48 @@ cargarCaja();
   sucursalActiva?.id,
 ]);
 
+const cajaDisponible = !loading && !cargandoAuth && !cargandoSucursales && !!sucursalActiva && sucursalCargada === sucursalActiva.id;
+const operandoCaja = abriendoCaja || cerrandoCaja;
+
+function abrirModalCaja() {
+  if (!cajaDisponible || operandoCaja || cashPending.current || guardandoMovimiento || cashDialog.current?.open) return;
+  setFondoInicial("");
+  setEfectivoContado("");
+  setErrorOperacionCaja("");
+  backdropPressed.current = false;
+  cashDialog.current?.showModal();
+}
+
+function cerrarModalSinCambios() {
+  const modal = cashDialog.current;
+  if (!modal?.open || operandoCaja || cashPending.current) return;
+  const dirty = (sesionCaja ? efectivoContado : fondoInicial) !== "" ||
+    Array.from(modal.querySelectorAll("input")).some(input => input.validity.badInput);
+  if (!dirty) modal.close();
+}
+
 async function abrirCaja() {
+  if (cashPending.current || operandoCaja || !cajaDisponible || sesionCaja) return;
   if (cargandoSucursales) {
-  setError("Espera a que termine de cargar la sucursal");
+  setErrorOperacionCaja("Espera a que termine de cargar la sucursal");
   return;
 }
 
 if (!sucursalActiva) {
-  setError("No hay una sucursal activa seleccionada");
+  setErrorOperacionCaja("No hay una sucursal activa seleccionada");
   return;
 }
   const monto = Number(fondoInicial);
 
-  if (fondoInicial === "" || Number.isNaN(monto) || monto < 0) {
-    setError("Ingresa un fondo inicial válido");
+  if (fondoInicial === "" || !Number.isFinite(monto) || monto < 0) {
+    setErrorOperacionCaja("Ingresa un fondo inicial válido");
     return;
   }
 
   try {
+    cashPending.current = true;
     setAbriendoCaja(true);
-    setError("");
+    setErrorOperacionCaja("");
 
 const { data, error } = await supabase.rpc(
   "open_cash_session",
@@ -227,20 +261,23 @@ const { data, error } = await supabase.rpc(
       throw error;
     }
 
+    cashDialog.current?.close();
     setSesionCaja(data);
+    setMovimientosCaja([]);
     setFondoInicial("");
     setVentas([]);
 setItems([]);
   } catch (error: any) {
     console.error("ERROR AL ABRIR CAJA:", error);
 
-    setError(
+    setErrorOperacionCaja(
       error?.message ||
         error?.details ||
         error?.hint ||
         JSON.stringify(error)
     );
   } finally {
+    cashPending.current = false;
     setAbriendoCaja(false);
   }
 }
@@ -322,14 +359,14 @@ if (movimientosError) {
 }
 
 async function cerrarCaja() {
-  if (!sesionCaja) return;
+  if (!sesionCaja || cashPending.current || operandoCaja || !cajaDisponible || guardandoMovimiento) return;
 
   if (
     efectivoContado === "" ||
-    Number.isNaN(Number(efectivoContado)) ||
+    !Number.isFinite(Number(efectivoContado)) ||
     Number(efectivoContado) < 0
   ) {
-    setError(
+    setErrorOperacionCaja(
       "Ingresa una cantidad válida de efectivo contado."
     );
     return;
@@ -338,8 +375,9 @@ async function cerrarCaja() {
   const contadoFinal = Number(efectivoContado);
 
   try {
+    cashPending.current = true;
     setCerrandoCaja(true);
-    setError("");
+    setErrorOperacionCaja("");
 
     const { error } = await supabase.rpc(
       "close_cash_session",
@@ -353,8 +391,9 @@ async function cerrarCaja() {
       throw error;
     }
 
+    cashDialog.current?.close();
     setSesionCaja(null);
-    setMostrarCierre(false);
+    setMovimientosCaja([]);
     setEfectivoContado("");
     setVentas([]);
     setItems([]);
@@ -364,11 +403,12 @@ async function cerrarCaja() {
       error
     );
 
-    setError(
+    setErrorOperacionCaja(
       error?.message ||
         "No se pudo cerrar la caja."
     );
   } finally {
+    cashPending.current = false;
     setCerrandoCaja(false);
   }
 
@@ -483,92 +523,28 @@ const diferencia = contado - efectivoEsperado;
           MI NEGOCIO POS
         </p>
 
-        <h1 className="mt-1 text-3xl font-bold">
-          Caja
-        </h1>
-
-        <p className="mt-2 text-slate-500">
-          Resumen de ventas de hoy
-        </p>
-
-        {/* ESTADO DE CAJA */}
-{!sesionCaja ? (
-  <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
-    <div className="flex items-center gap-3">
-      <span className="h-3 w-3 rounded-full bg-red-500"></span>
-
-      <h2 className="text-lg font-bold">
-        Caja cerrada
-      </h2>
-    </div>
-
-    <p className="mt-2 text-sm text-slate-500">
-      Ingresa el fondo inicial para comenzar el turno.
-    </p>
-
-    <div className="mt-6 max-w-sm">
-      <label className="text-sm font-medium text-slate-700">
-        Fondo inicial
-      </label>
-
-      <div className="relative mt-2">
-        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">
-          $
-        </span>
-
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          value={fondoInicial}
-          onChange={(e) => setFondoInicial(e.target.value)}
-          placeholder="500.00"
-          className="w-full rounded-xl border border-slate-300 px-8 py-3 outline-none focus:border-green-500"
-        />
-      </div>
-
-      <button
-        onClick={abrirCaja}
-        disabled={abriendoCaja}
-        className="mt-4 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white disabled:opacity-50"
-      >
-        {abriendoCaja ? "Abriendo..." : "Abrir caja"}
-      </button>
-    </div>
-  </div>
-) : (
-  <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
-    <div className="flex items-center justify-between gap-4">
-      <div>
-        <div className="flex items-center gap-3">
-          <span className="h-3 w-3 rounded-full bg-green-500"></span>
-
-          <h2 className="text-lg font-bold">
-            Caja abierta
-          </h2>
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-bold">Caja</h1>
+            <p className="mt-2 text-slate-500">Resumen de ventas de hoy</p>
+          </div>
+          <button type="button" aria-haspopup="dialog" aria-controls="cash-operation-dialog"
+            onClick={abrirModalCaja} disabled={!cajaDisponible || operandoCaja || guardandoMovimiento}
+            className={`rounded-xl px-5 py-3 font-semibold text-white transition disabled:opacity-50 ${sesionCaja ? "bg-slate-900 hover:bg-slate-800" : "bg-green-600 hover:bg-green-700"}`}>
+            {sesionCaja ? "Cerrar caja" : "Abrir caja"}
+          </button>
         </div>
 
-        <p className="mt-2 text-sm text-slate-500">
-          Abierta el{" "}
-          {new Date(sesionCaja.opened_at).toLocaleString("es-MX")}
-        </p>
-      </div>
-
-      <div className="text-right">
-  <button
-    onClick={() => {
-      setEfectivoContado("");
-      setMostrarCierre(true);
-    }}
-    className="rounded-xl bg-slate-900 px-5 py-3 font-semibold text-white transition hover:bg-slate-800"
-  >
-    Cerrar caja
-  </button>
-</div>
-
-    </div>
-  </div>
-)}
+        {/* ESTADO DE CAJA */}
+        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="flex items-center gap-3">
+            <span aria-hidden="true" className={`h-3 w-3 rounded-full ${sesionCaja ? "bg-green-500" : "bg-red-500"}`}></span>
+            <h2 className="text-lg font-bold">{sesionCaja ? "Caja abierta" : "Caja cerrada"}</h2>
+          </div>
+          <p className="mt-2 text-sm text-slate-500">
+            {sesionCaja ? "Abierta el " + new Date(sesionCaja.opened_at).toLocaleString("es-MX") : "Abre la caja para comenzar el turno."}
+          </p>
+        </div>
 
         {error && (
           <div className="mt-6 rounded-xl bg-red-50 p-4 text-red-700">
@@ -1000,22 +976,22 @@ const diferencia = contado - efectivoEsperado;
   </div>
 )}
 
-{mostrarCierre && sesionCaja && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
-
-      <p className="text-sm font-semibold text-green-600">
-        CIERRE DE CAJA
-      </p>
-
-      <h2 className="mt-1 text-2xl font-bold">
-        Contar efectivo
-      </h2>
-
-      <p className="mt-2 text-sm text-slate-500">
-        Ingresa cuánto dinero hay físicamente en caja.
-      </p>
-
+      <dialog id="cash-operation-dialog" ref={cashDialog} aria-labelledby="cash-operation-title"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-black/50"
+        onCancel={event => { event.preventDefault(); cerrarModalSinCambios(); }}
+        onClose={() => { backdropPressed.current = false; setErrorOperacionCaja(""); }}
+        onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isCashBackdrop(event); }}
+        onPointerCancel={() => { backdropPressed.current = false; }}
+        onClick={event => { const startedOutside = backdropPressed.current; backdropPressed.current = false; if (startedOutside && isCashBackdrop(event)) cerrarModalSinCambios(); }}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="cash-operation-title" className="text-2xl font-bold">{sesionCaja ? "Cerrar caja" : "Abrir caja"}</h2>
+          <button type="button" aria-label="Cerrar ventana" disabled={operandoCaja}
+            className="rounded-lg px-3 py-2 text-xl text-slate-600 hover:bg-slate-100 disabled:opacity-50"
+            onClick={() => { if (!cashPending.current) cashDialog.current?.close(); }}>×</button>
+        </div>
+        <p className="mt-2 text-sm text-slate-500">{sesionCaja ? "Ingresa cuánto dinero hay físicamente en caja." : "Ingresa el fondo inicial para comenzar el turno."}</p>
+        <form onSubmit={event => { event.preventDefault(); if (sesionCaja) void cerrarCaja(); else void abrirCaja(); }}>
+          {sesionCaja ? <>
 <div className="mt-6 space-y-3 rounded-2xl bg-slate-50 p-5">
 
   {/* FONDO INICIAL */}
@@ -1108,7 +1084,7 @@ const diferencia = contado - efectivoEsperado;
 
 </div>
 
-      <label className="mt-6 block text-sm font-medium text-slate-700">
+      <label htmlFor="cash-counted" className="mt-6 block text-sm font-medium text-slate-700">
         Efectivo contado
       </label>
 
@@ -1118,9 +1094,10 @@ const diferencia = contado - efectivoEsperado;
         </span>
 
         <input
+          id="cash-counted"
           type="text"
           inputMode="decimal"
-          autoFocus
+          disabled={operandoCaja}
           value={efectivoContado}
           onChange={(e) => {
             const valor = e.target.value;
@@ -1163,28 +1140,28 @@ const diferencia = contado - efectivoEsperado;
         </div>
       )}
 
-      <button
-        onClick={cerrarCaja}
-        disabled={cerrandoCaja || efectivoContado === ""}
-        className="mt-6 w-full rounded-xl bg-slate-900 px-5 py-4 font-semibold text-white disabled:opacity-40"
-      >
-        {cerrandoCaja ? "Cerrando..." : "Confirmar cierre"}
-      </button>
 
-      <button
-        onClick={() => {
-          setMostrarCierre(false);
-          setEfectivoContado("");
-        }}
-        disabled={cerrandoCaja}
-        className="mt-2 w-full rounded-xl px-5 py-3 font-medium text-slate-500 hover:bg-slate-50"
-      >
-        Cancelar
-      </button>
-
-    </div>
-  </div>
-)}
+          </> : <>
+            <label htmlFor="cash-opening" className="mt-6 block text-sm font-medium text-slate-700">Fondo inicial (MXN)</label>
+            <div className="relative mt-2">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">$</span>
+              <input id="cash-opening" type="number" inputMode="decimal" min="0" step="0.01" required
+                value={fondoInicial} onChange={event => setFondoInicial(event.target.value)}
+                disabled={operandoCaja} placeholder="500.00"
+                className="w-full rounded-xl border border-slate-300 px-8 py-3 outline-none focus:border-green-500" />
+            </div>
+          </>}
+          {errorOperacionCaja && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{errorOperacionCaja}</p>}
+          <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+            <button type="button" disabled={operandoCaja} onClick={() => { if (!cashPending.current) cashDialog.current?.close(); }}
+              className="rounded-xl px-4 py-3 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
+            <button type="submit" disabled={!cajaDisponible || operandoCaja || (sesionCaja ? efectivoContado === "" : fondoInicial === "")}
+              className={`rounded-xl px-5 py-3 font-semibold text-white disabled:opacity-50 ${sesionCaja ? "bg-slate-900 hover:bg-slate-800" : "bg-green-600 hover:bg-green-700"}`}>
+              {sesionCaja ? (cerrandoCaja ? "Cerrando..." : "Confirmar cierre") : (abriendoCaja ? "Abriendo..." : "Abrir caja")}
+            </button>
+          </div>
+        </form>
+      </dialog>
 
     </main>
   );
