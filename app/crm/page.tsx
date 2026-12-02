@@ -10,7 +10,7 @@ import FollowUpForm from "@/components/crm/FollowUpForm";
 import FollowUpAgenda from "@/components/crm/FollowUpAgenda";
 import CrmModal from "@/components/crm/CrmModal";
 import {useBusinessTrial} from "@/app/components/BusinessTrial";
-import BusinessOpportunityActivities from "@/components/crm/BusinessOpportunityActivities";
+import BusinessOpportunityActivities,{type RecordedActivityType} from "@/components/crm/BusinessOpportunityActivities";
 import OpportunityCommercialOverview, {OpportunityContactCard} from "@/components/crm/OpportunityCommercialOverview";
 import CRMOpportunityBoard,{type CRMStage} from "@/components/crm/CRMOpportunityBoard";
 import {useSearchParams} from "next/navigation";
@@ -193,8 +193,22 @@ function NegocioCRMContent(){
   else if(!r.data?.length)setError("No se confirmó la creación de la tarea. Revisa tus permisos.");else{setTaskTitle("");setTaskDue("");setTaskOpp("");setDialog(null);setNotice("Seguimiento programado.");await load();}
   }catch{setError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{setSaving(false);}
  }
+ async function registerOpportunityActivity(opportunityId:string,type:RecordedActivityType,description:string):Promise<string|null>{
+  if(!allowed||readOnly||saving||!user||!negocio||!opportunityId)return "No tienes permiso para registrar esta actividad.";
+  const value=description.trim();
+  if(!value||value.length>2000||!["nota","llamada","mensaje","reunion"].includes(type))return "Revisa los datos de la actividad.";
+  setSaving(true);
+  try{
+   if(!await verifyAccess())return "Tu acceso al CRM ya no está habilitado.";
+   const r=await supabase.from("crm_negocio_actividades").insert({business_id:negocio.id,oportunidad_id:opportunityId,tipo:type,descripcion:value,created_by:user.id}).select("id");
+   if(r.error)return "No se pudo registrar la actividad: "+r.error.message;
+   if(!r.data?.length)return "No se confirmó la actividad. Revisa tus permisos.";
+   return null;
+  }catch{return "No se pudo confirmar el registro. Verifica el historial antes de reintentar.";}
+  finally{setSaving(false);}
+ }
  async function createOpportunityTask(opportunityId:string,taskName:string,dueLocal:string):Promise<string|null>{
-  if(!allowed||saving||!user||!negocio||!opportunityId)return "No tienes permiso para crear este seguimiento.";
+  if(!allowed||readOnly||saving||!user||!negocio||!opportunityId)return "No tienes permiso para crear este seguimiento.";
   const due=followUpDeadline(dueLocal);
   if(!taskName.trim()||taskName.trim().length>240||!dueLocal||Number.isNaN(due.getTime()))return "Indica una tarea y una fecha válidas.";
   setSaving(true);
@@ -292,8 +306,8 @@ function NegocioCRMContent(){
     <textarea value={editNote} onChange={e=>setEditNote(e.target.value)} disabled={saving||readOnly} rows={4} placeholder="Escribe una nota sobre esta oportunidad" className="min-h-24 flex-1 resize-y rounded-xl border bg-white p-3 text-sm"/>
    </label>
   </div><OpportunityEstimate businessId={negocio!.id} lines={editLines} original={editing.partidas} setLines={setEditLines} amount={editAmount} setAmount={setEditAmount} disabled={saving||readOnly}/></form>
-  <BusinessOpportunityActivities revision={agendaRevision} key={editing.id} businessId={negocio!.id} opportunityId={editing.id} userId={user!.id}>
-   <OpportunityCommercialOverview key={editing.id} opportunityId={editing.id} revision={agendaRevision} busy={saving} onToggle={t=>void toggleTask(t)} onCreate={(title,due)=>createOpportunityTask(editing.id,title,due)}/>
+  <BusinessOpportunityActivities revision={agendaRevision} key={editing.id} opportunityId={editing.id} busy={saving||readOnly} onRegister={(type,description)=>registerOpportunityActivity(editing.id,type,description)} onCreate={(title,due)=>createOpportunityTask(editing.id,title,due)}>
+   <OpportunityCommercialOverview key={editing.id} opportunityId={editing.id} revision={agendaRevision} busy={saving||readOnly} onToggle={t=>void toggleTask(t)}/>
   </BusinessOpportunityActivities>
   <p className="mt-4 text-xs text-slate-500">Los cambios solo afectan oportunidades de tu negocio.</p></div></div>}
   {section==="catalogo"&&<ProductCatalog key={negocio!.id} businessId={negocio!.id} readOnly={readOnly}/>}
