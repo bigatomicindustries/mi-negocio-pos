@@ -107,6 +107,73 @@ function etiquetaPrioridad(value: Prioridad) {
   return prioridades[value] ?? value;
 }
 
+type RegistroContexto = {
+  consentimiento?: boolean; pais?: string | null; estado?: string | null; ciudad?: string | null;
+  dispositivo?: string | null; sistema?: string | null; navegador?: string | null; idioma?: string | null;
+  pagina?: string; segundos?: number | null;
+  visitas?: {fecha:string; pagina:string; segundos:number|null}[];
+};
+function fechaExacta(value:string) {
+  const date=new Date(value);
+  return Number.isFinite(date.getTime())?date.toLocaleString("es-MX",{timeZone:timezone,year:"numeric",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit"}):"No disponible";
+}
+function duracion(value:number|null|undefined) {
+  if(typeof value!=="number"||!Number.isFinite(value)||value<0)return "No disponible";
+  const n=Math.round(value),h=Math.floor(n/3600),m=Math.floor(n%3600/60),sec=n%60;
+  return [h?h+" h":"",m?m+" min":"",sec+" s"].filter(Boolean).join(" ");
+}
+function paisNombre(code:string|null|undefined) {
+  if(!code)return "No disponible";
+  try{return new Intl.DisplayNames(["es-MX"],{type:"region"}).of(code)||code;}catch{return code;}
+}
+function estadoNombre(pais:string|null|undefined,estado:string|null|undefined) {
+  if(!estado)return "No disponible";
+  const mx:Record<string,string>={AGU:"Aguascalientes",BCN:"Baja California",BCS:"Baja California Sur",CAM:"Campeche",CHP:"Chiapas",CHH:"Chihuahua",CMX:"Ciudad de México",COA:"Coahuila",COL:"Colima",DUR:"Durango",GUA:"Guanajuato",GRO:"Guerrero",HID:"Hidalgo",JAL:"Jalisco",MEX:"Estado de México",MIC:"Michoacán",MOR:"Morelos",NAY:"Nayarit",NLE:"Nuevo León",OAX:"Oaxaca",PUE:"Puebla",QUE:"Querétaro",ROO:"Quintana Roo",SLP:"San Luis Potosí",SIN:"Sinaloa",SON:"Sonora",TAB:"Tabasco",TAM:"Tamaulipas",TLA:"Tlaxcala",VER:"Veracruz",YUC:"Yucatán",ZAC:"Zacatecas"};
+  return pais==="MX"?mx[estado.replace(/^MX-/,"")]||estado:estado;
+}
+function ProspectRegistration({prospecto}:{prospecto:Prospecto}) {
+  const [context,setContext]=useState<RegistroContexto|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    let cancelled=false;
+    async function load(){
+      try{
+        const {data,error:err}=await supabase.from(prospecto.fuente==="demo"?"demo_requests":"leads").select("contexto_registro").eq("id",prospecto.id).maybeSingle();
+        if(cancelled)return;
+        if(err||!data){setError(true);return;}
+        const value=data.contexto_registro as RegistroContexto|null;
+        setContext(value?.consentimiento===true?value:null);
+      }catch{if(!cancelled)setError(true);}
+      finally{if(!cancelled)setLoading(false);}
+    }
+    void load();
+    return ()=>{cancelled=true;};
+  },[prospecto.fuente,prospecto.id]);
+  const fields=[
+    ["Fecha y hora de registro (CDMX)",fechaExacta(prospecto.created_at)],
+    ["País aproximado",paisNombre(context?.pais)],
+    ["Estado / región",estadoNombre(context?.pais,context?.estado)],
+    ["Ciudad aproximada",context?.ciudad],
+    ["Dispositivo",context?.dispositivo],["Sistema operativo",context?.sistema],
+    ["Navegador",context?.navegador],["Idioma",context?.idioma],
+    ["Página de registro",context?.pagina],["Tiempo visible hasta el registro",duracion(context?.segundos)],
+  ];
+  return <section aria-label="Datos del registro" className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+    <h3 className="text-lg font-bold text-slate-900">Datos del registro</h3>
+    {loading&&<p role="status" className="text-sm text-slate-500">Consultando información del registro…</p>}
+    {error&&<p role="alert" className="text-sm text-amber-800">No se pudo consultar la información técnica.</p>}
+    {!loading&&!error&&!context&&<p className="text-sm text-slate-500">No se recopilaron datos técnicos para esta solicitud o el visitante no autorizó compartirlos.</p>}
+    <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{fields.map(([label,value])=><div key={label} className="rounded-xl border border-slate-200 bg-white p-3"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 break-words text-sm font-semibold text-slate-900">{value||"No disponible"}</dd></div>)}</dl>
+    {context&&<p className="text-xs text-slate-500">Ubicación inferida por la red; dispositivo y navegador estimados. El tiempo se mide únicamente con la página visible y el permiso de medición activo.</p>}
+    <div className="border-t border-slate-200 pt-4">
+      <h4 className="font-bold text-slate-900">Visitas anteriores</h4>
+      <p className="mt-1 text-xs text-slate-500">Últimas 20 visitas compartidas de los últimos 30 días en el mismo navegador. No identifica a una persona en otros dispositivos.</p>
+      {!loading&&!error&&(context?.visitas?.length?<ol className="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">{context.visitas.map((visit,i)=><li key={visit.fecha+"-"+i} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"><div><p className="font-semibold">{visit.pagina==="/"?"Landing": "Formulario"}</p><time dateTime={visit.fecha} className="text-xs text-slate-500">{fechaExacta(visit.fecha)}</time></div><span className="font-medium text-slate-700">{duracion(visit.segundos)}</span></li>)}</ol>:<p className="mt-3 text-sm text-slate-500">No hay visitas anteriores compartidas.</p>)}
+    </div>
+  </section>;
+}
+
 export default function ProspectosPage() {
   const router = useRouter();
   const { cargando: authLoading, esPlatformAdmin } = useAuth();
@@ -471,8 +538,11 @@ export default function ProspectosPage() {
                     const url = whatsappUrl(p.whatsapp);
                     const agendaLabel = etiquetaAgenda(p.crm_proximo_contacto, hoy);
                     const overdue = p.crm_proximo_contacto !== null && p.crm_proximo_contacto < hoy;
-                    return <tr key={p.fuente + ":" + p.id} className="border-t">
-                      <td className="px-4 py-4"><p className="font-semibold text-slate-900">{p.negocio || p.nombre || "Solicitud de demo"}</p><p className="text-xs text-slate-500">{p.nombre || "Sin nombre"}</p></td>
+                    return <tr key={p.fuente + ":" + p.id} className="cursor-pointer border-t transition hover:bg-slate-50" onClick={event=>{
+                      if(event.defaultPrevented||(event.target instanceof Element&&event.target.closest("a,button,input,select,textarea,label")))return;
+                      open(p);
+                    }}>
+                      <td className="px-4 py-4"><button type="button" onClick={()=>open(p)} aria-label={"Ver ficha de "+(p.negocio||p.nombre||"solicitud de demo")} className="text-left font-semibold text-slate-900 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600">{p.negocio || p.nombre || "Solicitud de demo"}</button><p className="text-xs text-slate-500">{p.nombre || "Sin nombre"}</p></td>
                       <td className="px-4 py-4 text-slate-600"><p>{p.whatsapp || "—"}</p><p>{p.email || ""}</p>
                         {linkedKeys.has(p.fuente + ":" + p.id) && <span className="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">Contacto vinculado</span>}
                       </td>
@@ -506,6 +576,7 @@ export default function ProspectosPage() {
           busy={saving || activitySaving || linkBusy}
           size="lg"
         >
+          <ProspectRegistration key={"registro:"+selected.fuente+":"+selected.id} prospecto={selected}/>
           <ProspectContactLink key={selected.fuente + ":" + selected.id}
             prospecto={selected} disabled={saving || activitySaving} onBusyChange={setLinkBusy} onChange={reload}
             warnUnsaved={editStatus !== selected.estado || editPriority !== selected.crm_prioridad ||
