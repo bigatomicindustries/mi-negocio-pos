@@ -143,11 +143,17 @@ function PlanContent() {
           <div className="mt-2 flex items-center justify-between gap-3">
             <h1 className="text-3xl font-bold text-slate-900">Plan y uso</h1>
             <ComparadorPlanes suscripcion={suscripcion} ventasHabilitadas={enabled} obtenerCheckout={obtenerCheckout} cambiarPlanPrueba={async plan => {
-              const { error: cambioError } = await supabase.rpc("change_my_trial_plan", { p_tier: plan });
-              if (cambioError) throw new Error(cambioError.message);
-              const { data, error: consultaError } = await supabase.rpc("get_my_subscription");
-              if (consultaError) throw new Error("Plan cambiado. Actualiza la página para consultar los límites.");
-              setSuscripcion(data?.[0] ?? null);
+              let result;
+              try {
+                result = await billingPost("/api/plan/seleccionar", { plan });
+              } catch (e) {
+                if (e instanceof TypeError) throw new Error("No pudimos conectar con Mi Negocio. Verifica tu conexión e intenta de nuevo.");
+                throw e;
+              }
+              if (!result.subscription || result.subscription.plan_slug.replace(/-v1$/, "") !== plan) {
+                throw new Error("No se pudo confirmar el cambio. Actualiza la página para consultar tu plan.");
+              }
+              setSuscripcion(result.subscription);
               setNotice("Plan de prueba actualizado. Conservas tu fecha original de vencimiento.");
             }} />
           </div>
