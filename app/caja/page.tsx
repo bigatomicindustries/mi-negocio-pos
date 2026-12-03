@@ -973,12 +973,13 @@ const diferencia = contado - efectivoEsperado;
 )}
 
       <dialog id="cash-operation-dialog" ref={cashDialog} aria-labelledby="cash-operation-title"
-        className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 text-slate-900 shadow-2xl backdrop:bg-black/50"
+        className="fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white p-2 text-slate-900 shadow-2xl backdrop:bg-black/50"
         onCancel={event => { event.preventDefault(); cerrarModalSinCambios(); }}
         onClose={() => { backdropPressed.current = false; setErrorOperacionCaja(""); }}
         onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isCashBackdrop(event); }}
         onPointerCancel={() => { backdropPressed.current = false; }}
         onClick={event => { const startedOutside = backdropPressed.current; backdropPressed.current = false; if (startedOutside && isCashBackdrop(event)) cerrarModalSinCambios(); }}>
+        <div className="max-h-[calc(100dvh_-_3rem_-_2px)] overflow-y-auto overscroll-contain rounded-2xl p-4 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
         <div className="flex items-center justify-between gap-3">
           <h2 id="cash-operation-title" className="text-2xl font-bold">{sesionCaja ? "Cerrar caja" : "Abrir caja"}</h2>
           <button type="button" aria-label="Cerrar ventana" disabled={operandoCaja}
@@ -1157,6 +1158,7 @@ const diferencia = contado - efectivoEsperado;
             </button>
           </div>
         </form>
+        </div>
       </dialog>
 
     </main>
