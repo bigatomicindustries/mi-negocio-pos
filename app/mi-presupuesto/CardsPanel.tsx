@@ -96,7 +96,7 @@ export default function CardsPanel({ owner, cards, onSave }: { owner: string; ca
     <div className="goal-heading"><h2>Mis tarjetas</h2>
       <button type="button" className="primary" aria-controls="new-personal-card" aria-haspopup="dialog"
         disabled={busy} onClick={openCard}>Nueva tarjeta</button></div>
-    <dialog id="new-personal-card" ref={dialog} className="card-editor movement-dialog" aria-labelledby="new-card-title"
+    <dialog id="new-personal-card" ref={dialog} className="card-editor movement-dialog bank-card-dialog" aria-labelledby="new-card-title"
       onCancel={event => { if (pending.current) event.preventDefault(); }}
       onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isCardBackdrop(event); }}
       onPointerCancel={() => { backdropPressed.current = false; }}
@@ -105,6 +105,7 @@ export default function CardsPanel({ owner, cards, onSave }: { owner: string; ca
         backdropPressed.current = false;
         if (startedOutside && isCardBackdrop(event)) closeFromBackdrop();
       }}>
+      <div className="bank-card-dialog-scroll">
       <div className="row"><h2 id="new-card-title">Nueva tarjeta</h2>
         <button type="button" className="close-movement" disabled={busy} aria-label="Cerrar" onClick={() => dialog.current?.close()}>×</button>
       </div>
@@ -123,6 +124,7 @@ export default function CardsPanel({ owner, cards, onSave }: { owner: string; ca
           <button type="submit" className="primary">{busy ? "Guardando…" : "Guardar tarjeta"}</button>
         </div>
       </fieldset></form>
+      </div>
     </dialog>
     <div className="personal-cards">{cards.map(card => <CardTile key={card.id} card={card} onEdit={() => setEditing(card)} />)}</div>
     {editing && <CardEditor card={editing} owner={owner} onClose={() => setEditing(null)} onSave={onSave} />}

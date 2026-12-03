@@ -61,7 +61,7 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
     } finally { pending.current = false; setBusy(false); }
   }
 
-  return <dialog ref={dialog} className="card-editor" aria-labelledby="card-editor-title"
+  return <dialog ref={dialog} className="card-editor bank-card-dialog" aria-labelledby="card-editor-title"
     onCancel={event => { event.preventDefault(); if (!busy && !pending.current) onClose(); }}
     onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isBackdrop(event); }}
     onPointerCancel={() => { backdropPressed.current = false; }}
@@ -70,6 +70,7 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
       backdropPressed.current = false;
       if (startedOutside && isBackdrop(event)) closeFromBackdrop();
     }}>
+    <div className="bank-card-dialog-scroll">
     <div className="row"><h2 id="card-editor-title">{confirm ? "Eliminar tarjeta" : "Editar tarjeta"}</h2>
       <button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar">✕</button></div>
     <form onSubmit={submit}><fieldset disabled={busy}>
@@ -84,5 +85,6 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
         <button type="submit" className={confirm ? "danger" : "primary"} formNoValidate={confirm}>{busy ? "Guardando…" : confirm ? "Confirmar eliminación" : "Guardar cambios"}</button>
       </div>
     </fieldset></form><p role="status">{error}</p>
+    </div>
   </dialog>;
 }
