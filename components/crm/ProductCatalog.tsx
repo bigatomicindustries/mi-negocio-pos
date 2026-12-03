@@ -129,6 +129,11 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
   setPhoto(null);setEditing(item);setDraft(item?{...item,precio:String(item.precio)}:{...empty});setFields(Object.entries(item?.campos||{}).map(([name,value])=>({name,value})));setProblem("");setOpened(true);
  }
  function update(key:keyof Draft,value:string|boolean){setDraft(old=>({...old,[key]:value}));}
+ const initialDraft:Draft=editing?{...editing,precio:String(editing.precio)}:empty;
+ const initialFields=Object.entries(editing?.campos||{}).map(([name,value])=>({name,value}));
+ const catalogDirty=photo!==null||
+  (Object.keys(empty) as (keyof Draft)[]).some(key=>draft[key]!==initialDraft[key])||
+  JSON.stringify(fields)!==JSON.stringify(initialFields);
  async function save(e:React.FormEvent){
   e.preventDefault();if(saving||readOnly)return;
   if(photo&&(!["image/jpeg","image/png","image/webp"].includes(photo.type)||photo.size>2097152)){setProblem("Elige una foto JPG, PNG o WebP de hasta 2 MB.");return;}
@@ -206,7 +211,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
     <span className="mt-3 block font-semibold">{money(i.precio)}</span><span className="text-sm text-slate-600">{i.disponibilidad}</span>
    </button>)}</div>}
   {pages>1&&<div className="flex justify-between"><button disabled={current<=1} onClick={()=>setPage(current-1)}>Anterior</button>{current} / {pages}<button disabled={current>=pages} onClick={()=>setPage(current+1)}>Siguiente</button></div>}
-  <CrmModal open={opened} busy={saving} title={editing?editing.nombre:"Nuevo producto o servicio"} onClose={()=>setOpened(false)} alert={problem}
+  <CrmModal open={opened} busy={saving} title={editing?editing.nombre:"Nuevo producto o servicio"} onClose={()=>setOpened(false)} alert={problem} backdropDismiss={{dirty:catalogDirty}}
    actions={!readOnly&&<button type="submit" form="catalog-item-form" disabled={saving} className={primary}>Guardar</button>}>
    <form id="catalog-item-form" onSubmit={save}><fieldset disabled={saving||readOnly} className="grid gap-3 sm:grid-cols-2">
     <label>Nombre<input className={field} required maxLength={240} value={draft.nombre} onChange={e=>update("nombre",e.target.value)}/></label>
