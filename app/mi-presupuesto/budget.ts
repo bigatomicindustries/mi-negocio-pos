@@ -107,3 +107,29 @@ export function monthlyIndicators(entries: Entry[], day: string, period: Period,
     daily: elapsed && reference.slice(0, 7) <= today.slice(0, 7) ? dayExpense / 100 : null,
     projected: elapsed ? expense / 100 / elapsed * monthDays : null };
 }
+
+// Rolling seven calendar days, independent of the summary period filter.
+export function dailySpendingBounds(today: string){
+  const end = new Date(today+"T00:00:00");
+  end.setDate(end.getDate()+1);
+  const start = new Date(today+"T00:00:00");
+  start.setDate(start.getDate()-6);
+  return {period_start:start.toISOString(),period_end:end.toISOString(),start_day:localDate(start).slice(0,10),end_day:localDate(end).slice(0,10)};
+}
+
+export function dailySpending(entries: Entry[], today: string){
+  const groups = Array.from({length:7},(_,i)=>{
+    const date = new Date(today+"T12:00:00");
+    date.setDate(date.getDate()+i-6);
+    return {date:localDate(date).slice(0,10),cents:0};
+  });
+  for(const entry of entries){
+    if(entry.kind!=="Gasto") continue;
+    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0,10);
+    const group=groups.find(g=>g.date===date);
+    if(group) group.cents+=Math.round(entry.amount*100);
+  }
+  const total=groups.reduce((sum,g)=>sum+g.cents,0);
+  const peak=Math.max(...groups.map(g=>g.cents));
+  return {days:groups.map(g=>({date:g.date,amount:g.cents/100,isPeak:peak>0&&g.cents===peak})),average:total/700,peak:peak/100};
+}

@@ -8,7 +8,7 @@ import PeriodControls from "./PeriodControls";
 import MovementDetail from "./MovementDetail";
 import MovementForm from "./MovementForm";
 import BudgetDashboard from "./BudgetDashboard";
-import { kinds, localDate, money, periodBounds, type Kind, type Period, type Summary } from "./budget";
+import { dailySpendingBounds, kinds, localDate, money, periodBounds, type Kind, type Period, type Summary } from "./budget";
 import { goalIcons, goalColors, goalIconKeys, goalColorKeys, suggestGoalAppearance, goalColorStyle, resolveGoalAppearance, GoalIcon, GoalIdentity, type GoalIconKey, type GoalColorKey } from "./goal-appearance";
 import "./budget.css";
 
@@ -41,6 +41,8 @@ function PersonalBudget({ owner }: { owner: string }) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data: Summary | null } | null>(null);
   const [monthlyResult, setMonthlyResult] = useState<{ key: string; entries: Summary["entries"] | null } | null>(null);
+  const [dailyResult, setDailyResult] = useState<{ key: string; entries: Summary["entries"] | null } | null>(null);
+  const [today, setToday] = useState(() => localDate(new Date()).slice(0, 10));
   const goalDialog = useRef<HTMLDialogElement>(null);
   const goalPending = useRef(false);
   const goalBackdropPressed = useRef(false);
@@ -97,6 +99,29 @@ function PersonalBudget({ owner }: { owner: string }) {
     void readMonth();
     return () => { active = false; };
   }, [needsMonth, monthDay, monthKey]);
+
+  // The seven-day chart always ends today, even across month/year boundaries.
+  useEffect(() => {
+    const update = () => setToday(localDate(new Date()).slice(0, 10));
+    const timer = window.setInterval(update, 30000);
+    window.addEventListener("focus", update);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", update); };
+  }, []);
+  const dailyKey = today + "/" + revision;
+  useEffect(() => {
+    if (view !== "Inicio") return;
+    let active = true;
+    async function readDaily() {
+      try {
+        const { data, error } = await supabase.rpc("personal_budget_details", dailySpendingBounds(today));
+        if (active) setDailyResult({ key: dailyKey, entries: error || !Array.isArray(data?.entries) ? null : data.entries });
+      } catch {
+        if (active) setDailyResult({ key: dailyKey, entries: null });
+      }
+    }
+    void readDaily();
+    return () => { active = false; };
+  }, [today, dailyKey, view]);
 
   function openGoal() {
     if (goalBusy || goalPending.current) return;
@@ -184,7 +209,9 @@ function PersonalBudget({ owner }: { owner: string }) {
       {periodControls}
       {data ? <BudgetDashboard entries={data.entries} period={period} day={day}
         monthlyEntries={needsMonth ? monthlyResult?.key === monthKey ? monthlyResult.entries : null : data.entries}
-        monthlyLoading={needsMonth && monthlyResult?.key !== monthKey} onRetryMonth={refresh} /> : loadStatus}
+        monthlyLoading={needsMonth && monthlyResult?.key !== monthKey} onRetryMonth={refresh}
+        dailyEntries={dailyResult?.key === dailyKey ? dailyResult.entries : null}
+        dailyLoading={dailyResult?.key !== dailyKey} today={today} /> : loadStatus}
     </section>
     <section className="panel" hidden={view !== "Metas"}><div className="goal-heading">
         <h2>Mis metas de ahorro</h2>

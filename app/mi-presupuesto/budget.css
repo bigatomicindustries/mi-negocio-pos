@@ -294,3 +294,34 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .monthly-metrics .indicator-danger svg { color:#b91c1c; background:#fee2e2; }
 .budget .monthly-metrics .indicator-ratio svg { color:#11664e; background:#e0f4e9; }
 @media(max-width:24rem) { .budget .monthly-metrics { grid-template-columns:1fr; } }
+
+/* Rolling seven-day spending chart, below the existing two charts. */
+.budget .daily-spending { margin-top:1rem; }
+.budget .daily-heading { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:.4rem 1rem; }
+.budget .daily-heading > span { color:var(--muted); font-size:.85rem; }
+.budget .daily-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1.25rem 0 .5rem; }
+.budget .daily-stats > div { min-width:0; padding:.85rem 1rem; background:#f5f7f9; border-radius:.75rem; }
+.budget .daily-stats dt { font-size:.85rem; color:var(--muted); }
+.budget .daily-stats dd { margin:.35rem 0; font-weight:700; font-size:clamp(1.2rem,2.5vw,1.65rem); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .daily-stats small { font-size:.78rem; color:var(--muted); }
+.budget .daily-scroll { overflow-x:auto; padding:1.5rem .15rem 0; }
+.budget .daily-plot { display:flex; gap:.8rem; height:clamp(10rem,20vw,14rem); min-width:25rem; margin:0 .2rem 3.1rem 0; }
+.budget .daily-axis { display:flex; flex-direction:column; justify-content:space-between; text-align:right; flex:none; font-size:.75rem; color:var(--muted); font-variant-numeric:tabular-nums; }
+.budget .daily-axis span { line-height:0; }
+.budget .daily-columns { position:relative; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); flex:1; min-width:0; border-bottom:1px solid #dfe6e9; background:linear-gradient(to bottom,#dfe6e9 1px,transparent 1px); background-size:100% calc(100% / 3); }
+.budget .daily-column { position:relative; display:flex; align-items:flex-end; justify-content:center; min-width:0; }
+.budget .daily-bar { display:block; width:min(56%,4rem); border-radius:.5rem .5rem .15rem .15rem; background:#247964; }
+.budget .daily-bar.daily-peak { background:#d99a34; }
+.budget .daily-bar.daily-current { outline:1px solid #164e40; outline-offset:1px; }
+.budget .daily-bar[style="height: 0%;"] { outline:none; }
+.budget .daily-amount { position:absolute; z-index:2; margin-bottom:.35rem; max-width:100%; font-size:clamp(.67rem,1.15vw,.85rem); font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; background:#fff; padding:0 .12rem; border-radius:.2rem; }
+.budget .daily-date { position:absolute; top:100%; margin-top:.45rem; text-align:center; color:var(--muted); font-size:.8rem; line-height:1.3; white-space:nowrap; }
+.budget .daily-date small { display:block; color:inherit; font-size:.7rem; }
+.budget .daily-date-today { color:#11664e; font-weight:700; }
+.budget .daily-average-line { position:absolute; left:0; right:0; border-top:2px dashed #6861cf; z-index:1; pointer-events:none; }
+.budget .daily-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:.6rem 1.2rem; color:var(--muted); font-size:.8rem; margin:.5rem 0 .75rem; }
+.budget .daily-legend span { display:flex; align-items:center; gap:.4rem; }
+.budget .daily-legend i { width:.65rem; height:.65rem; border-radius:50%; background:#247964; }
+.budget .daily-legend i.daily-peak-key { background:#d99a34; }
+.budget .daily-legend i.daily-average-key { width:1.2rem; height:0; border-radius:0; border-top:2px dashed #6861cf; background:none; }
+@media(max-width:32rem) { .budget .daily-stats > div { padding:.65rem; } .budget .daily-plot { gap:.45rem; } }

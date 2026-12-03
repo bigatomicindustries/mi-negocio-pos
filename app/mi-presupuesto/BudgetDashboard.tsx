@@ -1,4 +1,4 @@
-import { compareCashFlow, localDate, money, monthlyIndicators, summarize, type Entry, type Period } from "./budget";
+import { compareCashFlow, dailySpending, localDate, money, monthlyIndicators, summarize, type Entry, type Period } from "./budget";
 
 const categoryColors: Record<string, string> = {
   Alimentos: "#6561d9", Transporte: "#10998e", Entretenimiento: "#eea124",
@@ -106,8 +106,57 @@ function MonthlyIndicators({ entries, day, period, loading, onRetry }: {
   </section>;
 }
 
-export default function BudgetDashboard({ entries, period, day, monthlyEntries, monthlyLoading, onRetryMonth }: DashboardProps & {
+function DailySpendingChart({ entries, today, loading, onRetry }: {
+  entries: Entry[] | null; today: string; loading: boolean; onRetry: () => void;
+}) {
+  const dateLabel = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" });
+  const info = entries === null ? null : dailySpending(entries, today);
+  const peak = info?.peak ?? 0;
+  const rawStep = (peak || 100) * 1.15 / 3;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const step = ([1, 2, 2.5, 5, 10].find(n => n * magnitude >= rawStep) ?? 10) * magnitude;
+  const ceiling = step * 3;
+  const peaks = info?.days.filter(d => d.isPeak) ?? [];
+  return <section className="panel chart-card daily-spending" aria-labelledby="daily-spending-title">
+    <div className="daily-heading">
+      <h3 id="daily-spending-title">Mis gastos diarios</h3>
+      <span>Últimos 7 días{info ? " · " + dateLabel(info.days[0].date) + " – " + dateLabel(today) : ""}</span>
+    </div>
+    {info ? <>
+      <dl className="daily-stats">
+        <div><dt>Promedio diario</dt><dd>{money(info.average)}</dd><small>Incluye días sin gastos</small></div>
+        <div><dt>Día con mayor gasto</dt><dd>{money(info.peak)}</dd><small>{peaks.length ? peaks.map(d => d.date === today ? "Hoy" : dateLabel(d.date)).join(" · ") : "Sin gastos registrados"}</small></div>
+      </dl>
+      <div className="daily-scroll" tabIndex={0} role="region" aria-label="Gráfica de gastos de los últimos siete días">
+        <div className="daily-plot" aria-hidden="true">
+          <div className="daily-axis">{[ceiling, step * 2, step, 0].map(n => <span key={n}>{axisAmount.format(n)}</span>)}</div>
+          <div className="daily-columns">
+            {info.days.map(d => {
+              const height = d.amount / ceiling * 100;
+              const date = new Date(d.date + "T12:00:00");
+              return <div className="daily-column" key={d.date}>
+                <i className={`daily-bar${d.isPeak ? " daily-peak" : ""}${d.date === today ? " daily-current" : ""}`} style={{ height: height + "%" }} title={dateLabel(d.date) + " · " + money(d.amount)} />
+                <span className="daily-amount" style={{ bottom: height + "%" }} title={money(d.amount)}>{axisAmount.format(d.amount)}</span>
+                <span className={`daily-date${d.date === today ? " daily-date-today" : ""}`}>{d.date === today ? "Hoy" : date.toLocaleDateString("es-MX", { weekday: "short" })}<small>{dateLabel(d.date)}</small></span>
+              </div>;
+            })}
+            {info.average > 0 && <div className="daily-average-line" style={{ bottom: info.average / ceiling * 100 + "%" }} />}
+          </div>
+        </div>
+      </div>
+      <div className="daily-legend"><span><i />Gasto diario</span><span><i className="daily-peak-key" />Mayor gasto</span><span><i className="daily-average-key" />Promedio diario</span></div>
+      <details className="flow-values"><summary>Ver importes diarios</summary><table>
+        <caption className="sr-only">Gastos diarios en pesos mexicanos</caption>
+        <thead><tr><th scope="col">Fecha</th><th scope="col">Gasto</th></tr></thead>
+        <tbody>{info.days.map(d => <tr key={d.date}><th scope="row">{dateLabel(d.date)}{d.date === today ? " (hoy)" : ""}{d.isPeak ? " · Mayor gasto" : ""}</th><td>{money(d.amount)}</td></tr>)}</tbody>
+      </table></details>
+    </> : loading ? <p role="status">Cargando gastos diarios…</p> : <p role="alert">No se pudieron cargar los gastos diarios. <button type="button" onClick={onRetry}>Reintentar</button></p>}
+  </section>;
+}
+
+export default function BudgetDashboard({ entries, period, day, monthlyEntries, monthlyLoading, onRetryMonth, dailyEntries, dailyLoading, today }: DashboardProps & {
   monthlyEntries: Entry[] | null; monthlyLoading: boolean; onRetryMonth: () => void;
+  dailyEntries: Entry[] | null; dailyLoading: boolean; today: string;
 }) {
   const totals = summarize(entries);
   return <>
@@ -122,5 +171,6 @@ export default function BudgetDashboard({ entries, period, day, monthlyEntries, 
       <SpendingChart ranking={totals.ranking} expense={totals.expense} />
       <ComparisonChart entries={entries} day={day} period={period} />
     </div>
+    <DailySpendingChart entries={dailyEntries} today={today} loading={dailyLoading} onRetry={onRetryMonth} />
   </>;
 }
