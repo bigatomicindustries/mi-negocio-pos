@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { isBusinessPlan } from "@/lib/branch-plan";
@@ -45,6 +45,19 @@ function isCurrent(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
+// Only structural background surfaces, never links, controls or their children.
+function isSidebarBackground(event: MouseEvent<HTMLElement> | PointerEvent<HTMLElement>) {
+  if (!(event.target instanceof HTMLElement)) return false;
+  const target = event.target;
+  if (!target.matches(".pos-sidebar,.pos-brand-row,.pos-platform,.pos-side-scroll,.pos-group,.pos-group-links,.pos-account")) return false;
+  if (target.matches(".pos-side-scroll")) {
+    const rect = target.getBoundingClientRect();
+    if (event.clientX >= rect.left + target.clientLeft + target.clientWidth ||
+        event.clientY >= rect.top + target.clientTop + target.clientHeight) return false;
+  }
+  return true;
+}
+
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -55,6 +68,28 @@ export default function Navbar() {
   const [businessConSucursales, setBusinessConSucursales] = useState<string | null>(null);
   const sidebar = useRef<HTMLElement>(null);
   const mobileToggle = useRef<HTMLButtonElement>(null);
+  const backgroundPress = useRef<{ x:number; y:number; scrollTop:number } | null>(null);
+  const toggleSidebar = () => setCollapsed(value => !value);
+
+  function startBackgroundPress(event: PointerEvent<HTMLElement>) {
+    backgroundPress.current = null;
+    if (!window.matchMedia("(min-width: 1100px)").matches || !event.isPrimary || event.button !== 0 || !isSidebarBackground(event)) return;
+    backgroundPress.current = { x:event.clientX, y:event.clientY, scrollTop:sidebar.current?.querySelector(".pos-side-scroll")?.scrollTop ?? 0 };
+  }
+
+  function trackBackgroundPress(event: PointerEvent<HTMLElement>) {
+    const start = backgroundPress.current;
+    if (start && Math.hypot(event.clientX-start.x,event.clientY-start.y)>5) backgroundPress.current = null;
+  }
+
+  function clickSidebarBackground(event: MouseEvent<HTMLElement>) {
+    const start = backgroundPress.current;
+    backgroundPress.current = null;
+    if (!start || !window.matchMedia("(min-width: 1100px)").matches || event.button !== 0 || event.detail === 0 || !isSidebarBackground(event)) return;
+    if (Math.hypot(event.clientX-start.x,event.clientY-start.y)>5 ||
+        start.scrollTop !== (sidebar.current?.querySelector(".pos-side-scroll")?.scrollTop ?? 0)) return;
+    toggleSidebar();
+  }
   const closeMobile = () => setMobileOpen(false);
   const admin = perfil?.role === "admin";
   const businessName = negocio?.name || "Mi Negocio";
@@ -200,7 +235,9 @@ export default function Navbar() {
       @media (min-width:1100px) {
         body:has(#pos-sidebar) { padding-left:248px; }
         body:has(#pos-sidebar[data-collapsed="true"]) { padding-left:72px; }
-        .pos-sidebar { z-index:45; }
+        .pos-sidebar { z-index:45; cursor:pointer; }
+        .pos-sidebar .pos-group-title,.pos-sidebar .pos-branch,.pos-sidebar .pos-account-info { cursor:default; }
+        .pos-sidebar a,.pos-sidebar button,.pos-sidebar select { cursor:pointer; }
         .pos-sidebar[data-collapsed="true"] { width:72px; padding-inline:10px; }
         .pos-sidebar[data-collapsed="true"] .pos-side-text { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
         .pos-sidebar[data-collapsed="true"] .pos-brand { justify-content:center; }
@@ -231,7 +268,7 @@ export default function Navbar() {
     <header className="pos-topbar">
       <button type="button" className="pos-toggle pos-desktop-toggle" aria-label={collapsed ? "Expandir navegación" : "Contraer navegación"}
         aria-expanded={!collapsed} aria-controls="pos-sidebar" title={collapsed ? "Expandir navegación" : "Contraer navegación"}
-        onClick={() => setCollapsed(value => !value)}><Icon name="panel" /></button>
+        onClick={toggleSidebar}><Icon name="panel" /></button>
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
         aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button>
       <span className="pos-topbar-name" title={businessName}>{businessName}</span>
@@ -244,7 +281,11 @@ export default function Navbar() {
       </nav>
     </header>
     <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }} />
-    <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación">
+    <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación"
+      onPointerDown={startBackgroundPress} onPointerMove={trackBackgroundPress}
+      onPointerCancel={() => { backgroundPress.current = null; }}
+      onPointerLeave={() => { backgroundPress.current = null; }}
+      onClick={clickSidebarBackground}>
       <div className="pos-brand-row">
         <Link href="/" className="pos-brand" onClick={closeMobile} title={businessName} aria-label={businessName}>
           <span className="pos-brand-mark" aria-hidden="true">{businessName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{businessName}</span>
