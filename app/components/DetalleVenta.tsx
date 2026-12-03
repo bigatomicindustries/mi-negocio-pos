@@ -96,6 +96,8 @@ const [errorDevolucion, setErrorDevolucion] =
   const requestIdDevolucionRef =
   useRef<string | null>(null);
 
+  const inicioClickExterior = useRef<"detalle" | "devolucion" | "confirmacion" | null>(null);
+
 async function cargarDetalleDevolucion(
   ventaId: string
 ) {
@@ -188,6 +190,26 @@ function abrirModalDevolucion() {
   setMostrarConfirmacionDevolucion(false);
   setCantidadesDevolucion(cantidadesIniciales);
   setMostrarModalDevolucion(true);
+}
+
+function hayCambiosDevolucion() {
+  return motivoDevolucion !== "" ||
+    Object.values(cantidadesDevolucion).some(cantidad => cantidad !== 0);
+}
+
+function cerrarDetalleDesdeExterior() {
+  if (procesandoDevolucion || mostrarModalDevolucion || mostrarConfirmacionDevolucion) return;
+  onCerrar();
+}
+
+function cerrarDevolucionDesdeExterior(conEntradaInvalida: boolean) {
+  if (procesandoDevolucion || mostrarConfirmacionDevolucion || hayCambiosDevolucion() || conEntradaInvalida) return;
+  cerrarModalDevolucion();
+}
+
+function cerrarConfirmacionDesdeExterior() {
+  if (procesandoDevolucion || hayCambiosDevolucion()) return;
+  cerrarConfirmacionDevolucion();
 }
 
 function cerrarModalDevolucion() {
@@ -365,14 +387,19 @@ const totalDevolucion =
   }
 
   return (
+    <>
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
-      onClick={onCerrar}
-    >
-      <div
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-3xl bg-white p-8 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
+    onPointerDown={event => { inicioClickExterior.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget ? "detalle" : null; }}
+    onPointerCancel={() => { inicioClickExterior.current = null; }}
+    onClick={event => {
+      const exterior = inicioClickExterior.current === "detalle" && event.target === event.currentTarget;
+      inicioClickExterior.current = null;
+      if (exterior) cerrarDetalleDesdeExterior();
+    }}
+  >
+    <div role="dialog" aria-modal="true" aria-labelledby="detalle-venta-titulo" className="w-full max-w-xl overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500 p-4 sm:p-6">
         {/* ENCABEZADO */}
 
         <div className="flex items-start justify-between gap-6">
@@ -381,7 +408,7 @@ const totalDevolucion =
               Detalle de venta
             </p>
 
-            <h2 className="mt-2 text-2xl font-bold text-slate-900">
+            <h2 id="detalle-venta-titulo" className="mt-2 text-2xl font-bold text-slate-900">
               {venta.number}
             </h2>
 
@@ -729,15 +756,23 @@ const totalDevolucion =
 
 </div>
 
+      </div>
+    </div>
+  </div>
+
 {mostrarModalDevolucion && detalleDevolucion && (
   <div
     className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
-    onClick={cerrarModalDevolucion}
+    onPointerDown={event => { inicioClickExterior.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget ? "devolucion" : null; }}
+    onPointerCancel={() => { inicioClickExterior.current = null; }}
+    onClick={event => {
+      const exterior = inicioClickExterior.current === "devolucion" && event.target === event.currentTarget;
+      inicioClickExterior.current = null;
+      if (exterior) cerrarDevolucionDesdeExterior(Array.from(event.currentTarget.querySelectorAll("input")).some(input => input.validity.badInput));
+    }}
   >
-    <div
-      className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
-      onClick={(e) => e.stopPropagation()}
-    >
+    <div role="dialog" aria-modal="true" aria-labelledby="registrar-devolucion-titulo" className="w-full max-w-2xl overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500 p-4">
       {/* ENCABEZADO */}
 
       <div className="flex items-start justify-between gap-4">
@@ -746,7 +781,7 @@ const totalDevolucion =
             DEVOLUCIÓN
           </p>
 
-          <h2 className="mt-1 text-2xl font-bold text-slate-900">
+          <h2 id="registrar-devolucion-titulo" className="mt-1 text-2xl font-bold text-slate-900">
             Registrar devolución
           </h2>
 
@@ -929,6 +964,7 @@ const totalDevolucion =
   Continuar
 </button>
       </div>
+      </div>
     </div>
   </div>
 )}
@@ -936,12 +972,16 @@ const totalDevolucion =
 {mostrarConfirmacionDevolucion && detalleDevolucion && (
   <div
     className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4"
-    onClick={cerrarConfirmacionDevolucion}
+    onPointerDown={event => { inicioClickExterior.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget ? "confirmacion" : null; }}
+    onPointerCancel={() => { inicioClickExterior.current = null; }}
+    onClick={event => {
+      const exterior = inicioClickExterior.current === "confirmacion" && event.target === event.currentTarget;
+      inicioClickExterior.current = null;
+      if (exterior) cerrarConfirmacionDesdeExterior();
+    }}
   >
-    <div
-      className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl"
-      onClick={(e) => e.stopPropagation()}
-    >
+    <div role="dialog" aria-modal="true" aria-labelledby="confirmar-devolucion-titulo" className="w-full max-w-lg overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500 p-4">
       {/* ENCABEZADO */}
 
       <div className="flex items-start justify-between gap-4">
@@ -950,7 +990,7 @@ const totalDevolucion =
             CONFIRMAR DEVOLUCIÓN
           </p>
 
-          <h2 className="mt-1 text-2xl font-bold text-slate-900">
+          <h2 id="confirmar-devolucion-titulo" className="mt-1 text-2xl font-bold text-slate-900">
             Revisa antes de continuar
           </h2>
 
@@ -1111,11 +1151,10 @@ onChange={(e) => {
     : "Confirmar devolución"}
 </button>
       </div>
+      </div>
     </div>
   </div>
 )}
-
-      </div>
-    </div>
+    </>
   );
 }
