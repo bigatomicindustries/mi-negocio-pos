@@ -50,6 +50,7 @@ const [tipoMovimiento, setTipoMovimiento] = useState<TipoMovimiento>("entry");
 const [motivoMovimiento, setMotivoMovimiento] = useState("");
 const [sucursalMovimiento, setSucursalMovimiento] = useState<string | null>(null);
 const pendienteMovimiento = useRef(false);
+const inicioClickExterior = useRef(false);
 
 const [mostrarNuevoProducto, setMostrarNuevoProducto] = useState(false);
 const [guardandoProducto, setGuardandoProducto] = useState(false);
@@ -412,6 +413,22 @@ setProductoEditado({
 });
 }
 
+function hayCambiosEdicion() {
+  if (!productoEditando) return false;
+  return productoEditado.name !== productoEditando.name ||
+    productoEditado.barcode !== (productoEditando.barcode ?? "") ||
+    productoEditado.cost_price !== String(productoEditando.cost_price) ||
+    productoEditado.sale_price !== String(productoEditando.sale_price) ||
+    productoEditado.sale_unit !== productoEditando.sale_unit ||
+    productoEditado.minimum_stock !== String(productoEditando.minimum_stock);
+}
+
+function cerrarEditorDesdeExterior() {
+  if (guardandoEdicion || pendienteEstado.current || cambiandoEstado !== null || hayCambiosEdicion()) return;
+  setError("");
+  setProductoEditando(null);
+}
+
 async function guardarEdicion() {
   if (!productoEditando || !puedeAdministrar || guardandoEdicion || pendienteEstado.current) return;
   if (!sucursalActiva) {
@@ -511,6 +528,12 @@ function cerrarExistencias() {
   setCantidadAgregar("");
   setMotivoMovimiento("");
   setError("");
+}
+
+function cerrarExistenciasDesdeExterior() {
+  if (guardandoStock || pendienteMovimiento.current ||
+      tipoMovimiento !== "entry" || cantidadAgregar !== "" || motivoMovimiento !== "") return;
+  cerrarExistencias();
 }
 
 const vistaMovimiento = productoSeleccionado
@@ -1119,15 +1142,22 @@ async function registrarMovimiento() {
 )}
 
 {productoEditando && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    onPointerDown={event => { inicioClickExterior.current = event.target === event.currentTarget && event.button === 0; }}
+    onClick={event => {
+      const exterior = inicioClickExterior.current && event.target === event.currentTarget;
+      inicioClickExterior.current = false;
+      if (exterior) cerrarEditorDesdeExterior();
+    }}>
 
-    <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-7 shadow-2xl">
+    <div role="dialog" aria-modal="true" aria-labelledby="editar-producto-titulo" className="w-full max-w-lg overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-5 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
 
       <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
         Inventario
       </p>
 
-      <h2 className="mt-2 text-2xl font-bold text-slate-900">
+      <h2 id="editar-producto-titulo" className="mt-2 text-2xl font-bold text-slate-900">
         Editar producto
       </h2>
 
@@ -1311,13 +1341,21 @@ async function registrarMovimiento() {
         Cancelar
       </button>
 
+      </div>
     </div>
   </div>
 )}
 
 {productoSeleccionado && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div role="dialog" aria-modal="true" aria-labelledby="existencias-titulo" className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-7">
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    onPointerDown={event => { inicioClickExterior.current = event.target === event.currentTarget && event.button === 0; }}
+    onClick={event => {
+      const exterior = inicioClickExterior.current && event.target === event.currentTarget;
+      inicioClickExterior.current = false;
+      if (exterior) cerrarExistenciasDesdeExterior();
+    }}>
+    <div role="dialog" aria-modal="true" aria-labelledby="existencias-titulo" className="w-full max-w-md overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-5 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
       <h2 id="existencias-titulo" className="text-2xl font-bold text-slate-900">Gestionar existencias</h2>
       <p className="mt-2 text-sm text-slate-500">{productoSeleccionado.name}</p>
       <div className="mt-5 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
@@ -1356,6 +1394,7 @@ async function registrarMovimiento() {
       <button type="button" onClick={registrarMovimiento} disabled={guardandoStock || !vistaMovimiento?.valido || sucursalActiva?.id !== sucursalMovimiento}
         className="mt-5 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50">{guardandoStock ? "Guardando..." : "Registrar movimiento"}</button>
       <button type="button" onClick={cerrarExistencias} disabled={guardandoStock} className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 hover:bg-slate-200 disabled:opacity-50">Cerrar</button>
+      </div>
     </div>
   </div>
 )}
