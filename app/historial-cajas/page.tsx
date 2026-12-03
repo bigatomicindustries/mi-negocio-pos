@@ -480,11 +480,6 @@ const cajaActual = sesiones.find(
       </p>
     </div>
 
-    {cajaActual && (
-      <span className="text-sm font-semibold text-green-600">
-        Ver detalle →
-      </span>
-    )}
   </div>
 </button>
 
