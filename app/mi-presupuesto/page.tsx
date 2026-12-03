@@ -40,6 +40,7 @@ function PersonalBudget({ owner }: { owner: string }) {
   const [filter, setFilter] = useState<Kind | "Todos">("Todos");
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data: Summary | null } | null>(null);
+  const [monthlyResult, setMonthlyResult] = useState<{ key: string; entries: Summary["entries"] | null } | null>(null);
   const goalDialog = useRef<HTMLDialogElement>(null);
   const goalPending = useRef(false);
   const goalBackdropPressed = useRef(false);
@@ -72,6 +73,30 @@ function PersonalBudget({ owner }: { owner: string }) {
     void read();
     return () => { active = false; };
   }, [key, day, period]);
+
+  // Day and week results contain only part of the reference month.
+  // Reuse the existing authorized RPC to fetch the complete month separately.
+  const monthDay = day.slice(0, 7) + "-01";
+  const monthKey = monthDay + "/" + revision;
+  const needsMonth = period === "Día" || period === "Semana";
+  useEffect(() => {
+    if (!needsMonth) return;
+    let active = true;
+    async function readMonth() {
+      try {
+        const bounds = periodBounds(monthDay, "Mes");
+        const { data, error } = await supabase.rpc("personal_budget_details", {
+          ...bounds, start_day: monthDay,
+          end_day: localDate(new Date(bounds.period_end)).slice(0, 10),
+        });
+        if (active) setMonthlyResult({ key: monthKey, entries: error ? null : data?.entries ?? null });
+      } catch {
+        if (active) setMonthlyResult({ key: monthKey, entries: null });
+      }
+    }
+    void readMonth();
+    return () => { active = false; };
+  }, [needsMonth, monthDay, monthKey]);
 
   function openGoal() {
     if (goalBusy || goalPending.current) return;
@@ -157,7 +182,9 @@ function PersonalBudget({ owner }: { owner: string }) {
           goals={result?.data?.goals.filter(goal => !goal.completed_at) ?? []} owner={owner} onSave={refresh} />
       </div>
       {periodControls}
-      {data ? <BudgetDashboard entries={data.entries} period={period} day={day} /> : loadStatus}
+      {data ? <BudgetDashboard entries={data.entries} period={period} day={day}
+        monthlyEntries={needsMonth ? monthlyResult?.key === monthKey ? monthlyResult.entries : null : data.entries}
+        monthlyLoading={needsMonth && monthlyResult?.key !== monthKey} onRetryMonth={refresh} /> : loadStatus}
     </section>
     <section className="panel" hidden={view !== "Metas"}><div className="goal-heading">
         <h2>Mis metas de ahorro</h2>

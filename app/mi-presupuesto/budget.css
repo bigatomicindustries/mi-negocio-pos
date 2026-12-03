@@ -276,3 +276,21 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .styled-bank-card .card-amounts,.budget .styled-bank-card > div:last-child { padding:0 .35rem; }
 .budget .styled-bank-card .card-open { z-index:2; }
 .budget .card-editor fieldset { min-width:0; }
+
+/* Monthly secondary indicators: same grid and borders as the primary cards. */
+.budget .monthly-indicators { margin: 1.25rem 0; }
+.budget .monthly-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.35rem 1rem; }
+.budget .monthly-heading h3 { margin:0; font-size:1.05rem; font-weight:650; }
+.budget .monthly-heading p { margin:0; font-size:.85rem; color:var(--muted); }
+.budget .monthly-metrics { margin:.65rem 0 0; }
+.budget .monthly-metrics .metric dd { font-size:clamp(1.2rem,2.4vw,1.7rem); }
+.budget .monthly-metrics .metric dd small { display:block; margin-top:.65rem; font-size:.8rem; font-weight:400; line-height:1.45; letter-spacing:normal; color:var(--muted); }
+.budget .monthly-metrics .metric svg { background:#eef2f6; color:#526478; }
+.budget .monthly-metrics .indicator-today svg { background:#e0f4e9; color:#11664e; }
+.budget .monthly-metrics .indicator-projection svg { background:#eeecff; color:#5950ad; }
+.budget .monthly-metrics .indicator-warning dd { color:#a65308; }
+.budget .monthly-metrics .indicator-warning svg { color:#a65308; background:#fff0d8; }
+.budget .monthly-metrics .indicator-danger dd { color:#b91c1c; }
+.budget .monthly-metrics .indicator-danger svg { color:#b91c1c; background:#fee2e2; }
+.budget .monthly-metrics .indicator-ratio svg { color:#11664e; background:#e0f4e9; }
+@media(max-width:24rem) { .budget .monthly-metrics { grid-template-columns:1fr; } }

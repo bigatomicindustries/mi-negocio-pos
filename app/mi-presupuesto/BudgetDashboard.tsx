@@ -1,4 +1,4 @@
-import { compareCashFlow, money, summarize, type Entry, type Period } from "./budget";
+import { compareCashFlow, localDate, money, monthlyIndicators, summarize, type Entry, type Period } from "./budget";
 
 const categoryColors: Record<string, string> = {
   Alimentos: "#6561d9", Transporte: "#10998e", Entretenimiento: "#eea124",
@@ -79,7 +79,36 @@ function ComparisonChart({ entries, period, day }: DashboardProps) {
 
 type DashboardProps = { entries: Entry[]; period: Period; day: string };
 
-export default function BudgetDashboard({ entries, period, day }: DashboardProps) {
+function MonthlyIndicators({ entries, day, period, loading, onRetry }: {
+  entries: Entry[] | null; day: string; period: Period; loading: boolean; onRetry: () => void;
+}) {
+  const today = localDate(new Date()).slice(0, 10);
+  const info = entries === null ? null : monthlyIndicators(entries, day, period, today);
+  const monthLabel = new Date(day.slice(0, 7) + "-01T12:00:00").toLocaleDateString("es-MX", { month: "long", year: "numeric" });
+  const dateLabel = info?.elapsed ? new Date(info.cutoff + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : "";
+  const format = (value: number | null) => value === null ? "—" : money(value);
+  const cards = info ? [
+    { label: "Gasto promedio diario", icon: "M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01", value: format(info.average), detail: "Por día transcurrido", tone: "daily" },
+    { label: "Ingresos consumidos", icon: "M3 17v4m4-8v8m4-5v5m4-9v9m4-14v14M3 12l5-5 4 4 8-8m-5 0h5v5", value: info.consumed === null ? "—" : info.consumed.toLocaleString("es-MX", { maximumFractionDigits: 1 }) + "%", detail: info.consumed === null ? "Sin ingresos en el periodo" : "De tus ingresos del mes", tone: info.consumed !== null && info.consumed >= 100 ? "danger" : info.consumed !== null && info.consumed >= 80 ? "warning" : "ratio" },
+    { label: info.cutoff === today || !info.elapsed ? "Gasto de hoy" : "Gasto del día", icon: "M3 7h17v13H3zM3 7V5l13-3v5m4 5h-5v4h5", value: format(info.daily), detail: dateLabel ? "Movimientos del " + dateLabel : "Sin fecha transcurrida", tone: "today" },
+    { label: "Gasto proyectado del mes", icon: "M3 17l6-6 4 4 8-8m-6 0h6v6", value: format(info.projected), detail: info.elapsed === info.monthDays ? "Gasto total del mes" : "Si mantienes el ritmo actual", tone: "projection" },
+  ] : [];
+  return <section className="monthly-indicators" aria-labelledby="monthly-indicators-title">
+    <div className="monthly-heading">
+      <h3 id="monthly-indicators-title">Indicadores del mes</h3>
+      <p>{monthLabel}{info && (info.elapsed ? " · " + info.elapsed + " de " + info.monthDays + " días" : " · Mes aún no iniciado")}</p>
+    </div>
+    {info ? <dl className="budget-metrics monthly-metrics">{cards.map(card =>
+      <div className={`metric indicator-${card.tone}`} key={card.tone}>
+        <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={card.icon} /></svg>{card.label}</dt>
+        <dd>{card.value}<small>{card.detail}</small></dd>
+      </div>)}</dl> : loading ? <p role="status">Cargando indicadores del mes…</p> : <p role="alert">No se pudieron cargar los indicadores. <button type="button" onClick={onRetry}>Reintentar</button></p>}
+  </section>;
+}
+
+export default function BudgetDashboard({ entries, period, day, monthlyEntries, monthlyLoading, onRetryMonth }: DashboardProps & {
+  monthlyEntries: Entry[] | null; monthlyLoading: boolean; onRetryMonth: () => void;
+}) {
   const totals = summarize(entries);
   return <>
     <dl className="budget-metrics">{metrics.map(metric => <div className={`metric metric-${metric.key}`} key={metric.key}>
@@ -88,6 +117,7 @@ export default function BudgetDashboard({ entries, period, day }: DashboardProps
         {metric.label}</dt>
       <dd>{money(totals[metric.key])}</dd>
     </div>)}</dl>
+    <MonthlyIndicators entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
     <div className="budget-charts">
       <SpendingChart ranking={totals.ranking} expense={totals.expense} />
       <ComparisonChart entries={entries} day={day} period={period} />

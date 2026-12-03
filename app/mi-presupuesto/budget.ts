@@ -81,3 +81,29 @@ export function compareCashFlow(entries: Entry[], day: string, period: Period) {
   }
   return groups.map(({ label, income, expense }) => ({ label, income: income / 100, expense: expense / 100 }));
 }
+
+// Monthly indicators use calendar days, including days without movements.
+export function monthlyIndicators(entries: Entry[], day: string, period: Period, today: string) {
+  const month = day.slice(0, 7);
+  const [year, monthNumber] = month.split("-").map(Number);
+  const monthDays = new Date(year, monthNumber, 0).getDate();
+  const monthEnd = month + "-" + String(monthDays).padStart(2, "0");
+  const reference = period === "Día" || period === "Semana" ? day : monthEnd;
+  const cutoff = reference < today ? reference : today;
+  const elapsed = cutoff.slice(0, 7) === month ? Number(cutoff.slice(8, 10)) : 0;
+  let expense = 0, income = 0, dayExpense = 0;
+  for (const entry of entries) {
+    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0, 10);
+    if (!elapsed || date.slice(0, 7) !== month || date > cutoff) continue;
+    const cents = Math.round(entry.amount * 100);
+    if (entry.kind === "Gasto") {
+      expense += cents;
+      if (date === cutoff) dayExpense += cents;
+    } else if (entry.kind === "Ingreso") income += cents;
+  }
+  return { month, cutoff, elapsed, monthDays,
+    average: elapsed ? expense / 100 / elapsed : null,
+    consumed: income > 0 ? expense / income * 100 : null,
+    daily: elapsed && reference.slice(0, 7) <= today.slice(0, 7) ? dayExpense / 100 : null,
+    projected: elapsed ? expense / 100 / elapsed * monthDays : null };
+}
