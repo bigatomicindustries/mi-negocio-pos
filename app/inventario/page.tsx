@@ -304,6 +304,22 @@ const formatoCantidadKg = (cantidad: number) =>
       producto.stock <= producto.minimum_stock
   ).length;
 
+function hayCambiosNuevoProducto() {
+  return nuevoProducto.name !== "" ||
+    nuevoProducto.barcode !== "" ||
+    nuevoProducto.cost_price !== "" ||
+    nuevoProducto.sale_price !== "" ||
+    nuevoProducto.sale_unit !== "piece" ||
+    nuevoProducto.stock !== "" ||
+    nuevoProducto.minimum_stock !== "";
+}
+
+function cerrarNuevoProductoDesdeExterior() {
+  if (guardandoProducto || hayCambiosNuevoProducto()) return;
+  setError("");
+  setMostrarNuevoProducto(false);
+}
+
 async function crearProducto() {
   const nombre = nuevoProducto.name.trim();
   const costo = Number(nuevoProducto.cost_price);
@@ -934,15 +950,22 @@ async function registrarMovimiento() {
       </div>
 
       {mostrarNuevoProducto && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    onPointerDown={event => { inicioClickExterior.current = event.target === event.currentTarget && event.button === 0; }}
+    onClick={event => {
+      const exterior = inicioClickExterior.current && event.target === event.currentTarget;
+      inicioClickExterior.current = false;
+      if (exterior) cerrarNuevoProductoDesdeExterior();
+    }}>
 
-    <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl bg-white p-7 shadow-2xl">
+    <div role="dialog" aria-modal="true" aria-labelledby="nuevo-producto-titulo" className="w-full max-w-lg overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-5 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
 
       <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
         Inventario
       </p>
 
-      <h2 className="mt-2 text-2xl font-bold text-slate-900">
+      <h2 id="nuevo-producto-titulo" className="mt-2 text-2xl font-bold text-slate-900">
         Nuevo producto
       </h2>
 
@@ -1137,6 +1160,7 @@ async function registrarMovimiento() {
         Cancelar
       </button>
 
+      </div>
     </div>
   </div>
 )}
