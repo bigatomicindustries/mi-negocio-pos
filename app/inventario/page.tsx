@@ -17,6 +17,20 @@ type Producto = {
   updated_at: string;
 };
 
+type TipoMovimiento = "entry" | "exit";
+
+function calcularMovimiento(stock: number, unidad: Producto["sale_unit"], texto: string, tipo: TipoMovimiento) {
+  const normalizado = texto.trim().replace(",", ".");
+  if (!/^\d+(\.\d{1,3})?$/.test(normalizado)) return null;
+  const cantidad = Number(normalizado);
+  if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad >= 1_000_000_000 ||
+      (unidad === "piece" && !Number.isInteger(cantidad))) return null;
+  const delta = tipo === "entry" ? cantidad : -cantidad;
+  const resultado = (Math.round(stock * 1000) + Math.round(delta * 1000)) / 1000;
+  if (!Number.isFinite(resultado)) return null;
+  return { cantidad, delta, resultado, valido: resultado >= 0 && resultado < 1_000_000_000 };
+}
+
 export default function InventarioPage() {
 const {
   puedeAdministrar,
@@ -32,6 +46,10 @@ const {
 
 const [cantidadAgregar, setCantidadAgregar] = useState("");
 const [guardandoStock, setGuardandoStock] = useState(false);
+const [tipoMovimiento, setTipoMovimiento] = useState<TipoMovimiento>("entry");
+const [motivoMovimiento, setMotivoMovimiento] = useState("");
+const [sucursalMovimiento, setSucursalMovimiento] = useState<string | null>(null);
+const pendienteMovimiento = useRef(false);
 
 const [mostrarNuevoProducto, setMostrarNuevoProducto] = useState(false);
 const [guardandoProducto, setGuardandoProducto] = useState(false);
@@ -65,13 +83,6 @@ const [nuevoProducto, setNuevoProducto] = useState({
   stock: "",
   minimum_stock: "",
 });
-
-const [productoAjustando, setProductoAjustando] =
-  useState<Producto | null>(null);
-
-const [cantidadAjuste, setCantidadAjuste] = useState("");
-const [motivoAjuste, setMotivoAjuste] = useState("");
-const [guardandoAjuste, setGuardandoAjuste] = useState(false);
 
 useEffect(() => {
   if (cargandoSucursales) return;
@@ -482,157 +493,90 @@ await cargarProductos();
   }
 }
 
-async function ajustarStock() {
-  if (!productoAjustando) return;
-  if (!sucursalActiva) {
-  setError("No hay una sucursal activa seleccionada.");
-  return;
+function abrirExistencias(producto: Producto) {
+  if (!puedeAdministrar || !sucursalActiva || pendienteMovimiento.current) return;
+  setError("");
+  setAviso("");
+  setProductoSeleccionado(producto);
+  setSucursalMovimiento(sucursalActiva.id);
+  setTipoMovimiento("entry");
+  setCantidadAgregar("");
+  setMotivoMovimiento("");
 }
 
-  const cantidad = Number(cantidadAjuste);
-
-if (!Number.isFinite(cantidad) || cantidad === 0) {
-  setError(
-    "Ingresa un ajuste válido. Usa números positivos o negativos."
-  );
-  return;
+function cerrarExistencias() {
+  if (pendienteMovimiento.current) return;
+  setProductoSeleccionado(null);
+  setSucursalMovimiento(null);
+  setCantidadAgregar("");
+  setMotivoMovimiento("");
+  setError("");
 }
 
-if (
-  productoAjustando.sale_unit === "piece" &&
-  !Number.isInteger(cantidad)
-) {
-  setError(
-    "Los productos por pieza deben ajustarse con cantidades enteras."
-  );
-  return;
-}
+const vistaMovimiento = productoSeleccionado
+  ? calcularMovimiento(productoSeleccionado.stock, productoSeleccionado.sale_unit, cantidadAgregar, tipoMovimiento)
+  : null;
 
-  if (
-    productoAjustando.stock + cantidad < 0
-  ) {
-    setError(
-      "El ajuste dejaría el inventario en negativo."
-    );
+async function registrarMovimiento() {
+  if (!productoSeleccionado || !puedeAdministrar || pendienteMovimiento.current) return;
+  if (!sucursalActiva || sucursalActiva.id !== sucursalMovimiento) {
+    setError("La sucursal cambió. Cierra y vuelve a abrir el producto.");
     return;
   }
-
-  if (!motivoAjuste.trim()) {
-    setError("Escribe el motivo del ajuste.");
+  const movimiento = calcularMovimiento(productoSeleccionado.stock, productoSeleccionado.sale_unit, cantidadAgregar, tipoMovimiento);
+  if (!movimiento?.valido) {
+    setError("Verifica la cantidad y las existencias disponibles.");
     return;
   }
-
+  const unidad = productoSeleccionado.sale_unit === "kg" ? "kg" : "pzas";
+  const etiqueta = tipoMovimiento === "entry" ? "Entrada" : "Salida";
+  if (!window.confirm(
+    etiqueta + " de mercancía: " + productoSeleccionado.name + "\n" +
+    "Existencias actuales: " + formatoCantidadKg(productoSeleccionado.stock) + " " + unidad + "\n" +
+    "Cantidad: " + formatoCantidadKg(movimiento.cantidad) + " " + unidad + "\n" +
+    "Resultado estimado: " + formatoCantidadKg(movimiento.resultado) + " " + unidad + "\n\n¿Registrar movimiento?"
+  )) return;
+  pendienteMovimiento.current = true;
+  setGuardandoStock(true);
+  setError("");
+  setAviso("");
   try {
-    setGuardandoAjuste(true);
-    setError("");
-
-const { data, error } = await supabase.rpc(
-  "adjust_inventory_stock",
-  {
-    p_product_id: productoAjustando.id,
-    p_quantity: cantidad,
-    p_note: motivoAjuste.trim(),
-    p_branch_id: sucursalActiva.id,
-  }
-);
-
+    // Match the mobile ledger: entry = stock_in (+), exit = adjustment (-).
+    // Existing web RPCs enforce role, subscription, branch and stock locks.
+    const { data, error } = await supabase.rpc(
+      tipoMovimiento === "entry" ? "add_inventory_stock" : "adjust_inventory_stock",
+      {
+        p_product_id: productoSeleccionado.id,
+        p_quantity: movimiento.delta,
+        p_note: etiqueta + " de mercancía desde inventario" + (motivoMovimiento.trim() ? ": " + motivoMovimiento.trim() : ""),
+        p_branch_id: sucursalMovimiento,
+      }
+    );
     if (error) throw error;
-
-    const nuevoStock = Number(data.stock_after);
-
-    setProductos((actuales) =>
-      actuales.map((producto) =>
-        producto.id === productoAjustando.id
-          ? {
-              ...producto,
-              stock: nuevoStock,
-            }
-          : producto
-      )
-    );
-
-    setProductoAjustando(null);
-    setCantidadAjuste("");
-    setMotivoAjuste("");
-
-  } catch (error: any) {
-    console.error("Error al ajustar inventario:", error);
-
-    setError(
-      error?.message ||
-      "No se pudo ajustar el inventario."
-    );
-  } finally {
-    setGuardandoAjuste(false);
-  }
-}
-
-async function agregarExistencias() {
-  if (!productoSeleccionado) return;
-if (!sucursalActiva) {
-  setError("No hay una sucursal activa seleccionada.");
-  return;
-}
-
-  const cantidad = Number(cantidadAgregar);
-
-if (!Number.isFinite(cantidad) || cantidad <= 0) {
-  setError("Ingresa una cantidad válida.");
-  return;
-}
-
-if (
-  productoSeleccionado.sale_unit === "piece" &&
-  !Number.isInteger(cantidad)
-) {
-  setError(
-    "Los productos por pieza deben agregarse con cantidades enteras."
-  );
-  return;
-}
-
-  try {
-    setGuardandoStock(true);
-    setError("");
-
-const { data, error } = await supabase.rpc(
-  "add_inventory_stock",
-  {
-    p_product_id: productoSeleccionado.id,
-    p_quantity: cantidad,
-    p_note: "Entrada de mercancía desde inventario",
-    p_branch_id: sucursalActiva.id,
-  }
-);
-
-    if (error) {
-      throw error;
-    }
-
-    const nuevoStock = Number(data.stock_after);
-
-    setProductos((productosActuales) =>
-      productosActuales.map((producto) =>
-        producto.id === productoSeleccionado.id
-          ? {
-              ...producto,
-              stock: nuevoStock,
-            }
-          : producto
-      )
-    );
-
+    const stock = Number(data?.stock_after);
+    if (data?.stock_after == null || !Number.isFinite(stock)) throw new Error("Respuesta sin confirmación");
+    setProductos(actuales => actuales.map(producto => producto.id === productoSeleccionado.id ? { ...producto, stock } : producto));
     setProductoSeleccionado(null);
+    setSucursalMovimiento(null);
     setCantidadAgregar("");
-
-  } catch (error: any) {
-    console.error("Error al agregar existencias:", error);
-
-    setError(
-      error?.message ||
-      "No se pudo actualizar el inventario."
-    );
+    setMotivoMovimiento("");
+    setAviso(etiqueta + " registrada. Existencias actuales: " + formatoCantidadKg(stock) + " " + unidad + ".");
+  } catch (error: unknown) {
+    const mensaje = error && typeof error === "object" && "message" in error ? String(error.message) : "";
+    const codigo = error && typeof error === "object" && "code" in error ? String(error.code) : "";
+    // A network failure may happen after commit. Never automatically resend.
+    if (!codigo || /fetch|network|timeout/i.test(mensaje) || !/^[0-9A-Z]{5}$/.test(codigo) || codigo.startsWith("08")) {
+      setProductoSeleccionado(null);
+      setSucursalMovimiento(null);
+      setCantidadAgregar("");
+      setMotivoMovimiento("");
+      await cargarProductos();
+      setError("No se pudo confirmar el movimiento. Revisa las existencias y el historial de movimientos antes de volver a registrarlo.");
+    } else {
+      setError(mensaje || "No se pudo registrar el movimiento.");
+    }
   } finally {
+    pendienteMovimiento.current = false;
     setGuardandoStock(false);
   }
 }
@@ -693,8 +637,7 @@ const { data, error } = await supabase.rpc(
 {error &&
   !mostrarNuevoProducto &&
   !productoSeleccionado &&
-  !productoEditando &&
-  !productoAjustando && (
+  !productoEditando && (
     <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
       {error}
     </div>
@@ -933,26 +876,11 @@ const { data, error } = await supabase.rpc(
       </button>
 
       <button
-        onClick={() => {
-          setError("");
-          setProductoAjustando(producto);
-          setCantidadAjuste("");
-          setMotivoAjuste("");
-        }}
-        className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-700 transition hover:bg-amber-100"
+        type="button"
+        onClick={() => abrirExistencias(producto)}
+        className="whitespace-nowrap rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700"
       >
-        Ajustar
-      </button>
-
-      <button
-        onClick={() => {
-          setProductoSeleccionado(producto);
-          setCantidadAgregar("");
-          setError("");
-        }}
-        className="rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700"
-      >
-        + Existencias
+        Existencias
       </button>
     </div>
   </td>
@@ -1342,7 +1270,7 @@ const { data, error } = await supabase.rpc(
           </div>
 
           <p className="mt-1 text-xs text-slate-400">
-            Las existencias se modifican desde “+ Existencias”.
+            Las entradas y salidas se registran desde “Existencias”.
           </p>
         </div>
 
@@ -1387,254 +1315,48 @@ const { data, error } = await supabase.rpc(
   </div>
 )}
 
-{productoAjustando && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
-    <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl">
-
-      <p className="text-sm font-semibold uppercase tracking-wide text-amber-600">
-        Ajuste de inventario
-      </p>
-
-      <h2 className="mt-2 text-2xl font-bold text-slate-900">
-        {productoAjustando.name}
-      </h2>
-
-      <div className="mt-5 rounded-xl bg-slate-50 p-4">
-        <div className="flex justify-between">
-          <span className="text-slate-500">
-            Stock actual
-          </span>
-
-          <span className="font-bold text-slate-900">
-            {productoAjustando.stock}
-          </span>
-        </div>
-      </div>
-
-      <div className="mt-6">
-        <label className="text-sm font-medium text-slate-700">
-          Ajuste
-        </label>
-
-        <input
-          type="number"
-          step={productoAjustando.sale_unit === "kg" ? "0.001" : "1"}
-          value={cantidadAjuste}
-          onChange={(e) =>
-            setCantidadAjuste(e.target.value)
-          }
-          placeholder="Ej. -2 o 3"
-          autoFocus
-          className="mt-2 w-full rounded-xl border border-slate-300 px-5 py-4 text-xl font-semibold outline-none focus:border-amber-500"
-        />
-
-        <p className="mt-2 text-xs text-slate-400">
-          Usa - para quitar unidades y + para agregar.
-        </p>
-      </div>
-
-      <div className="mt-5">
-        <label className="text-sm font-medium text-slate-700">
-          Motivo
-        </label>
-
-        <input
-          type="text"
-          value={motivoAjuste}
-          onChange={(e) =>
-            setMotivoAjuste(e.target.value)
-          }
-          placeholder="Ej. Merma, daño, conteo físico..."
-          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-amber-500"
-        />
-      </div>
-
-{cantidadAjuste &&
-  Number.isFinite(Number(cantidadAjuste)) &&
-  Number(cantidadAjuste) !== 0 &&
-  (productoAjustando.sale_unit === "kg" ||
-    Number.isInteger(Number(cantidadAjuste))) && (
-
-          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-
-            <div className="flex justify-between text-sm text-slate-500">
-              <span>Stock actual</span>
-              <span>{productoAjustando.stock}</span>
-            </div>
-
-            <div className="mt-2 flex justify-between text-sm text-slate-500">
-              <span>Ajuste</span>
-
-              <span
-                className={
-                  Number(cantidadAjuste) > 0
-                    ? "font-semibold text-green-600"
-                    : "font-semibold text-red-600"
-                }
-              >
-                {Number(cantidadAjuste) > 0 ? "+" : ""}
-                {cantidadAjuste}
-              </span>
-            </div>
-
-            <div className="mt-3 border-t border-slate-200 pt-3">
-              <div className="flex justify-between font-bold">
-                <span>Stock resultante</span>
-
-                <span>
-                  {productoAjustando.stock +
-                    Number(cantidadAjuste)}
-                </span>
-              </div>
-            </div>
-
-          </div>
-        )}
-
-      {error && (
-        <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-          {error}
-        </div>
-      )}
-
-      <button
-        onClick={ajustarStock}
-        disabled={
-          guardandoAjuste ||
-          !cantidadAjuste ||
-          !motivoAjuste.trim()
-        }
-        className="mt-6 w-full rounded-xl bg-amber-500 px-5 py-3 font-semibold text-white transition hover:bg-amber-600 disabled:opacity-50"
-      >
-        {guardandoAjuste
-          ? "Guardando..."
-          : "Confirmar ajuste"}
-      </button>
-
-      <button
-        onClick={() => {
-          setError("");
-          setProductoAjustando(null);
-          setCantidadAjuste("");
-          setMotivoAjuste("");
-        }}
-        disabled={guardandoAjuste}
-        className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 transition hover:bg-slate-200"
-      >
-        Cancelar
-      </button>
-
-    </div>
-
-  </div>
-)}
-
 {productoSeleccionado && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-
-    <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl">
-
-      <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
-        Reponer inventario
-      </p>
-
-      <h2 className="mt-2 text-2xl font-bold text-slate-900">
-        {productoSeleccionado.name}
-      </h2>
-
-      <p className="mt-1 text-slate-500">
-        Stock actual:{" "}
-        <span className="font-semibold text-slate-900">
-          {productoSeleccionado.stock}
-        </span>
-      </p>
-
-      <div className="mt-6">
-        <label className="text-sm font-medium text-slate-700">
-          Cantidad que entra
-        </label>
-
-        <input
-          type="number"
-min={productoSeleccionado.sale_unit === "kg" ? "0.001" : "1"}
-step={productoSeleccionado.sale_unit === "kg" ? "0.001" : "1"}
-          value={cantidadAgregar}
-          onChange={(e) => setCantidadAgregar(e.target.value)}
-placeholder={
-  productoSeleccionado.sale_unit === "kg"
-    ? "Ej. 2.500"
-    : "Ej. 24"
-}
-          autoFocus
-          className="mt-2 w-full rounded-xl border border-slate-300 px-5 py-4 text-xl font-semibold outline-none transition focus:border-green-500"
-        />
+    <div role="dialog" aria-modal="true" aria-labelledby="existencias-titulo" className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl sm:p-7">
+      <h2 id="existencias-titulo" className="text-2xl font-bold text-slate-900">Gestionar existencias</h2>
+      <p className="mt-2 text-sm text-slate-500">{productoSeleccionado.name}</p>
+      <div className="mt-5 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
+        <span className="text-sm text-slate-600">Existencias actuales</span>
+        <strong className="text-lg text-slate-900">{formatoCantidadKg(productoSeleccionado.stock)} {productoSeleccionado.sale_unit === "kg" ? "kg" : "pzas"}</strong>
       </div>
-
-      {cantidadAgregar &&
-        Number(cantidadAgregar) > 0 && (
-          <div className="mt-5 rounded-xl bg-slate-50 p-4">
-
-            <div className="flex justify-between text-slate-500">
-              <span>Stock actual</span>
-              <span>
-                {productoSeleccionado.stock}
-              </span>
-            </div>
-
-            <div className="mt-2 flex justify-between text-slate-500">
-              <span>Entrada</span>
-              <span className="text-green-600">
-                +{cantidadAgregar}
-              </span>
-            </div>
-
-            <div className="mt-3 border-t border-slate-200 pt-3">
-              <div className="flex justify-between font-bold text-slate-900">
-                <span>Nuevo stock</span>
-                <span>
-                  {productoSeleccionado.stock +
-                    Number(cantidadAgregar)}
-                </span>
-              </div>
-            </div>
-
-          </div>
-        )}
-
-        {error && (
-  <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-    {error}
-  </div>
-)}
-
-      <button
-        onClick={agregarExistencias}
-        disabled={
-          guardandoStock ||
-          !cantidadAgregar ||
-          Number(cantidadAgregar) <= 0
-        }
-        className="mt-6 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
-      >
-        {guardandoStock
-          ? "Guardando..."
-          : "Confirmar entrada"}
-      </button>
-
-      <button
-        onClick={() => {
-          setProductoSeleccionado(null);
-          setCantidadAgregar("");
-        }}
-        disabled={guardandoStock}
-        className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 transition hover:bg-slate-200"
-      >
-        Cancelar
-      </button>
-
+      <fieldset disabled={guardandoStock} className="mt-5 space-y-3">
+        <legend className="sr-only">Tipo de movimiento</legend>
+        {([
+          { tipo: "entry", titulo: "Entrada (+)", detalle: "Agregar mercancía al inventario." },
+          { tipo: "exit", titulo: "Salida (-)", detalle: "Retirar mercancía del inventario." },
+        ] as const).map(opcion => (
+          <label key={opcion.tipo} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${tipoMovimiento === opcion.tipo ? "border-green-600 bg-green-50" : "border-slate-200 bg-white hover:bg-slate-50"}`}>
+            <input type="radio" name="tipo-existencias" value={opcion.tipo} checked={tipoMovimiento === opcion.tipo} onChange={() => { setTipoMovimiento(opcion.tipo); setError(""); }} className="h-4 w-4 shrink-0 accent-green-700" />
+            <span><span className="block font-semibold text-slate-900">{opcion.titulo}</span><span className="block text-sm text-slate-500">{opcion.detalle}</span></span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="mt-5">
+        <label htmlFor="cantidad-existencias" className="text-sm font-semibold text-slate-700">Cantidad ({productoSeleccionado.sale_unit === "kg" ? "kg" : "pzas"})</label>
+        <input id="cantidad-existencias" type="text" inputMode={productoSeleccionado.sale_unit === "kg" ? "decimal" : "numeric"} value={cantidadAgregar} onChange={e => { setCantidadAgregar(e.target.value); setError(""); }} disabled={guardandoStock}
+          placeholder={productoSeleccionado.sale_unit === "kg" ? "Ej. 1.250" : "Ej. 2"}
+          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500" />
+        {cantidadAgregar.trim() && !vistaMovimiento && <p className="mt-2 text-xs text-red-700">Ingresa una cantidad positiva {productoSeleccionado.sale_unit === "kg" ? "con hasta 3 decimales" : "en piezas completas"}.</p>}
+        {vistaMovimiento && !vistaMovimiento.valido && <p className="mt-2 text-xs text-red-700">{vistaMovimiento.resultado < 0 ? "No hay existencias suficientes para esta salida." : "La cantidad supera el límite permitido."}</p>}
+      </div>
+      <div className="mt-4">
+        <label htmlFor="motivo-existencias" className="text-sm font-medium text-slate-700">Motivo (opcional)</label>
+        <input id="motivo-existencias" value={motivoMovimiento} onChange={e => setMotivoMovimiento(e.target.value)} disabled={guardandoStock} maxLength={250} placeholder="Ej. Reposición, merma o daño" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500" />
+      </div>
+      <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-live="polite">
+        <span className="text-sm font-semibold text-slate-700">Resultado estimado</span>
+        <strong className={vistaMovimiento?.valido ? "text-xl text-green-700" : "text-xl text-slate-500"}>{vistaMovimiento?.valido ? formatoCantidadKg(vistaMovimiento.resultado) + (productoSeleccionado.sale_unit === "kg" ? " kg" : " pzas") : "—"}</strong>
+      </div>
+      {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <button type="button" onClick={registrarMovimiento} disabled={guardandoStock || !vistaMovimiento?.valido || sucursalActiva?.id !== sucursalMovimiento}
+        className="mt-5 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50">{guardandoStock ? "Guardando..." : "Registrar movimiento"}</button>
+      <button type="button" onClick={cerrarExistencias} disabled={guardandoStock} className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 hover:bg-slate-200 disabled:opacity-50">Cerrar</button>
     </div>
-
   </div>
 )}
 
