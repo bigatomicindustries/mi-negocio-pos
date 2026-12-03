@@ -145,11 +145,11 @@ function DailySpendingChart({ entries, today, loading, onRetry }: {
         </div>
       </div>
       <div className="daily-legend"><span><i />Gasto diario</span><span><i className="daily-peak-key" />Mayor gasto</span><span><i className="daily-average-key" />Promedio diario</span></div>
-      <details className="flow-values"><summary>Ver importes diarios</summary><table>
+      <table className="sr-only">
         <caption className="sr-only">Gastos diarios en pesos mexicanos</caption>
         <thead><tr><th scope="col">Fecha</th><th scope="col">Gasto</th></tr></thead>
         <tbody>{info.days.map(d => <tr key={d.date}><th scope="row">{dateLabel(d.date)}{d.date === today ? " (hoy)" : ""}{d.isPeak ? " · Mayor gasto" : ""}</th><td>{money(d.amount)}</td></tr>)}</tbody>
-      </table></details>
+      </table>
     </> : loading ? <p role="status">Cargando gastos diarios…</p> : <p role="alert">No se pudieron cargar los gastos diarios. <button type="button" onClick={onRetry}>Reintentar</button></p>}
   </section>;
 }
