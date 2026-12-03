@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import CrmModal from "./CrmModal";
 
@@ -107,22 +107,26 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
  }
  const pages=Math.max(1,Math.ceil(filtered.length/24)),current=Math.min(page,pages);
  const [photo,setPhoto]=useState<File|null>(null),[urls,setUrls]=useState<Record<string,string>>({});
+ const [photoRevision,setPhotoRevision]=useState(0);
+ const removingPhoto=useRef(false);
+ const imageGeneration=useRef(0);
  const visibleItems=filtered.slice((current-1)*24,current*24);
  const paths=visibleItems.map(i=>businessId+"/"+i.id).join(",");
  useEffect(()=>{
   let live=true;
   async function images(){
+   const generation=imageGeneration.current;
    if(!paths){if(live)setUrls({});return;}
    const files=await supabase.rpc("crm_catalogo_fotos",{rutas:paths.split(",")});
-   if(!live)return;
+   if(!live||generation!==imageGeneration.current)return;
    if(files.error||!files.data?.length){setUrls({});return;}
    const signed=await supabase.storage.from("crm-catalogo").createSignedUrls(files.data,3600);
-   if(live)setUrls(Object.fromEntries((signed.data||[]).filter(f=>f.path&&f.signedUrl).map(f=>[f.path,f.signedUrl])));
+   if(live&&generation===imageGeneration.current)setUrls(Object.fromEntries((signed.data||[]).filter(f=>f.path&&f.signedUrl).map(f=>[f.path,f.signedUrl])));
   }
   const refresh=()=>{void images().catch(()=>{if(live)setUrls({});});};
   refresh();const timer=setInterval(refresh,3000000);
   return ()=>{live=false;clearInterval(timer);};
- },[paths,items]);
+ },[paths,items,photoRevision]);
  function open(item:Item|null){
   setCreating(item===null);
   setEditingPrice(false);
@@ -163,6 +167,31 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
    }else reload();
    setOpened(false);
   }catch{setProblem("No se pudo confirmar el guardado. Revisa el catálogo antes de reintentar.");}finally{setSaving(false);}
+ }
+ async function removePhoto(){
+  if(!editing||readOnly||saving||removingPhoto.current)return;
+  const path=businessId+"/"+editing.id;
+  if(!urls[path])return;
+  if(!window.confirm("¿Eliminar la foto principal de «"+editing.nombre+"»? El producto y sus demás datos se conservarán."))return;
+  removingPhoto.current=true;
+  setSaving(true);
+  setProblem("");
+  try{
+   const result=await supabase.storage.from("crm-catalogo").remove([path]);
+   if(result.error||!result.data?.length)throw new Error("No se confirmó la eliminación de la foto.");
+   imageGeneration.current++;
+   setUrls(previous=>{
+    const next={...previous};
+    delete next[path];
+    return next;
+   });
+  }catch{
+   setProblem("No se pudo confirmar la eliminación de la foto. Revisa si sigue disponible antes de volver a intentarlo.");
+  }finally{
+   setPhotoRevision(value=>value+1);
+   removingPhoto.current=false;
+   setSaving(false);
+  }
  }
  async function removeItem(){
   if (!editing || readOnly || saving) return;
@@ -235,7 +264,14 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
        update("precio",raw);
       }}/>
     </label>
-    {editing&&urls[businessId+"/"+editing.id]&&<img src={urls[businessId+"/"+editing.id]} alt={editing.nombre} className="max-h-64 w-full object-contain sm:col-span-2"/>}
+    {editing&&urls[businessId+"/"+editing.id]&&<div className="flex justify-center sm:col-span-2">
+     <div className="relative max-w-full overflow-hidden rounded-xl">
+      <img src={urls[businessId+"/"+editing.id]} alt={editing.nombre} className="block max-h-64 max-w-full object-contain"/>
+      {!readOnly&&<button type="button" aria-label="Eliminar foto" title="Eliminar foto" disabled={saving} onClick={()=>void removePhoto()} className="absolute right-2 top-2 inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-white text-red-700 shadow-sm transition hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50">
+       <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6m4-6v6"/></svg>
+      </button>}
+     </div>
+    </div>}
     {!readOnly&&<label className="sm:col-span-2">Foto principal (opcional, hasta 2 MB)<input type="file" accept="image/jpeg,image/png,image/webp" className={field} onChange={e=>setPhoto(e.target.files?.[0]||null)}/></label>}
     <label>Tipo<select className={field} value={draft.tipo} onChange={e=>update("tipo",e.target.value)}><option>Producto</option><option>Servicio</option></select></label>
     <label>SKU<input className={field} value={draft.sku} onChange={e=>update("sku",e.target.value)}/></label>
