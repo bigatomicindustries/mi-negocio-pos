@@ -14,6 +14,7 @@ type CrmModalProps = {
   alert?: ReactNode;
   busy?: boolean;
   size?: "md" | "lg";
+  backdropDismiss?: { dirty: boolean };
 };
 
 const focusableSelector =
@@ -24,12 +25,13 @@ const focusableSelector =
  * limita el foco al diálogo y evita el desplazamiento del fondo.
  */
 export default function CrmModal({
-  open, title, description, children, onClose, closeLabel = "Cerrar", actions, alert, busy = false, size = "md",
+  open, title, description, children, onClose, closeLabel = "Cerrar", actions, alert, busy = false, size = "md", backdropDismiss,
 }: CrmModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
   const busyRef = useRef(busy);
+  const backdropPressed = useRef(false);
 
   useEffect(() => {
     closeRef.current = onClose;
@@ -93,7 +95,20 @@ export default function CrmModal({
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 px-3 py-4 sm:px-6">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 px-3 py-4 sm:px-6"
+      onPointerDown={event => {
+        backdropPressed.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget;
+      }}
+      onPointerCancel={() => { backdropPressed.current = false; }}
+      onClick={event => {
+        const outside = backdropPressed.current && event.target === event.currentTarget;
+        backdropPressed.current = false;
+        if (!outside || !backdropDismiss || backdropDismiss.dirty || busy) return;
+        // A partially entered date/time can be invalid even with an empty controlled value.
+        if (Array.from(dialogRef.current?.querySelectorAll("input") ?? []).some(input => input.validity.badInput)) return;
+        onClose();
+      }}
+    >
       <section
         ref={dialogRef}
         role="dialog"
@@ -128,7 +143,9 @@ export default function CrmModal({
             {alert}
           </div>
         )}
-        <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-6">
+        <div className={"min-h-0 space-y-6 overflow-y-auto overscroll-contain " + (backdropDismiss
+          ? "m-2 rounded-2xl px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500"
+          : "px-5 py-5 sm:px-7 sm:py-6")}>
           {children}
         </div>
       </section>
