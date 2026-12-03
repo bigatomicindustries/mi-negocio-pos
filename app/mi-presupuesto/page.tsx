@@ -227,6 +227,7 @@ function PersonalBudget({ owner }: { owner: string }) {
               goalBackdropPressed.current = false;
               if (startedOutside && isGoalBackdrop(event)) closeGoalFromBackdrop();
             }}>
+            <div className="goal-dialog-scroll">
             <div className="row"><h2 id="create-goal-title">Crear meta de ahorro</h2>
               <button type="button" className="close-movement" disabled={goalBusy} aria-label="Cerrar" onClick={() => goalDialog.current?.close()}>×</button>
             </div>
@@ -247,6 +248,7 @@ function PersonalBudget({ owner }: { owner: string }) {
                 <button type="submit" className="primary">{goalBusy ? "Guardando…" : "Guardar meta"}</button>
               </div>
             </fieldset></form>
+            </div>
           </dialog>
           {!data && loadStatus}
           {data && <><div className="row"><span>Ahorro general acumulado</span><strong>{money(data.general)}</strong></div>

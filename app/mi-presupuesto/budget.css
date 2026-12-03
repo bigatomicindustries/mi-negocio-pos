@@ -234,7 +234,21 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 }
 
 /* Reusable savings-goal appearance picker */
-.budget .goal-dialog { width:min(37rem,calc(100% - 2rem)); max-height:90dvh; }
+.budget .goal-dialog { width:min(37rem,calc(100% - 2rem)); max-height:90dvh; overflow:hidden; padding:.5rem; }
+.budget .goal-dialog-scroll {
+  max-height:calc(90dvh - 1rem);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border-radius:.75rem;
+  padding:.9rem;
+  scrollbar-width:thin;
+  scrollbar-color:#94a3b8 transparent;
+}
+.budget .goal-dialog-scroll::-webkit-scrollbar { width:8px; }
+.budget .goal-dialog-scroll::-webkit-scrollbar-track { background:transparent; }
+.budget .goal-dialog-scroll::-webkit-scrollbar-thumb { background:#94a3b8; border-radius:999px; }
+.budget .goal-dialog-scroll::-webkit-scrollbar-thumb:hover { background:#64748b; }
+.budget .goal-dialog-scroll::-webkit-scrollbar-button { display:none; }
 .budget .goal-picker-heading { display:flex; align-items:center; justify-content:space-between; gap:.5rem; margin:1rem 0 .55rem; font-size:.9rem; }
 .budget .goal-icon-grid { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.35rem; }
 .budget .goal-icon-grid button { min-width:0; min-height:3rem; border:1px solid transparent; border-radius:.65rem; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.25rem; padding:.35rem .15rem; color:#526478; background:#f5f7f9; }
@@ -251,7 +265,7 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .goal-themed progress { accent-color:var(--goal-color); }
 .budget .goal-dialog fieldset { min-width:0; }
 .budget .goal-dialog button:disabled { cursor:not-allowed; opacity:.65; }
-@media(max-width:32rem) { .budget .goal-icon-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } .budget .goal-dialog { padding:1rem; } }
+@media(max-width:32rem) { .budget .goal-icon-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } .budget .goal-dialog-scroll { padding:.5rem; } }
 
 /* Bank card themes */
 .budget .bank-color-heading { display:flex; align-items:center; justify-content:space-between; gap:.5rem; font-size:.85rem; margin:.85rem 0 .5rem; }
