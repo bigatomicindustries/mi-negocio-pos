@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import DetalleVenta from "../components/DetalleVenta";
 import { useAuth } from "@/context/AuthContext";
@@ -94,6 +94,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
   useState<MovimientoCaja[]>([]);
 const [ventaSeleccionada, setVentaSeleccionada] =
   useState<Venta | null>(null);
+const inicioClickExteriorCaja = useRef(false);
 
 async function cargarHistorial(branchId: string) {
   try {
@@ -673,19 +674,25 @@ const salidasCaja = movimientosSesion
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={() => setSesionSeleccionada(null)}
+      onPointerDown={event => {
+        inicioClickExteriorCaja.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget;
+      }}
+      onPointerCancel={() => { inicioClickExteriorCaja.current = false; }}
+      onClick={event => {
+        const exterior = inicioClickExteriorCaja.current && event.target === event.currentTarget;
+        inicioClickExteriorCaja.current = false;
+        if (exterior && !ventaSeleccionada) setSesionSeleccionada(null);
+      }}
     >
-      <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-8 shadow-2xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div role="dialog" aria-modal="true" aria-labelledby="detalle-caja-titulo" className="w-full max-w-2xl overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+        <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-6 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
         <div className="flex items-start justify-between gap-6">
           <div>
             <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
               Detalle de caja
             </p>
 
-<h2 className="mt-2 text-2xl font-bold text-slate-900">
+<h2 id="detalle-caja-titulo" className="mt-2 text-2xl font-bold text-slate-900">
   {formatoFecha(sesionSeleccionada.opened_at)}
 </h2>
 
@@ -1079,6 +1086,7 @@ const salidasCaja = movimientosSesion
         >
           Cerrar
         </button>
+        </div>
       </div>
     </div>
   );
