@@ -358,11 +358,7 @@ const cajaActual = sesiones.find(
 
         <div className="flex items-start justify-between gap-6">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
-              MI NEGOCIO POS
-            </p>
-
-            <h1 className="mt-2 text-3xl font-bold text-slate-900">
+            <h1 className="text-3xl font-bold text-slate-900">
               Historial de cajas
             </h1>
 
