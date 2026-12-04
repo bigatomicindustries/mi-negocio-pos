@@ -158,7 +158,7 @@ console.error(
         </p>
 
         {cargando && (
-          <div className="mt-10 rounded-2xl border bg-white p-6">
+          <div className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <p className="text-slate-500">
               Cargando negocios...
             </p>
@@ -180,7 +180,7 @@ console.error(
         {!cargando && !error && (
           <>
             <div className="mt-10 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-2xl border bg-white p-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <p className="text-sm text-slate-500">
                   Negocios
                 </p>
@@ -190,7 +190,7 @@ console.error(
                 </p>
               </div>
 
-              <div className="rounded-2xl border bg-white p-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <p className="text-sm text-slate-500">
                   Activos
                 </p>
@@ -204,7 +204,7 @@ console.error(
                 </p>
               </div>
 
-              <div className="rounded-2xl border bg-white p-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <p className="text-sm text-slate-500">
                   Suspendidos
                 </p>
@@ -219,8 +219,8 @@ console.error(
               </div>
             </div>
 
-            <div className="mt-6 overflow-hidden rounded-2xl border bg-white">
-              <div className="border-b px-6 py-5">
+            <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-100 px-6 py-5">
                 <h2 className="font-bold text-slate-900">
                   Negocios registrados
                 </h2>
@@ -262,7 +262,7 @@ console.error(
                       {negocios.map((negocio) => (
                         <tr
                           key={negocio.id}
-                          className="border-t"
+                          className="border-t border-slate-100"
                         >
                           <td className="px-6 py-4">
                             <p className="font-semibold text-slate-900">

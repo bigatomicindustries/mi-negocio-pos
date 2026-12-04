@@ -625,7 +625,7 @@ ${formatoDinero(subtotal)}`;
 
             {/* BUSCADOR */}
 
-            <div className="flex items-center rounded-xl border border-slate-200/70 bg-white transition-colors focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+            <div className="flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-green-500">
               <input
                 type="text"
                 aria-label="Buscar por nombre o código de barras"
@@ -680,7 +680,7 @@ ${formatoDinero(subtotal)}`;
                 </div>
 
                 {productosFiltrados.length === 0 ? (
-                  <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
+                  <div className="rounded-2xl bg-white p-8 shadow-sm">
                     <p className="text-slate-500">
                       No se encontraron productos.
                     </p>
@@ -846,7 +846,7 @@ ${formatoDinero(subtotal)}`;
 
                           {/* CONTADOR */}
 
-<div className="flex items-center rounded-xl border border-slate-200/70">
+<div className="flex items-center rounded-xl border border-slate-200">
   <button
     type="button"
     onClick={() => disminuirCantidad(item.id)}
@@ -1083,7 +1083,7 @@ ${formatoDinero(subtotal)}`;
             </div>
 
             <div className="mt-4 flex items-center justify-between">
-<div className="flex items-center rounded-xl border border-slate-200/70">
+<div className="flex items-center rounded-lg border border-slate-200">
   <button
     type="button"
     onClick={() => disminuirCantidad(item.id)}
@@ -1171,7 +1171,7 @@ ${formatoDinero(subtotal)}`;
       </div>
 
       {/* TOTAL Y COBRO */}
-      <div className="sticky bottom-0 border-t border-slate-100 bg-white p-5">
+      <div className="sticky bottom-0 border-t border-slate-200 bg-white p-5">
         <div className="flex items-center justify-between">
           <span className="text-slate-500">
             Total
@@ -1411,7 +1411,7 @@ ${formatoDinero(subtotal)}`;
         WhatsApp del cliente
       </label>
 
-      <div className="mt-2 flex items-center rounded-xl border border-slate-200/70 bg-white transition-colors focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-100">
+      <div className="mt-2 flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-green-500">
         <span className="border-r border-slate-200 px-4 py-3 font-semibold text-slate-500">
           +52
         </span>
