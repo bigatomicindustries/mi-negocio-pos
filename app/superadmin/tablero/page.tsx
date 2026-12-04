@@ -424,15 +424,12 @@ export default function TableroComercialPage() {
 
 
         {errorResumen && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800">{errorResumen}</div>}
-        <section aria-label="Indicadores clave" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-          {kpis.map((kpi, index) => (
-            <article key={kpi.label} className={"relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md" + (kpi.label === "Prospectos captados" ? " focus-within:ring-2 focus-within:ring-emerald-600 focus-within:ring-offset-2" : "")}>
+        <section aria-label="Indicadores clave" className="grid auto-rows-fr items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {kpis.map(kpi => (
+            <article key={kpi.label} className={"relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md" + (kpi.label === "Prospectos captados" ? " focus-within:ring-2 focus-within:ring-emerald-600 focus-within:ring-offset-2" : "")}>
               <span aria-hidden="true" className={"absolute left-0 top-0 h-1 w-full " + kpi.accent} />
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">{kpi.label}</p>
-                <span aria-hidden="true" className="text-xs font-bold text-slate-300">0{index + 1}</span>
-              </div>
-              <p className={"mt-5 text-3xl font-extrabold tabular-nums tracking-tight " + kpi.color}>{hayDatos ? kpi.value : "—"}</p>
+              <p className="min-h-8 text-xs font-bold uppercase leading-4 tracking-wide text-slate-500">{kpi.label}</p>
+              <p className={"mt-4 text-3xl font-extrabold tabular-nums tracking-tight " + kpi.color}>{hayDatos ? kpi.value : "—"}</p>
               <p className="mt-2 text-xs leading-5 text-slate-500">{kpi.detail}</p>
               {kpi.label === "Prospectos captados" && (
                 <Link href="/superadmin/prospectos" aria-label="Ver prospectos captados" className="absolute inset-0 z-10 rounded-2xl cursor-pointer" />
