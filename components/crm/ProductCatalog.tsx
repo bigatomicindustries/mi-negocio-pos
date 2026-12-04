@@ -301,7 +301,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
     <div aria-hidden="true" className="hidden items-center gap-4 border border-transparent px-4 pb-1 text-xs font-semibold text-slate-500 @min-[760px]:flex">
      <span className="w-12 shrink-0"/>
      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,2fr)_minmax(0,1.12fr)_minmax(0,1fr)_minmax(0,1.15fr)_minmax(0,0.95fr)] items-center gap-4">
-      <span>Producto o servicio</span><span className="text-right">Subtotal sin IVA</span><span className="text-right">IVA</span><span className="text-right text-emerald-700">Total con IVA</span><span className="pl-2">Disponibilidad</span>
+      <span>Producto o servicio</span><span className="text-right">Subtotal sin IVA</span><span className="text-right">IVA</span><span className="text-right">Total con IVA</span><span className="pl-2">Disponibilidad</span>
      </div>
     </div>
     {visibleItems.map(i=>{
@@ -317,8 +317,8 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
        <span className="block break-words text-xs text-slate-600">{[i.tipo,i.categoria,i.sku?"SKU "+i.sku:""].filter(Boolean).join(" · ")}</span>
       </span>
       <span className="min-w-0 break-words text-sm tabular-nums @min-[760px]:text-right"><span className="mb-0.5 block text-xs text-slate-500 @min-[760px]:hidden">Subtotal sin IVA</span><span className="font-medium">{money(subtotal)}</span></span>
-      <span className="min-w-0 break-words text-sm tabular-nums @min-[760px]:text-right"><span className="mb-0.5 block text-xs text-slate-500 @min-[760px]:hidden">IVA</span><span className="block font-medium">{money(iva)}</span><span className="block text-xs text-slate-500">{i.iva_tasa}%</span></span>
-      <span className="min-w-0 break-words font-semibold tabular-nums text-emerald-700 @min-[760px]:text-right"><span className="mb-0.5 block text-xs font-normal @min-[760px]:hidden">Total con IVA</span>{money(i.precio)}</span>
+      <span className="min-w-0 break-words text-sm tabular-nums @min-[760px]:text-right"><span className="mb-0.5 block text-xs text-slate-500 @min-[760px]:hidden">IVA</span><span className="inline-flex max-w-full flex-wrap items-baseline gap-x-1.5 gap-y-0.5 @min-[760px]:justify-end"><span className="min-w-0 break-words font-medium">{money(iva)}</span><span className="shrink-0 text-[10px] font-normal text-slate-500">{i.iva_tasa}%</span></span></span>
+      <span className="min-w-0 break-words font-semibold tabular-nums text-emerald-700 @min-[760px]:text-right"><span className="mb-0.5 block text-xs font-normal text-slate-500 @min-[760px]:hidden">Total con IVA</span>{money(i.precio)}</span>
       <span className="min-w-0 break-words text-sm text-slate-600 @min-[760px]:pl-2"><span className="mb-0.5 block text-xs text-slate-500 @min-[760px]:hidden">Disponibilidad</span>{i.disponibilidad}</span>
      </span>
     </button>})}
