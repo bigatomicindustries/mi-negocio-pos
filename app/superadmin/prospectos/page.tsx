@@ -607,29 +607,32 @@ export default function ProspectosPage() {
           onClose={() => { if (!saving && (!followupDirty || window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?"))) setSelected(null); }}
           busy={saving}
           backdropDismiss={{ dirty: followupDirty }}
-          actions={
-            <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-600">
-              <span className="sr-only sm:not-sr-only">Estado comercial</span>
-              <select value={editStatus} disabled={saving} onChange={e => setEditStatus(e.target.value as Estado)}
-                className="max-w-[10rem] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:opacity-50">
-                {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-          }
           size="lg"
         >
           {selected.comentarios && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{selected.comentarios}</p>}
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <label className="block w-full max-w-[13rem] text-sm font-semibold text-slate-700">Prioridad
-              <select value={editPriority} disabled={saving} onChange={e => setEditPriority(e.target.value as Prioridad)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
-                {Object.entries(prioridades).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
-              <span>Próximo contacto: <strong>{nextContact ? fechaCorta(nextContact) : "Sin fecha"}</strong></span>
-              {nextContact && <button type="button" disabled={saving} onClick={() => setNextContact("")} className="text-xs font-semibold text-slate-500 underline hover:text-slate-800 disabled:opacity-50">Quitar fecha</button>}
-              {metadataDirty && <button type="button" disabled={saving} onClick={() => void save(false)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Guardando…" : "Guardar cambios"}</button>}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+              <div className="min-w-0 flex-1 basis-40 text-sm text-slate-600">
+                <p className="font-semibold text-slate-700">Próximo contacto</p>
+                <div className="mt-1 flex min-h-10 flex-wrap items-center gap-2">
+                  <strong className="text-slate-900">{nextContact ? fechaCorta(nextContact) : "Sin fecha"}</strong>
+                  {nextContact && <button type="button" disabled={saving} onClick={() => setNextContact("")} className="text-xs font-semibold text-slate-500 underline hover:text-slate-800 disabled:opacity-50">Quitar fecha</button>}
+                </div>
+              </div>
+              <div className="ml-auto grid w-full max-w-sm grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] gap-3">
+                <label className="block min-w-0 text-sm font-semibold text-slate-700">Prioridad
+                  <select value={editPriority} disabled={saving} onChange={e => setEditPriority(e.target.value as Prioridad)} className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:opacity-50">
+                    {Object.entries(prioridades).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+                <label className="block min-w-0 text-sm font-semibold text-slate-700">Estado comercial
+                  <select value={editStatus} disabled={saving} onChange={e => setEditStatus(e.target.value as Estado)} className="mt-1 block min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:opacity-50">
+                    {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
             </div>
+            {metadataDirty && <div className="flex justify-end"><button type="button" disabled={saving} onClick={() => void save(false)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Guardando…" : "Guardar cambios"}</button></div>}
           </div>
           <section aria-label="Registrar actividad" className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
             <h3 className="text-lg font-bold text-slate-900">Registrar actividad</h3>
