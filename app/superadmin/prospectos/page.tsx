@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import CrmModal from "@/components/crm/CrmModal";
-import ProspectContactLink from "@/components/crm/ProspectContactLink";
 
 const estados = {
   nuevo: "Nuevo",
@@ -205,8 +204,6 @@ export default function ProspectosPage() {
   const [nextContact, setNextContact] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
-  const [linkBusy, setLinkBusy] = useState(false);
-  const [linkDirty, setLinkDirty] = useState(false);
   const [editError, setEditError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
@@ -401,8 +398,6 @@ export default function ProspectosPage() {
   }
 
   function open(p: Prospecto) {
-    setLinkBusy(false);
-    setLinkDirty(false);
     setSelected(p);
     setEditStatus(p.estado in estados ? p.estado as Estado : "nuevo");
     setEditPriority(p.crm_prioridad in prioridades ? p.crm_prioridad : "media");
@@ -421,7 +416,7 @@ export default function ProspectosPage() {
   }
 
   async function save() {
-    if (!selected || saving || linkBusy || !esPlatformAdmin) return;
+    if (!selected || saving || !esPlatformAdmin) return;
     setSaving(true);
     setEditError("");
     try {
@@ -446,7 +441,7 @@ export default function ProspectosPage() {
   }
 
   async function addActivity() {
-    if (!selected || activitySaving || linkBusy || !esPlatformAdmin) return;
+    if (!selected || activitySaving || !esPlatformAdmin) return;
     const detail = activityText.trim();
     if (!detail || detail.length > 2000) {
       setActivitiesError("Describe la actividad (máximo 2000 caracteres).");
@@ -603,12 +598,12 @@ export default function ProspectosPage() {
           title={selected.negocio || selected.nombre || "Solicitud de demo"}
           description={`${selected.whatsapp || "Sin WhatsApp"} · ${selected.email || "Sin correo"} · ${selected.registros} ${selected.registros === 1 ? "registro" : "registros"}`}
           onClose={() => setSelected(null)}
-          busy={saving || activitySaving || linkBusy}
-          backdropDismiss={{ dirty: followupDirty || linkDirty }}
+          busy={saving || activitySaving}
+          backdropDismiss={{ dirty: followupDirty }}
           actions={
             <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-600">
               <span className="sr-only sm:not-sr-only">Estado comercial</span>
-              <select value={editStatus} disabled={saving || activitySaving || linkBusy} onChange={e => setEditStatus(e.target.value as Estado)}
+              <select value={editStatus} disabled={saving || activitySaving} onChange={e => setEditStatus(e.target.value as Estado)}
                 className="max-w-[10rem] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:opacity-50">
                 {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
@@ -616,9 +611,6 @@ export default function ProspectosPage() {
           }
           size="lg"
         >
-          <ProspectContactLink key={selected.fuente + ":" + selected.id}
-            prospecto={selected} disabled={saving || activitySaving} onBusyChange={setLinkBusy} onChange={reload}
-            onDirtyChange={setLinkDirty} warnUnsaved={followupDirty || linkDirty} />
           {selected.comentarios && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{selected.comentarios}</p>}
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-4">
@@ -635,7 +627,7 @@ export default function ProspectosPage() {
                 <textarea value={notes} disabled={saving} onChange={e => setNotes(e.target.value)} maxLength={4000} rows={5} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
               </label>
               {editError && <p role="alert" className="text-sm text-red-700">{editError}</p>}
-              <button type="button" disabled={saving || activitySaving || linkBusy} onClick={save} className="rounded-xl bg-green-700 px-5 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
+              <button type="button" disabled={saving || activitySaving} onClick={save} className="rounded-xl bg-green-700 px-5 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
                 {saving ? "Guardando…" : "Guardar seguimiento"}
               </button>
             </div>
@@ -655,7 +647,7 @@ export default function ProspectosPage() {
               <p className="text-xs text-slate-500">El historial se guarda por separado de los cambios de agenda.</p>
               {activitiesError && <p role="alert" className="text-sm text-red-700">{activitiesError}</p>}
               {activityNotice && <p role="status" className="text-sm text-green-700">{activityNotice}</p>}
-              <button type="button" disabled={activitySaving || saving || linkBusy || !activityText.trim()} onClick={addActivity}
+              <button type="button" disabled={activitySaving || saving || !activityText.trim()} onClick={addActivity}
                 className="rounded-xl border border-green-700 px-5 py-2 font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50">
                 {activitySaving ? "Registrando…" : "Registrar actividad"}
               </button>
