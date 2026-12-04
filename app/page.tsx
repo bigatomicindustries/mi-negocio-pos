@@ -517,10 +517,21 @@ const efectivoEsperadoCaja =
 
         {/* ENCABEZADO */}
 
-        <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
+        <header className="space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-3xl font-bold text-slate-900">Panel de ventas</h1>
+              <p className="mt-2 text-slate-500">Consulta y administra la operación diaria de tu negocio.</p>
+            </div>
+            <Link
+              href="/ventas"
+              className="shrink-0 rounded-xl bg-green-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-green-700"
+            >
+              + Nueva venta
+            </Link>
+          </div>
 
-          <div>
-            <h1 className="sr-only">Ventas</h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
             {puedeAdministrar && (
   <div className="flex flex-wrap items-center gap-2">
     <button
@@ -548,17 +559,15 @@ const efectivoEsperadoCaja =
     </button>
   </div>
 )}
-
+            <div className="ml-auto flex shrink-0 items-center gap-2 text-sm text-slate-500">
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="5" width="18" height="16" rx="2"/>
+                <path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>
+              </svg>
+              <time>{new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date())}, {new Date().getFullYear()}</time>
+            </div>
           </div>
-
-          <Link
-            href="/ventas"
-            className="rounded-xl bg-green-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-green-700"
-          >
-            + Nueva venta
-          </Link>
-
-        </div>
+        </header>
 
         {/* ERROR */}
 
