@@ -63,7 +63,7 @@ export default function Navbar() {
   const router = useRouter();
   const { perfil, negocio, sucursales, sucursalActiva, cambiarSucursal, cargandoSucursales,
     cerrarSesion, puedeAdministrar, esPlatformAdmin } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [businessConSucursales, setBusinessConSucursales] = useState<string | null>(null);
   const sidebar = useRef<HTMLElement>(null);
