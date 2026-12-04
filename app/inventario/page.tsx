@@ -645,11 +645,7 @@ async function registrarMovimiento() {
 <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
 
   <div>
-    <p className="text-sm font-medium uppercase tracking-wide text-green-600">
-      Mi Negocio POS
-    </p>
-
-    <h1 className="mt-2 text-3xl font-bold text-slate-900">
+    <h1 className="text-3xl font-bold text-slate-900">
       Inventario
     </h1>
 
