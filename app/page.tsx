@@ -520,12 +520,9 @@ const efectivoEsperadoCaja =
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
 
           <div>
-            <h1 className="text-3xl font-bold uppercase text-green-600">
-              {negocio?.name || "Mi Negocio"}
-            </h1>
-
+            <h1 className="sr-only">Ventas</h1>
             {puedeAdministrar && (
-  <div className="mt-4 flex flex-wrap items-center gap-2">
+  <div className="flex flex-wrap items-center gap-2">
     <button
       type="button"
       onClick={() => setVistaDashboard("all")}
