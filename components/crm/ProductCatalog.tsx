@@ -241,7 +241,12 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
    </button>)}</div>}
   {pages>1&&<div className="flex justify-between"><button disabled={current<=1} onClick={()=>setPage(current-1)}>Anterior</button>{current} / {pages}<button disabled={current>=pages} onClick={()=>setPage(current+1)}>Siguiente</button></div>}
   <CrmModal open={opened} busy={saving} title={editing?editing.nombre:"Nuevo producto o servicio"} onClose={()=>setOpened(false)} alert={problem} backdropDismiss={{dirty:catalogDirty}}
-   actions={!readOnly&&<button type="submit" form="catalog-item-form" disabled={saving} className={primary}>Guardar</button>}>
+   actions={!readOnly&&<>
+    {editing&&<button type="button" aria-label={editing.tipo==="Servicio"?"Eliminar servicio":"Eliminar producto"} title={editing.tipo==="Servicio"?"Eliminar servicio":"Eliminar producto"} disabled={saving} onClick={()=>void removeItem()} className="inline-flex shrink-0 items-center justify-center rounded-xl border border-red-200 p-2.5 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50">
+     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6m4-6v6"/></svg>
+    </button>}
+    <button type="submit" form="catalog-item-form" disabled={saving} className={primary}>Guardar</button>
+   </>}>
    <form id="catalog-item-form" onSubmit={save}><fieldset disabled={saving||readOnly} className="grid gap-3 sm:grid-cols-2">
     <label>Nombre<input className={field} required maxLength={240} value={draft.nombre} onChange={e=>update("nombre",e.target.value)}/></label>
     <label>Precio unitario (MXN)
@@ -289,7 +294,6 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
      {!readOnly&&<button type="button" className={btn} onClick={()=>setFields(rows=>[...rows,{name:"",value:""}])}>+ Agregar campo</button>}
     </div>
     {editing&&<label><input type="checkbox" checked={draft.activo} onChange={e=>update("activo",e.target.checked)}/> Activo en el catálogo</label>}
-    {editing&&!readOnly&&<div className="border-t border-slate-200 pt-4 sm:col-span-2"><button type="button" className={btn+" border-red-200 text-red-700 hover:bg-red-50"} onClick={removeItem}>{editing.tipo==="Servicio"?"Eliminar servicio":"Eliminar producto"}</button></div>}
    </fieldset></form>
   </CrmModal>
  </section>;
