@@ -607,6 +607,13 @@ export default function ProspectosPage() {
           onClose={() => { if (!saving && (!followupDirty || window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?"))) setSelected(null); }}
           busy={saving}
           backdropDismiss={{ dirty: followupDirty }}
+          afterCloseActions={
+            <button type="button" disabled={saving || !metadataDirty} onClick={() => void save(false)}
+              aria-busy={saving}
+              className="shrink-0 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-50">
+              Guardar
+            </button>
+          }
           size="lg"
         >
           {selected.comentarios && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{selected.comentarios}</p>}
@@ -632,7 +639,6 @@ export default function ProspectosPage() {
                 </label>
               </div>
             </div>
-            {metadataDirty && <div className="flex justify-end"><button type="button" disabled={saving} onClick={() => void save(false)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Guardando…" : "Guardar cambios"}</button></div>}
           </div>
           <section aria-label="Registrar actividad" className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
             <h3 className="text-lg font-bold text-slate-900">Registrar actividad</h3>
