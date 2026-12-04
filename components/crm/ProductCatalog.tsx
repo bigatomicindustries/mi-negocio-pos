@@ -7,10 +7,11 @@ import CrmModal from "./CrmModal";
 type CatalogView="cards"|"list";
 const catalogViewKey="mybusiness.crm.catalog.view";
 const availability=["Disponible","Sobre pedido","Importación","Sin disponibilidad"] as const;
-type Draft={nombre:string;marca:string;modelo:string;tipo:string;precio:string;sku:string;categoria:string;descripcion:string;disponibilidad:string;activo:boolean};
-type Item=Omit<Draft,"precio">&{id:string;precio:number;updated_at:string;campos:Record<string,string>};
+type PriceField="precio"|"precioSinIva";
+type Draft={nombre:string;marca:string;modelo:string;tipo:string;precio:string;precioSinIva:string;iva_tasa:number;sku:string;categoria:string;descripcion:string;disponibilidad:string;activo:boolean};
+type Item=Omit<Draft,"precio"|"precioSinIva">&{id:string;precio:number;updated_at:string;campos:Record<string,string>};
 export type CatalogLine={id:string;nombre:string;precio:number;cantidad:number};
-const empty:Draft={nombre:"",marca:"",modelo:"",tipo:"Producto",precio:"",sku:"",categoria:"",descripcion:"",disponibilidad:"Disponible",activo:true};
+const empty:Draft={nombre:"",marca:"",modelo:"",tipo:"Producto",precio:"",precioSinIva:"",iva_tasa:16,sku:"",categoria:"",descripcion:"",disponibilidad:"Disponible",activo:true};
 const field="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-50";
 const btn="rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-50";
 const primary="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -20,6 +21,26 @@ function groupPrice(value:string){
  const [whole,fraction]=value.split(".");
  const grouped=whole.replace(/\B(?=(\d{3})+(?!\d))/g,",");
  return fraction===undefined?grouped:grouped+"."+fraction;
+}
+
+// Work in integer cents and split the ratio to avoid floating-point rounding at half cents.
+function convertPrice(value:string,rate:number,source:PriceField):string{
+ if(!validPrice(value))return "";
+ const [whole,fraction=""]=value.split(".");
+ const cents=Number(whole)*100+Number(fraction.padEnd(2,"0"));
+ const numerator=source==="precioSinIva"?100+rate:100;
+ const denominator=source==="precioSinIva"?100:100+rate;
+ const converted=Math.floor(cents/denominator)*numerator+
+  Math.floor(((cents%denominator)*numerator+denominator/2)/denominator);
+ if(converted>99999999999999)return "";
+ return (converted/100).toFixed(2);
+}
+function pricePair(source:PriceField,value:string,rate:number):Pick<Draft,"precio"|"precioSinIva">{
+ const other=convertPrice(value,rate,source);
+ return source==="precio"?{precio:value,precioSinIva:other}:{precio:other,precioSinIva:value};
+}
+function draftFromItem(item:Item):Draft{
+ return {...item,...pricePair("precio",Number(item.precio).toFixed(2),item.iva_tasa)};
 }
 
 export const catalogTotal=(lines:CatalogLine[])=>lines.reduce((sum,l)=>sum+Math.round(Number(l.precio)*100)*l.cantidad,0)/100;
@@ -33,7 +54,7 @@ function useCatalog(businessId:string){
    const all:Item[]=[];
    let last="";
    for(;;){
-    let query=supabase.from("crm_catalogo").select("id,nombre,marca,modelo,sku,tipo,categoria,descripcion,precio,disponibilidad,activo,campos,updated_at").eq("business_id",businessId).order("id").limit(250);
+    let query=supabase.from("crm_catalogo").select("id,nombre,marca,modelo,sku,tipo,categoria,descripcion,precio,iva_tasa,disponibilidad,activo,campos,updated_at").eq("business_id",businessId).order("id").limit(250);
     if(last)query=query.gt("id",last);
     const result=await query;
     if(!current)return;
@@ -105,7 +126,8 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
   const timer=window.setTimeout(()=>setHighlightId(null),4000);
   return ()=>window.clearTimeout(timer);
  },[highlightId]);
- const [editingPrice,setEditingPrice]=useState(false);
+ const [editingPrice,setEditingPrice]=useState<PriceField|null>(null);
+ const lastPriceSource=useRef<PriceField>("precioSinIva");
  const [opened,setOpened]=useState(false),[editing,setEditing]=useState<Item|null>(null),[draft,setDraft]=useState<Draft>(empty);
  const [fields,setFields]=useState<{name:string;value:string}[]>([]),[saving,setSaving]=useState(false),[problem,setProblem]=useState("");
  const categories=[...new Set(items.map(i=>i.categoria).filter(Boolean))].sort();
@@ -143,11 +165,31 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
  },[paths,items,photoRevision]);
  function open(item:Item|null){
   setCreating(item===null);
-  setEditingPrice(false);
-  setPhoto(null);setEditing(item);setDraft(item?{...item,precio:String(item.precio)}:{...empty});setFields(Object.entries(item?.campos||{}).map(([name,value])=>({name,value})));setProblem("");setOpened(true);
+  setEditingPrice(null);
+  lastPriceSource.current=item?"precio":"precioSinIva";
+  setPhoto(null);setEditing(item);setDraft(item?draftFromItem(item):{...empty});setFields(Object.entries(item?.campos||{}).map(([name,value])=>({name,value})));setProblem("");setOpened(true);
  }
  function update(key:keyof Draft,value:string|boolean){setDraft(old=>({...old,[key]:value}));}
- const initialDraft:Draft=editing?{...editing,precio:String(editing.precio)}:empty;
+ function updatePrice(source:PriceField,input:HTMLInputElement){
+  const raw=input.value.trim().replace(/^\$\s*/,"").replace(/,/g,"");
+  if(!/^\d*(?:\.\d{0,2})?$/.test(raw))return;
+  const offset=input.value.slice(0,input.selectionStart??input.value.length).replace(/[$,\s]/g,"").length;
+  const formatted=groupPrice(raw);
+  let caret=0,consumed=0;
+  while(caret<formatted.length&&consumed<offset){
+   if(formatted[caret]!==",")consumed++;
+   caret++;
+  }
+  input.value=formatted;
+  input.setSelectionRange(caret,caret);
+  lastPriceSource.current=source;
+  setDraft(old=>({...old,...pricePair(source,raw,old.iva_tasa)}));
+ }
+ function updateIva(rate:number){
+  const source=lastPriceSource.current;
+  setDraft(old=>({...old,iva_tasa:rate,...pricePair(source,old[source],rate)}));
+ }
+ const initialDraft:Draft=editing?draftFromItem(editing):empty;
  const initialFields=Object.entries(editing?.campos||{}).map(([name,value])=>({name,value}));
  const catalogDirty=photo!==null||
   (Object.keys(empty) as (keyof Draft)[]).some(key=>draft[key]!==initialDraft[key])||
@@ -157,9 +199,9 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
   if(photo&&(!["image/jpeg","image/png","image/webp"].includes(photo.type)||photo.size>2097152)){setProblem("Elige una foto JPG, PNG o WebP de hasta 2 MB.");return;}
   const specs=fields.filter(f=>f.name.trim()||f.value.trim());
   if(specs.some(f=>!f.name.trim()||!f.value.trim())||new Set(specs.map(f=>f.name.trim().toLowerCase())).size!==specs.length){setProblem("Cada campo personalizado necesita un nombre único y un valor.");return;}
-  if(!draft.nombre.trim()||!validPrice(draft.precio)){setProblem("Revisa el nombre y el precio.");return;}
+  if(!draft.nombre.trim()||!validPrice(draft.precio)||!validPrice(draft.precioSinIva)||![0,8,16].includes(draft.iva_tasa)){setProblem("Revisa el nombre, los precios y el IVA. Ambos precios deben estar dentro del importe permitido.");return;}
   setSaving(true);setProblem("");
-  const data={nombre:draft.nombre.trim(),marca:draft.marca.trim(),modelo:draft.modelo.trim(),tipo:draft.tipo,precio:Number(draft.precio),sku:draft.sku.trim(),categoria:draft.categoria.trim(),descripcion:draft.descripcion.trim(),disponibilidad:draft.disponibilidad,activo:draft.activo,campos:Object.fromEntries(specs.map(f=>[f.name.trim(),f.value.trim()]))};
+  const data={nombre:draft.nombre.trim(),marca:draft.marca.trim(),modelo:draft.modelo.trim(),tipo:draft.tipo,precio:Number(draft.precio),iva_tasa:draft.iva_tasa,sku:draft.sku.trim(),categoria:draft.categoria.trim(),descripcion:draft.descripcion.trim(),disponibilidad:draft.disponibilidad,activo:draft.activo,campos:Object.fromEntries(specs.map(f=>[f.name.trim(),f.value.trim()]))};
   try{
    const table=supabase.from("crm_catalogo");
    const mutation=editing?table.update(data).eq("id",editing.id).eq("business_id",businessId).eq("updated_at",editing.updated_at):table.insert({...data,business_id:businessId});
@@ -259,7 +301,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
     <div aria-hidden="true" className="hidden items-center gap-3 px-3 text-xs font-semibold text-slate-500 md:flex">
      <span className="w-12 shrink-0"/>
      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_9rem_10rem] items-center gap-3">
-      <span>Producto o servicio</span><span className="text-right">Precio unitario</span><span>Disponibilidad</span>
+      <span>Producto o servicio</span><span className="text-right">Precio con IVA</span><span>Disponibilidad</span>
      </div>
     </div>
     {visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left shadow-sm transition-colors hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
@@ -282,7 +324,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
      </span>
     <span className="min-w-0 flex-1">
      <span className="block break-words text-xs text-slate-600">{[i.tipo,i.categoria].filter(Boolean).join(" · ")}</span><strong className="my-1 block break-words">{i.nombre}</strong>{i.sku&&<span className="block break-words text-xs">SKU {i.sku}</span>}
-     <span className="mt-3 block break-words font-semibold">{money(i.precio)}</span><span className="block break-words text-sm text-slate-600">{i.disponibilidad}</span>
+     <span className="mt-3 block break-words font-semibold">{money(i.precio)} <span className="text-xs font-normal text-slate-600">IVA incl.</span></span><span className="block break-words text-sm text-slate-600">{i.disponibilidad}</span>
     </span>
    </button>)}</div>}
   {pages>1&&<div className="flex justify-between"><button disabled={current<=1} onClick={()=>setPage(current-1)}>Anterior</button>{current} / {pages}<button disabled={current>=pages} onClick={()=>setPage(current+1)}>Siguiente</button></div>}
@@ -294,26 +336,17 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
     </button>}
    </>}>
    <form id="catalog-item-form" onSubmit={save}><fieldset disabled={saving||readOnly} className="grid gap-3 sm:grid-cols-2">
-    <label>Nombre<input className={field} required maxLength={240} value={draft.nombre} onChange={e=>update("nombre",e.target.value)}/></label>
-    <label>Precio unitario (MXN)
+    <label className="sm:col-span-2">Nombre<input className={field} required maxLength={240} value={draft.nombre} onChange={e=>update("nombre",e.target.value)}/></label>
+    {(["precioSinIva","precio"] as const).map(source=><label key={source}>{source==="precioSinIva"?"Precio sin IVA (MXN)":"Precio con IVA (MXN)"}
      <input className={field} required type="text" inputMode="decimal" placeholder="$0.00"
-      value={!editingPrice&&validPrice(draft.precio)?money(Number(draft.precio)):groupPrice(draft.precio)}
-      onFocus={()=>setEditingPrice(true)} onBlur={()=>setEditingPrice(false)}
-      onChange={e=>{
-       const input=e.currentTarget;
-       const raw=input.value.trim().replace(/^\$\s*/,"").replace(/,/g,"");
-       if(!/^\d*(?:\.\d{0,2})?$/.test(raw))return;
-       const offset=input.value.slice(0,input.selectionStart??input.value.length).replace(/[$,\s]/g,"").length;
-       const formatted=groupPrice(raw);
-       let caret=0, consumed=0;
-       while(caret<formatted.length && consumed<offset){
-        if(formatted[caret]!==",")consumed++;
-        caret++;
-       }
-       input.value=formatted;
-       input.setSelectionRange(caret,caret);
-       update("precio",raw);
-      }}/>
+      value={editingPrice!==source&&validPrice(draft[source])?money(Number(draft[source])):groupPrice(draft[source])}
+      onFocus={()=>setEditingPrice(source)} onBlur={()=>setEditingPrice(null)}
+      onChange={e=>updatePrice(source,e.currentTarget)}/>
+    </label>)}
+    <label className="sm:col-span-2">IVA
+     <select className={field} value={draft.iva_tasa} onChange={e=>updateIva(Number(e.target.value))}>
+      <option value={16}>16%</option><option value={8}>8%</option><option value={0}>0%</option>
+     </select>
     </label>
     <label>Marca<input className={field} value={draft.marca} onChange={e=>update("marca",e.target.value)}/></label>
     <label>Modelo<input className={field} value={draft.modelo} onChange={e=>update("modelo",e.target.value)}/></label>
