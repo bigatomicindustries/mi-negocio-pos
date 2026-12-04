@@ -348,11 +348,12 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
       <option value={16}>16%</option><option value={8}>8%</option><option value={0}>0%</option>
      </select>
     </label>
-    <label>Total del IVA (MXN)
-     <input className={field+" bg-slate-50 read-only:bg-slate-50"} type="text" readOnly
-      value={validPrice(draft.precio)&&validPrice(draft.precioSinIva)?money((Math.round(Number(draft.precio)*100)-Math.round(Number(draft.precioSinIva)*100))/100):""}
-      placeholder="$0.00"/>
-    </label>
+    <div>
+     <span id="catalog-iva-total-label">Total del IVA (MXN)</span>
+     <output aria-labelledby="catalog-iva-total-label" className="mt-1 block w-full select-none cursor-default rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+      {validPrice(draft.precio)&&validPrice(draft.precioSinIva)?money((Math.round(Number(draft.precio)*100)-Math.round(Number(draft.precioSinIva)*100))/100):<span className="text-slate-400">$0.00</span>}
+     </output>
+    </div>
     <label>Marca<input className={field} value={draft.marca} onChange={e=>update("marca",e.target.value)}/></label>
     <label>Modelo<input className={field} value={draft.modelo} onChange={e=>update("modelo",e.target.value)}/></label>
     <label>Tipo<select className={field} value={draft.tipo} onChange={e=>update("tipo",e.target.value)}><option>Producto</option><option>Servicio</option></select></label>
