@@ -4,6 +4,8 @@ import {useEffect,useRef,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import CrmModal from "./CrmModal";
 
+type CatalogView="cards"|"list";
+const catalogViewKey="mybusiness.crm.catalog.view";
 const availability=["Disponible","Sobre pedido","Importación","Sin disponibilidad"] as const;
 type Draft={nombre:string;tipo:string;precio:string;sku:string;categoria:string;descripcion:string;disponibilidad:string;activo:boolean};
 type Item=Omit<Draft,"precio">&{id:string;precio:number;updated_at:string;campos:Record<string,string>};
@@ -84,6 +86,18 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
  const {items,busy,error,addItem,reload}=useCatalog(businessId);
  const [query,setQuery]=useState(""),[category,setCategory]=useState(""),[status,setStatus]=useState(""),[archived,setArchived]=useState(false),[page,setPage]=useState(1);
  const [sortOrder,setSortOrder]=useState("name");
+ const [view,setView]=useState<CatalogView>("cards");
+ useEffect(()=>{
+  try{
+   const saved=window.localStorage.getItem(catalogViewKey);
+   if(saved==="cards"||saved==="list")setView(saved);
+  }catch{/* The catalog remains usable when browser storage is unavailable. */}
+ },[]);
+ function toggleView(){
+  const next=view==="cards"?"list":"cards";
+  setView(next);
+  try{window.localStorage.setItem(catalogViewKey,next);}catch{/* Keep the current view even without storage. */}
+ }
  const [highlightId,setHighlightId]=useState<string|null>(null);
  const [creating,setCreating]=useState(false);
  useEffect(()=>{
@@ -219,7 +233,14 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
  return <section className="space-y-4 rounded-2xl border bg-white p-5">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <h2 className="min-w-0 text-xl font-bold">Catálogo de productos y servicios</h2>
-   <button type="button" disabled={readOnly} className={primary+" ml-auto shrink-0"} onClick={()=>open(null)}>+ Nuevo producto o servicio</button>
+   <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+    <button type="button" onClick={toggleView} aria-label={view==="cards"?"Cambiar a vista de lista":"Cambiar a vista de tarjetas"} title={view==="cards"?"Vista de lista":"Vista de tarjetas"} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:border-emerald-600 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+     <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {view==="cards"?<><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></>:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>}
+     </svg>
+    </button>
+    <button type="button" disabled={readOnly} className={primary+" shrink-0"} onClick={()=>open(null)}>+ Nuevo producto o servicio</button>
+   </div>
   </div>
   <div className="flex flex-wrap items-center gap-2">
    <input type="search" aria-label="Buscar en el catálogo" placeholder="Buscar por nombre, SKU o categoría" className="min-w-0 grow basis-48 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/>
@@ -234,6 +255,27 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
    </div>
   </div>
   {busy?<p>Cargando catálogo…</p>:error?<p role="alert">{error} <button onClick={reload}>Reintentar</button></p>:!filtered.length?<p className="py-6 text-sm text-slate-600">{items.length?"Sin coincidencias.":"Todavía no hay productos ni servicios en el catálogo."}</p>:
+   view==="list"?<div className="space-y-2">
+    <div aria-hidden="true" className="hidden items-center gap-3 px-3 text-xs font-semibold text-slate-500 md:flex">
+     <span className="w-12 shrink-0"/>
+     <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_9rem_10rem] items-center gap-3">
+      <span>Producto o servicio</span><span className="text-right">Precio unitario</span><span>Disponibilidad</span>
+     </div>
+    </div>
+    {visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:border-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
+     <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
+      {urls[businessId+"/"+i.id]?<img loading="lazy" src={urls[businessId+"/"+i.id]} alt="" className="h-full w-full object-contain"/>:<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>}
+     </span>
+     <span className="grid min-w-0 flex-1 items-center gap-x-3 gap-y-1 md:grid-cols-[minmax(0,1fr)_9rem_10rem]">
+      <span className="min-w-0">
+       <strong className="block break-words text-sm">{i.nombre}</strong>
+       <span className="block break-words text-xs text-slate-600">{[i.tipo,i.categoria,i.sku?"SKU "+i.sku:""].filter(Boolean).join(" · ")}</span>
+      </span>
+      <span className="font-semibold tabular-nums md:text-right">{money(i.precio)}</span>
+      <span className="break-words text-sm text-slate-600">{i.disponibilidad}</span>
+     </span>
+    </button>)}
+   </div>:
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"min-w-0 rounded-xl border p-4 text-left transition-colors hover:border-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"")}>
     {urls[businessId+"/"+i.id]&&<img loading="lazy" src={urls[businessId+"/"+i.id]} alt={i.nombre} className="mb-3 h-36 w-full rounded-lg object-contain"/>}
     <span className="text-xs text-slate-600">{[i.tipo,i.categoria].filter(Boolean).join(" · ")}</span><strong className="my-1 block break-words">{i.nombre}</strong>{i.sku&&<span className="block text-xs">SKU {i.sku}</span>}
