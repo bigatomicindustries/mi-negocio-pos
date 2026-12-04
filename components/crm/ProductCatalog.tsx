@@ -7,10 +7,10 @@ import CrmModal from "./CrmModal";
 type CatalogView="cards"|"list";
 const catalogViewKey="mybusiness.crm.catalog.view";
 const availability=["Disponible","Sobre pedido","Importación","Sin disponibilidad"] as const;
-type Draft={nombre:string;tipo:string;precio:string;sku:string;categoria:string;descripcion:string;disponibilidad:string;activo:boolean};
+type Draft={nombre:string;marca:string;modelo:string;tipo:string;precio:string;sku:string;categoria:string;descripcion:string;disponibilidad:string;activo:boolean};
 type Item=Omit<Draft,"precio">&{id:string;precio:number;updated_at:string;campos:Record<string,string>};
 export type CatalogLine={id:string;nombre:string;precio:number;cantidad:number};
-const empty:Draft={nombre:"",tipo:"Producto",precio:"",sku:"",categoria:"",descripcion:"",disponibilidad:"Disponible",activo:true};
+const empty:Draft={nombre:"",marca:"",modelo:"",tipo:"Producto",precio:"",sku:"",categoria:"",descripcion:"",disponibilidad:"Disponible",activo:true};
 const field="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm disabled:bg-slate-50";
 const btn="rounded-xl border px-3 py-2 text-sm font-semibold disabled:opacity-50";
 const primary="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -33,7 +33,7 @@ function useCatalog(businessId:string){
    const all:Item[]=[];
    let last="";
    for(;;){
-    let query=supabase.from("crm_catalogo").select("id,nombre,sku,tipo,categoria,descripcion,precio,disponibilidad,activo,campos,updated_at").eq("business_id",businessId).order("id").limit(250);
+    let query=supabase.from("crm_catalogo").select("id,nombre,marca,modelo,sku,tipo,categoria,descripcion,precio,disponibilidad,activo,campos,updated_at").eq("business_id",businessId).order("id").limit(250);
     if(last)query=query.gt("id",last);
     const result=await query;
     if(!current)return;
@@ -159,7 +159,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
   if(specs.some(f=>!f.name.trim()||!f.value.trim())||new Set(specs.map(f=>f.name.trim().toLowerCase())).size!==specs.length){setProblem("Cada campo personalizado necesita un nombre único y un valor.");return;}
   if(!draft.nombre.trim()||!validPrice(draft.precio)){setProblem("Revisa el nombre y el precio.");return;}
   setSaving(true);setProblem("");
-  const data={nombre:draft.nombre.trim(),tipo:draft.tipo,precio:Number(draft.precio),sku:draft.sku.trim(),categoria:draft.categoria.trim(),descripcion:draft.descripcion.trim(),disponibilidad:draft.disponibilidad,activo:draft.activo,campos:Object.fromEntries(specs.map(f=>[f.name.trim(),f.value.trim()]))};
+  const data={nombre:draft.nombre.trim(),marca:draft.marca.trim(),modelo:draft.modelo.trim(),tipo:draft.tipo,precio:Number(draft.precio),sku:draft.sku.trim(),categoria:draft.categoria.trim(),descripcion:draft.descripcion.trim(),disponibilidad:draft.disponibilidad,activo:draft.activo,campos:Object.fromEntries(specs.map(f=>[f.name.trim(),f.value.trim()]))};
   try{
    const table=supabase.from("crm_catalogo");
    const mutation=editing?table.update(data).eq("id",editing.id).eq("business_id",businessId).eq("updated_at",editing.updated_at):table.insert({...data,business_id:businessId});
@@ -311,6 +311,8 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
        update("precio",raw);
       }}/>
     </label>
+    <label>Marca<input className={field} value={draft.marca} onChange={e=>update("marca",e.target.value)}/></label>
+    <label>Modelo<input className={field} value={draft.modelo} onChange={e=>update("modelo",e.target.value)}/></label>
     {editing&&urls[businessId+"/"+editing.id]&&<div className="flex justify-center sm:col-span-2">
      <div className="relative max-w-full overflow-hidden rounded-xl">
       <img src={urls[businessId+"/"+editing.id]} alt={editing.nombre} className="block max-h-64 max-w-full object-contain"/>
