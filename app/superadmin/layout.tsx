@@ -7,8 +7,8 @@ import { useAuth } from "@/context/AuthContext";
 
 const sections = [
   { href: "/superadmin/tablero", label: "CRM" },
-  { href: "/superadmin/oportunidades", label: "Oportunidades" },
   { href: "/superadmin/prospectos", label: "Prospectos" },
+  { href: "/superadmin/oportunidades", label: "Oportunidades" },
   { href: "/superadmin/centro-trabajo", label: "Centro de trabajo" },
   { href: "/superadmin/contactos", label: "Contactos" },
 ];
