@@ -329,7 +329,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
      </span>
     <span className="min-w-0 flex-1">
      <span className="block break-words text-xs text-slate-600">{[i.tipo,i.categoria].filter(Boolean).join(" · ")}</span><strong className="my-1 block break-words">{i.nombre}</strong>{i.sku&&<span className="block break-words text-xs">SKU {i.sku}</span>}
-     <span className="mt-3 block break-words font-semibold">{money(i.precio)} <span className="text-xs font-normal text-slate-600">IVA incl.</span></span><span className="block break-words text-sm text-slate-600">{i.disponibilidad}</span>
+     <span className="mt-3 block break-words font-semibold"><span className="text-emerald-700">{money(i.precio)}</span> <span className="text-xs font-normal text-slate-600">IVA incl.</span></span><span className="block break-words text-sm text-slate-600">{i.disponibilidad}</span>
     </span>
    </button>)}</div>}
   {pages>1&&<div className="flex justify-between"><button disabled={current<=1} onClick={()=>setPage(current-1)}>Anterior</button>{current} / {pages}<button disabled={current>=pages} onClick={()=>setPage(current+1)}>Siguiente</button></div>}
