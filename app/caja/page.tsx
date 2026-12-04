@@ -519,11 +519,7 @@ const diferencia = contado - efectivoEsperado;
     <main className="min-h-screen bg-slate-50 p-5 text-slate-900 md:p-10">
       <div className="mx-auto max-w-6xl">
 
-        <p className="text-sm font-medium text-green-600">
-          MI NEGOCIO POS
-        </p>
-
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold">Caja</h1>
             <p className="mt-2 text-slate-500">Resumen de ventas de hoy</p>
