@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 type CrmModalProps = {
   open: boolean;
   title: string;
+  titleActions?: ReactNode;
   description?: ReactNode;
   children: ReactNode;
   onClose: () => void;
@@ -26,7 +27,7 @@ const focusableSelector =
  * limita el foco al diálogo y evita el desplazamiento del fondo.
  */
 export default function CrmModal({
-  open, title, description, children, onClose, closeLabel = "Cerrar", actions, afterCloseActions, alert, busy = false, size = "md", backdropDismiss,
+  open, title, titleActions, description, children, onClose, closeLabel = "Cerrar", actions, afterCloseActions, alert, busy = false, size = "md", backdropDismiss,
 }: CrmModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -123,7 +124,10 @@ export default function CrmModal({
       >
         <header className="flex shrink-0 flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-7 sm:py-5">
           <div className="min-w-0">
-            <h2 id={titleId} className="break-words text-xl font-bold text-slate-950 sm:text-2xl">{title}</h2>
+            <div className={titleActions ? "flex flex-wrap items-center gap-x-3 gap-y-2" : undefined}>
+              <h2 id={titleId} className="min-w-0 break-words text-xl font-bold text-slate-950 sm:text-2xl">{title}</h2>
+              {titleActions}
+            </div>
             {description && <p className="mt-1 break-words text-sm text-slate-600">{description}</p>}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">

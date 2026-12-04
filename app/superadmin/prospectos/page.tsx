@@ -437,6 +437,7 @@ export default function ProspectosPage() {
   const activityDirty = activityMode !== "nota" || activityChannel !== "" ||
     activityTitle !== "" || activityText !== "" || activityDue !== "";
   const followupDirty = metadataDirty || activityDirty;
+  const selectedWhatsappUrl = selected ? whatsappUrl(selected.whatsapp) : null;
   const canRegister = activityMode === "seguimiento"
     ? Boolean(activityTitle.trim() && activityDue)
     : Boolean(activityText.trim() && (activityMode !== "interaccion" || activityChannel));
@@ -567,7 +568,6 @@ export default function ProspectosPage() {
                     <tr>{["Prospecto", "Contacto", "Estado", "Prioridad", "Fecha de registro", "Próximo contacto", "Fuente", "Acciones"].map(h => <th key={h} scope="col" className="whitespace-nowrap px-4 py-4">{h}</th>)}</tr>
                   </thead>
                   <tbody>{rows.map(p => {
-                    const url = whatsappUrl(p.whatsapp);
                     const agendaLabel = etiquetaAgenda(p.crm_proximo_contacto, hoy);
                     const overdue = p.crm_proximo_contacto !== null && p.crm_proximo_contacto < hoy;
                     return <tr key={p.fuente + ":" + p.id} className="cursor-pointer border-t border-slate-100 transition hover:bg-slate-50" onClick={event=>{
@@ -584,7 +584,6 @@ export default function ProspectosPage() {
                       <td className={"whitespace-nowrap px-4 py-4 font-medium " + (overdue ? "text-red-700" : "text-slate-600")}>{agendaLabel}</td>
                       <td className="px-4 py-4 text-slate-600">{p.fuente === "demo" ? "Landing" : p.origen}</td>
                       <td className="px-4 py-4"><div className="flex gap-2">
-                        {url && <a href={url} target="_blank" rel="noopener noreferrer" className="rounded-lg bg-green-50 px-3 py-2 font-semibold text-green-700">WhatsApp</a>}
                         <button type="button" disabled={Boolean(openingOpportunity)} onClick={() => void openOpportunity(p)} className="whitespace-nowrap rounded-lg bg-emerald-50 px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">{openingOpportunity === p.fuente + ":" + p.id ? "Abriendo…" : "+ Oportunidad"}</button>
                       </div></td>
                     </tr>;
@@ -602,6 +601,7 @@ export default function ProspectosPage() {
         {selected && <CrmModal
           open={true}
           title={selected.negocio || selected.nombre || "Solicitud de demo"}
+          titleActions={selectedWhatsappUrl && <a href={selectedWhatsappUrl} target="_blank" rel="noopener noreferrer" aria-label="Abrir conversación de WhatsApp con el prospecto" className="shrink-0 rounded-lg bg-green-50 px-3 py-2 text-sm font-semibold text-green-700 transition-colors hover:bg-green-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">WhatsApp</a>}
           description={`${selected.whatsapp || "Sin WhatsApp"} · ${selected.email || "Sin correo"} · ${selected.registros} ${selected.registros === 1 ? "registro" : "registros"}`}
           onClose={() => { if (!saving && (!followupDirty || window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?"))) setSelected(null); }}
           busy={saving}
