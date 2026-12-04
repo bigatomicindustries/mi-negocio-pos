@@ -219,8 +219,8 @@ export default function Navbar() {
       .pos-top-links { margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0; }
       .pos-top-link { display:flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:8px 13px; border-radius:9px; border:1px solid #D9E5DD; background:#F1F7F3; color:#123A25; font-size:13px; font-weight:650; white-space:nowrap; text-decoration:none; }
       .pos-top-link:hover { background:#E2F1E7; border-color:#A9C9B4; }
-      .pos-top-link[aria-current="page"] { background:#123A25; color:#fff; border-color:#123A25; }
-      .pos-top-link[aria-current="page"]:hover { background:#0B2117; border-color:#0B2117; }
+      .pos-top-link[aria-current="page"] { background:#15803D; color:#fff; border-color:#15803D; }
+      .pos-top-link[aria-current="page"]:hover { background:#166534; border-color:#166534; }
       .pos-top-link svg { width:17px; height:17px; }
       @media (max-width:640px) {
         .pos-topbar { flex-wrap:wrap; gap:8px; }
