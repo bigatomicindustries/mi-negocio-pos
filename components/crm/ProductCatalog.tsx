@@ -313,6 +313,8 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
     </label>
     <label>Marca<input className={field} value={draft.marca} onChange={e=>update("marca",e.target.value)}/></label>
     <label>Modelo<input className={field} value={draft.modelo} onChange={e=>update("modelo",e.target.value)}/></label>
+    <label>Tipo<select className={field} value={draft.tipo} onChange={e=>update("tipo",e.target.value)}><option>Producto</option><option>Servicio</option></select></label>
+    <label>Disponibilidad<select className={field} value={draft.disponibilidad} onChange={e=>update("disponibilidad",e.target.value)}>{availability.map(a=><option key={a}>{a}</option>)}</select></label>
     {editing&&urls[businessId+"/"+editing.id]&&<div className="flex justify-center sm:col-span-2">
      <div className="relative max-w-full overflow-hidden rounded-xl">
       <img src={urls[businessId+"/"+editing.id]} alt={editing.nombre} className="block max-h-64 max-w-full object-contain"/>
@@ -322,11 +324,9 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
      </div>
     </div>}
     {!readOnly&&<label className="sm:col-span-2">Foto principal (opcional, hasta 2 MB)<input type="file" accept="image/jpeg,image/png,image/webp" className={field} onChange={e=>setPhoto(e.target.files?.[0]||null)}/></label>}
-    <label>Tipo<select className={field} value={draft.tipo} onChange={e=>update("tipo",e.target.value)}><option>Producto</option><option>Servicio</option></select></label>
     <label>SKU<input className={field} value={draft.sku} onChange={e=>update("sku",e.target.value)}/></label>
     <label>Categoría<input className={field} list="catalog-categories" value={draft.categoria} onChange={e=>update("categoria",e.target.value)}/></label>
     <datalist id="catalog-categories">{categories.map(c=><option key={c} value={c}/>)}</datalist>
-    <label>Disponibilidad<select className={field} value={draft.disponibilidad} onChange={e=>update("disponibilidad",e.target.value)}>{availability.map(a=><option key={a}>{a}</option>)}</select></label>
     <label className="sm:col-span-2">Descripción<textarea className={field} value={draft.descripcion} onChange={e=>update("descripcion",e.target.value)}/></label>
     <div className="space-y-3 sm:col-span-2"><h3 className="font-semibold">Campos personalizados</h3>
      <datalist id="catalog-fields">{names.map(n=><option key={n} value={n}/>)}</datalist>
