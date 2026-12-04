@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -21,7 +21,12 @@ const tiposActividad = {
   correo: "Correo",
   reunion: "Reunión",
   nota: "Nota",
+  seguimiento: "Seguimiento",
+  otro: "Otro",
 } as const;
+const medios = { whatsapp: "WhatsApp", llamada: "Llamada", correo: "Correo", reunion: "Reunión", otro: "Otro" } as const;
+type Medio = keyof typeof medios;
+type ActivityMode = "nota" | "interaccion" | "seguimiento";
 
 type Estado = keyof typeof estados;
 type Prioridad = keyof typeof prioridades;
@@ -54,6 +59,9 @@ type Actividad = {
   fuente: Fuente;
   clase: "registro" | "actividad";
   detalle: string;
+  titulo: string | null;
+  fecha_seguimiento: string | null;
+  medio_seguimiento: Medio | null;
   created_at: string;
 };
 type Resumen = { total: number; vencidos: number; hoy: number; sinFecha: number };
@@ -202,7 +210,6 @@ export default function ProspectosPage() {
   const [editStatus, setEditStatus] = useState<Estado>("nuevo");
   const [editPriority, setEditPriority] = useState<Prioridad>("media");
   const [nextContact, setNextContact] = useState("");
-  const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState("");
   const [notice, setNotice] = useState("");
@@ -213,10 +220,12 @@ export default function ProspectosPage() {
   const [activityPage, setActivityPage] = useState(0);
   const [activityTotal, setActivityTotal] = useState(0);
   const [activitiesError, setActivitiesError] = useState("");
-  const [activityType, setActivityType] = useState<TipoActividad>("llamada");
-  const [savedActivityType, setSavedActivityType] = useState<TipoActividad>("llamada");
+  const [activityMode, setActivityMode] = useState<ActivityMode>("nota");
+  const [activityChannel, setActivityChannel] = useState<Medio | "">("");
+  const [activityTitle, setActivityTitle] = useState("");
+  const [activityDue, setActivityDue] = useState("");
   const [activityText, setActivityText] = useState("");
-  const [activitySaving, setActivitySaving] = useState(false);
+  const pendingSave = useRef(false);
   const [activityNotice, setActivityNotice] = useState("");
   const [activityRevision, setActivityRevision] = useState(0);
 
@@ -324,7 +333,7 @@ export default function ProspectosPage() {
       setActivitiesLoading(true);
       setActivitiesError("");
       const { data, error: err, count } = await supabase.from("crm_prospectos_historial")
-        .select("id, fuente, clase, tipo, detalle, created_at", {count: "exact"})
+        .select("id, fuente, clase, tipo, detalle, created_at, titulo, fecha_seguimiento, medio_seguimiento", {count: "exact"})
         .eq("principal_fuente", prospect.fuente).eq("principal_id", prospect.id)
         .order("created_at", { ascending: false }).order("clase").order("fuente").order("id")
         .range(activityPage * 50, (activityPage + 1) * 50 - 1);
@@ -402,82 +411,80 @@ export default function ProspectosPage() {
     setEditStatus(p.estado in estados ? p.estado as Estado : "nuevo");
     setEditPriority(p.crm_prioridad in prioridades ? p.crm_prioridad : "media");
     setNextContact(p.crm_proximo_contacto ?? "");
-    setNotes(p.crm_notas ?? "");
     setEditError("");
     setActivityNotice("");
     setActivitiesError("");
     setActivities([]);
     setActivityPage(0);
     setActivityTotal(0);
-    setActivityType("llamada");
-    setSavedActivityType("llamada");
-    setActivityText("");
+    resetActivity();
     setNotice("");
   }
 
-  async function save() {
-    if (!selected || saving || !esPlatformAdmin) return;
+  function resetActivity() {
+    setActivityMode("nota");
+    setActivityChannel("");
+    setActivityTitle("");
+    setActivityDue("");
+    setActivityText("");
+  }
+
+  const metadataDirty = Boolean(selected && (
+    editStatus !== (selected.estado in estados ? selected.estado : "nuevo") ||
+    editPriority !== (selected.crm_prioridad in prioridades ? selected.crm_prioridad : "media") ||
+    nextContact !== (selected.crm_proximo_contacto ?? "")
+  ));
+  const activityDirty = activityMode !== "nota" || activityChannel !== "" ||
+    activityTitle !== "" || activityText !== "" || activityDue !== "";
+  const followupDirty = metadataDirty || activityDirty;
+  const canRegister = activityMode === "seguimiento"
+    ? Boolean(activityTitle.trim() && activityDue)
+    : Boolean(activityText.trim() && (activityMode !== "interaccion" || activityChannel));
+
+  async function save(registerActivity: boolean) {
+    if (!selected || pendingSave.current || !esPlatformAdmin) return;
+    if (registerActivity && !canRegister) return;
+    if (!registerActivity && !metadataDirty) return;
+    const type = registerActivity ? activityMode === "interaccion" ? activityChannel : activityMode : null;
+    const due = registerActivity && activityMode === "seguimiento" ? activityDue : nextContact;
+    const detail = activityText.trim() || (activityMode === "seguimiento" ? activityTitle.trim() : "");
+    pendingSave.current = true;
     setSaving(true);
     setEditError("");
+    setActivityNotice("");
     try {
-      const { error: err } = await supabase.rpc("crm_actualizar_prospecto_v1_1", {
-        p_fuente: selected.fuente,
-        p_id: selected.id,
-        p_estado: editStatus,
-        p_notas: notes,
-        p_prioridad: editPriority,
-        p_proximo_contacto: nextContact || null,
-        p_updated_at: selected.updated_at,
+      const { data, error: err } = await supabase.rpc("crm_guardar_actividad_prospecto", {
+        p_fuente: selected.fuente, p_id: selected.id, p_estado: editStatus,
+        p_notas: selected.crm_notas, p_prioridad: editPriority,
+        p_proximo_contacto: due || null, p_updated_at: selected.updated_at,
+        p_tipo: type, p_titulo: registerActivity ? activityTitle.trim() || null : null,
+        p_detalle: registerActivity ? detail : null,
+        p_medio: registerActivity && activityMode === "seguimiento" ? activityChannel || null : null,
       });
       if (err) { setEditError(err.message); return; }
-      setSelected(null);
-      setNotice("Seguimiento comercial actualizado.");
+      if (typeof data !== "string" || !data) {
+        setEditError("No se pudo confirmar el guardado. Cierra y vuelve a abrir la ficha antes de reintentar.");
+        return;
+      }
+      setSelected({...selected, estado: editStatus, crm_prioridad: editPriority,
+        crm_proximo_contacto: due || null, updated_at: data});
+      setNextContact(due);
+      if (registerActivity) {
+        resetActivity();
+        setActivityPage(0);
+        setActivityRevision(value => value + 1);
+      }
+      setActivityNotice(registerActivity
+        ? type === "seguimiento" ? "Seguimiento programado correctamente." : "Actividad registrada en el historial."
+        : "Cambios guardados.");
       reload();
     } catch {
-      setEditError("No se pudo guardar. Intenta nuevamente.");
+      setEditError("No se pudo confirmar el guardado. Verifica el historial antes de reintentar.");
     } finally {
+      pendingSave.current = false;
       setSaving(false);
     }
   }
-
-  async function addActivity() {
-    if (!selected || activitySaving || !esPlatformAdmin) return;
-    const detail = activityText.trim();
-    if (!detail || detail.length > 2000) {
-      setActivitiesError("Describe la actividad (máximo 2000 caracteres).");
-      return;
-    }
-    setActivitySaving(true);
-    setActivitiesError("");
-    setActivityNotice("");
-    try {
-      const { error: err } = selected.fuente === "demo"
-        ? await supabase.from("crm_actividades").insert({
-            demo_request_id: selected.id, tipo: activityType, detalle: detail,
-          })
-        : await supabase.from("crm_actividades").insert({
-            lead_id: selected.id, tipo: activityType, detalle: detail,
-          });
-      if (err) { setActivitiesError(err.message); return; }
-      setActivityText("");
-      setSavedActivityType(activityType);
-      setActivityNotice("Actividad registrada en el historial.");
-      setActivityPage(0);
-      setActivityRevision(value => value + 1);
-    } catch {
-      setActivitiesError("No se pudo registrar la actividad. Intenta nuevamente.");
-    } finally {
-      setActivitySaving(false);
-    }
-  }
-
-  const followupDirty = Boolean(selected && (
-    editStatus !== (selected.estado in estados ? selected.estado : "nuevo") ||
-    editPriority !== (selected.crm_prioridad in prioridades ? selected.crm_prioridad : "media") ||
-    nextContact !== (selected.crm_proximo_contacto ?? "") ||
-    notes !== (selected.crm_notas ?? "") ||
-    activityText !== "" || activityType !== savedActivityType
-  ));
 
   if (authLoading || !esPlatformAdmin) return null;
   const resumenCards = [
@@ -597,13 +604,13 @@ export default function ProspectosPage() {
           open={true}
           title={selected.negocio || selected.nombre || "Solicitud de demo"}
           description={`${selected.whatsapp || "Sin WhatsApp"} · ${selected.email || "Sin correo"} · ${selected.registros} ${selected.registros === 1 ? "registro" : "registros"}`}
-          onClose={() => setSelected(null)}
-          busy={saving || activitySaving}
+          onClose={() => { if (!saving && (!followupDirty || window.confirm("Hay cambios sin guardar. ¿Quieres descartarlos?"))) setSelected(null); }}
+          busy={saving}
           backdropDismiss={{ dirty: followupDirty }}
           actions={
             <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-600">
               <span className="sr-only sm:not-sr-only">Estado comercial</span>
-              <select value={editStatus} disabled={saving || activitySaving} onChange={e => setEditStatus(e.target.value as Estado)}
+              <select value={editStatus} disabled={saving} onChange={e => setEditStatus(e.target.value as Estado)}
                 className="max-w-[10rem] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:opacity-50">
                 {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
@@ -612,47 +619,55 @@ export default function ProspectosPage() {
           size="lg"
         >
           {selected.comentarios && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{selected.comentarios}</p>}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <div className="space-y-4">
-              <h3 className="text-lg font-bold text-slate-900">Agenda y prioridad</h3>
-              <label className="block text-sm font-medium text-slate-700">Prioridad
-                <select value={editPriority} disabled={saving} onChange={e => setEditPriority(e.target.value as Prioridad)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
-                  {Object.entries(prioridades).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
-              <label className="block text-sm font-medium text-slate-700">Próximo contacto (hora de México)
-                <input type="date" value={nextContact} disabled={saving} onChange={e => setNextContact(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
-              </label>
-              <label className="block text-sm font-medium text-slate-700">Notas internas
-                <textarea value={notes} disabled={saving} onChange={e => setNotes(e.target.value)} maxLength={4000} rows={5} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
-              </label>
-              {editError && <p role="alert" className="text-sm text-red-700">{editError}</p>}
-              <button type="button" disabled={saving || activitySaving} onClick={save} className="rounded-xl bg-green-700 px-5 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
-                {saving ? "Guardando…" : "Guardar seguimiento"}
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <h3 className="text-lg font-bold text-slate-900">Registrar actividad</h3>
-              <label className="block text-sm font-medium text-slate-700">Tipo de interacción
-                <select value={activityType} disabled={activitySaving} onChange={e => setActivityType(e.target.value as TipoActividad)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
-                  {Object.entries(tiposActividad).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
-              <label className="block text-sm font-medium text-slate-700">¿Qué ocurrió?
-                <textarea value={activityText} disabled={activitySaving} onChange={e => setActivityText(e.target.value)} maxLength={2000} rows={4}
-                  placeholder="Ej. Se llamó al prospecto y pidió una demostración para el jueves."
-                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
-              </label>
-              <p className="text-xs text-slate-500">El historial se guarda por separado de los cambios de agenda.</p>
-              {activitiesError && <p role="alert" className="text-sm text-red-700">{activitiesError}</p>}
-              {activityNotice && <p role="status" className="text-sm text-green-700">{activityNotice}</p>}
-              <button type="button" disabled={activitySaving || saving || !activityText.trim()} onClick={addActivity}
-                className="rounded-xl border border-green-700 px-5 py-2 font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50">
-                {activitySaving ? "Registrando…" : "Registrar actividad"}
-              </button>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="block w-full max-w-[13rem] text-sm font-semibold text-slate-700">Prioridad
+              <select value={editPriority} disabled={saving} onChange={e => setEditPriority(e.target.value as Prioridad)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                {Object.entries(prioridades).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+            <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
+              <span>Próximo contacto: <strong>{nextContact ? fechaCorta(nextContact) : "Sin fecha"}</strong></span>
+              {nextContact && <button type="button" disabled={saving} onClick={() => setNextContact("")} className="text-xs font-semibold text-slate-500 underline hover:text-slate-800 disabled:opacity-50">Quitar fecha</button>}
+              {metadataDirty && <button type="button" disabled={saving} onClick={() => void save(false)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Guardando…" : "Guardar cambios"}</button>}
             </div>
           </div>
+          <section aria-label="Registrar actividad" className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+            <h3 className="text-lg font-bold text-slate-900">Registrar actividad</h3>
+            <p className="mt-1 text-xs text-slate-500">Agrega una nota, registra una interacción o programa un seguimiento para este prospecto.</p>
+            <form className="mt-4 space-y-3" onSubmit={e => { e.preventDefault(); void save(true); }}>
+              <fieldset disabled={saving} className="min-w-0 space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block text-sm font-semibold">Tipo de actividad
+                    <select value={activityMode} onChange={e => { const mode=e.target.value as ActivityMode; setActivityMode(mode); setActivityChannel(""); setActivityDue(""); setEditError(""); setActivityNotice(""); }} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                      <option value="nota">Nota</option><option value="interaccion">Interacción</option><option value="seguimiento">Seguimiento</option>
+                    </select>
+                  </label>
+                  <label className="block text-sm font-semibold">Tipo de interacción
+                    <select value={activityChannel} disabled={activityMode==="nota" || saving} required={activityMode==="interaccion"} onChange={e => setActivityChannel(e.target.value as Medio | "")} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:bg-slate-100 disabled:text-slate-500">
+                      <option value="">{activityMode==="nota"?"No aplica":activityMode==="seguimiento"?"Sin especificar (opcional)":"Selecciona una interacción"}</option>
+                      {Object.entries(medios).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label className="block text-sm font-semibold">Título{activityMode==="seguimiento"?"":" (opcional)"}
+                  <input value={activityTitle} onChange={e => setActivityTitle(e.target.value)} maxLength={240} required={activityMode==="seguimiento"} placeholder={activityMode==="seguimiento"?"Ej. Confirmar propuesta":"Ej. Consulta del cliente"} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"/>
+                </label>
+                {activityMode==="seguimiento" && <label className="block text-sm font-semibold">Fecha de seguimiento (hora de México)
+                  <input type="date" value={activityDue} onChange={e => setActivityDue(e.target.value)} required className="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"/>
+                  <span className="mt-1 block text-xs font-normal text-slate-500">Esta fecha actualizará el próximo contacto en la agenda.</span>
+                </label>}
+                <label className="block text-sm font-semibold">Descripción{activityMode==="seguimiento"?" (opcional)":""}
+                  <textarea value={activityText} onChange={e => setActivityText(e.target.value)} maxLength={2000} rows={3} required={activityMode!=="seguimiento"} placeholder="¿Qué ocurrió y cuál es el siguiente paso?" className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100"/>
+                </label>
+                <div className="flex justify-end">
+                  <button type="submit" disabled={saving || !canRegister} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">{saving?"Guardando…":activityMode==="seguimiento"?"Programar seguimiento":"Registrar actividad"}</button>
+                </div>
+              </fieldset>
+            </form>
+          </section>
+          {editError && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{editError}</p>}
+          {activityNotice && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{activityNotice}</p>}
+          {selected.crm_notas?.trim() && <section className="rounded-xl border border-slate-200 bg-white p-4"><h3 className="text-sm font-semibold">Notas internas anteriores</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700">{selected.crm_notas}</p></section>}
           <ProspectRegistration key={"registro:"+selected.fuente+":"+selected.id} prospecto={selected}/>
           <div className="border-t border-slate-100 pt-5">
             <h3 className="text-lg font-bold text-slate-900">Historial de actividades</h3>
@@ -663,10 +678,12 @@ export default function ProspectosPage() {
               : <ol className="mt-4 space-y-3">{activities.map(activity => (
                 <li key={activity.clase + ":" + activity.fuente + ":" + activity.id} className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <strong className="text-sm text-slate-900">{activity.tipo === "registro" ? "Solicitud registrada" : tiposActividad[activity.tipo] ?? activity.tipo}</strong>
+                    <strong className="text-sm text-slate-900">{activity.tipo === "registro" ? "Solicitud registrada" : activity.tipo === "nota" || activity.tipo === "seguimiento" ? tiposActividad[activity.tipo] : "Interacción · " + (tiposActividad[activity.tipo] ?? activity.tipo)}</strong>
                     <time dateTime={activity.created_at} className="text-xs text-slate-500">{fechaExacta(activity.created_at)}</time>
                   </div>
-                  <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{activity.detalle}</p>
+                  {activity.titulo && <p className="mt-2 break-words text-sm font-semibold text-slate-900">{activity.titulo}</p>}
+                  {activity.fecha_seguimiento && <p className="mt-1 text-xs font-medium text-emerald-700">Programado: {fechaCorta(activity.fecha_seguimiento)}{activity.medio_seguimiento ? " · "+medios[activity.medio_seguimiento] : ""}</p>}
+                  {activity.detalle !== activity.titulo && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700">{activity.detalle}</p>}
                 </li>
               ))}</ol>}
             {!activitiesLoading && !activitiesError && activityTotal > 50 && <div className="mt-4 flex items-center justify-between gap-2 text-sm text-slate-600"><button type="button" disabled={activityPage===0} onClick={()=>setActivityPage(v=>v-1)} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Anterior</button><span>Página {activityPage+1} de {Math.ceil(activityTotal/50)}</span><button type="button" disabled={(activityPage+1)*50>=activityTotal} onClick={()=>setActivityPage(v=>v+1)} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Siguiente</button></div>}
