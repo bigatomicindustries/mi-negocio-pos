@@ -605,6 +605,15 @@ export default function ProspectosPage() {
           onClose={() => setSelected(null)}
           busy={saving || activitySaving || linkBusy}
           backdropDismiss={{ dirty: followupDirty || linkDirty }}
+          actions={
+            <label className="flex min-w-0 items-center gap-2 text-xs font-medium text-slate-600">
+              <span className="sr-only sm:not-sr-only">Estado comercial</span>
+              <select value={editStatus} disabled={saving || activitySaving || linkBusy} onChange={e => setEditStatus(e.target.value as Estado)}
+                className="max-w-[10rem] rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100 disabled:opacity-50">
+                {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          }
           size="lg"
         >
           <ProspectContactLink key={selected.fuente + ":" + selected.id}
@@ -614,11 +623,6 @@ export default function ProspectosPage() {
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-4">
               <h3 className="text-lg font-bold text-slate-900">Agenda y prioridad</h3>
-              <label className="block text-sm font-medium text-slate-700">Estado comercial
-                <select value={editStatus} disabled={saving} onChange={e => setEditStatus(e.target.value as Estado)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
-                  {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
               <label className="block text-sm font-medium text-slate-700">Prioridad
                 <select value={editPriority} disabled={saving} onChange={e => setEditPriority(e.target.value as Prioridad)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
                   {Object.entries(prioridades).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
