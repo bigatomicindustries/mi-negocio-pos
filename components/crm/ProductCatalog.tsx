@@ -276,10 +276,14 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
      </span>
     </button>)}
    </div>:
-   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"min-w-0 rounded-xl border p-4 text-left transition-colors hover:border-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"")}>
-    {urls[businessId+"/"+i.id]&&<img loading="lazy" src={urls[businessId+"/"+i.id]} alt={i.nombre} className="mb-3 h-36 w-full rounded-lg object-contain"/>}
-    <span className="text-xs text-slate-600">{[i.tipo,i.categoria].filter(Boolean).join(" · ")}</span><strong className="my-1 block break-words">{i.nombre}</strong>{i.sku&&<span className="block text-xs">SKU {i.sku}</span>}
-    <span className="mt-3 block font-semibold">{money(i.precio)}</span><span className="text-sm text-slate-600">{i.disponibilidad}</span>
+   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex min-w-0 items-start gap-3 rounded-xl border p-4 text-left transition-colors hover:border-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"")}>
+     <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
+      {urls[businessId+"/"+i.id]?<img loading="lazy" src={urls[businessId+"/"+i.id]} alt="" className="h-full w-full object-contain"/>:<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>}
+     </span>
+    <span className="min-w-0 flex-1">
+     <span className="block break-words text-xs text-slate-600">{[i.tipo,i.categoria].filter(Boolean).join(" · ")}</span><strong className="my-1 block break-words">{i.nombre}</strong>{i.sku&&<span className="block break-words text-xs">SKU {i.sku}</span>}
+     <span className="mt-3 block break-words font-semibold">{money(i.precio)}</span><span className="block break-words text-sm text-slate-600">{i.disponibilidad}</span>
+    </span>
    </button>)}</div>}
   {pages>1&&<div className="flex justify-between"><button disabled={current<=1} onClick={()=>setPage(current-1)}>Anterior</button>{current} / {pages}<button disabled={current>=pages} onClick={()=>setPage(current+1)}>Siguiente</button></div>}
   <CrmModal open={opened} busy={saving} title={editing?editing.nombre:"Nuevo producto o servicio"} onClose={()=>setOpened(false)} alert={problem} backdropDismiss={{dirty:catalogDirty}}
