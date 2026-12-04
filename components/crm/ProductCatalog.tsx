@@ -298,25 +298,30 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
   </div>
   {busy?<p>Cargando catálogo…</p>:error?<p role="alert">{error} <button onClick={reload}>Reintentar</button></p>:!filtered.length?<p className="py-6 text-sm text-slate-600">{items.length?"Sin coincidencias.":"Todavía no hay productos ni servicios en el catálogo."}</p>:
    view==="list"?<div className="space-y-2">
-    <div aria-hidden="true" className="hidden items-center gap-3 px-3 text-xs font-semibold text-slate-500 md:flex">
+    <div aria-hidden="true" className="hidden items-center gap-3 border border-transparent px-3 text-xs font-semibold text-slate-500 lg:flex">
      <span className="w-12 shrink-0"/>
-     <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_9rem_10rem] items-center gap-3">
-      <span>Producto o servicio</span><span className="text-right">Precio con IVA</span><span>Disponibilidad</span>
+     <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_minmax(0,0.9fr)] items-center gap-3">
+      <span>Producto o servicio</span><span className="text-right">Subtotal sin IVA</span><span className="text-right">IVA</span><span className="text-right text-emerald-700">Total con IVA</span><span>Disponibilidad</span>
      </div>
     </div>
-    {visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left shadow-sm transition-colors hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
+    {visibleItems.map(i=>{
+     const subtotal=Number(convertPrice(Number(i.precio).toFixed(2),i.iva_tasa,"precio"));
+     const iva=(Math.round(Number(i.precio)*100)-Math.round(subtotal*100))/100;
+     return <button key={i.id} type="button" onClick={()=>open(i)} className={"flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left shadow-sm transition-colors hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
       {urls[businessId+"/"+i.id]?<img loading="lazy" src={urls[businessId+"/"+i.id]} alt="" className="h-full w-full object-contain"/>:<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>}
      </span>
-     <span className="grid min-w-0 flex-1 items-center gap-x-3 gap-y-1 md:grid-cols-[minmax(0,1fr)_9rem_10rem]">
+     <span className="grid min-w-0 flex-1 items-center gap-x-3 gap-y-1 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))_minmax(0,0.9fr)]">
       <span className="min-w-0">
        <strong className="block break-words text-sm">{i.nombre}</strong>
        <span className="block break-words text-xs text-slate-600">{[i.tipo,i.categoria,i.sku?"SKU "+i.sku:""].filter(Boolean).join(" · ")}</span>
       </span>
-      <span className="font-semibold tabular-nums md:text-right">{money(i.precio)}</span>
+      <span className="min-w-0 break-words text-sm tabular-nums lg:text-right"><span className="text-xs text-slate-500 lg:hidden">Subtotal sin IVA: </span>{money(subtotal)}</span>
+      <span className="min-w-0 break-words text-sm tabular-nums lg:text-right"><span className="text-xs text-slate-500 lg:hidden">IVA: </span>{money(iva)} <span className="text-xs text-slate-500">({i.iva_tasa}%)</span></span>
+      <span className="min-w-0 break-words font-semibold tabular-nums text-emerald-700 lg:text-right"><span className="text-xs font-normal lg:hidden">Total con IVA: </span>{money(i.precio)}</span>
       <span className="break-words text-sm text-slate-600">{i.disponibilidad}</span>
      </span>
-    </button>)}
+    </button>})}
    </div>:
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex min-w-0 items-start gap-3 rounded-2xl border p-4 text-left shadow-sm transition-colors hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
      <span className="flex h-20 w-20 shrink-0 self-center items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
