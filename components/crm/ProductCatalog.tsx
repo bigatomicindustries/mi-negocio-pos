@@ -230,11 +230,11 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
    setSaving(false);
   }
  }
- return <section className="space-y-4 rounded-2xl border bg-white p-5">
+ return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
   <div className="flex flex-wrap items-center justify-between gap-3">
    <h2 className="min-w-0 text-xl font-bold">Catálogo de productos y servicios</h2>
    <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-    <button type="button" onClick={toggleView} aria-label={view==="cards"?"Cambiar a vista de lista":"Cambiar a vista de tarjetas"} title={view==="cards"?"Vista de lista":"Vista de tarjetas"} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-700 hover:border-emerald-600 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+    <button type="button" onClick={toggleView} aria-label={view==="cards"?"Cambiar a vista de lista":"Cambiar a vista de tarjetas"} title={view==="cards"?"Vista de lista":"Vista de tarjetas"} className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:border-emerald-600 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       {view==="cards"?<><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></>:<><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>}
      </svg>
@@ -243,10 +243,10 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
    </div>
   </div>
   <div className="flex flex-wrap items-center gap-2">
-   <input type="search" aria-label="Buscar en el catálogo" placeholder="Buscar por nombre, SKU o categoría" className="min-w-0 grow basis-48 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/>
-   <select aria-label="Categoría" className={btn} value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">Todas las categorías</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
-   <select aria-label="Disponibilidad" className={btn} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">Toda disponibilidad</option>{availability.map(a=><option key={a}>{a}</option>)}</select>
-   <select aria-label="Ordenar catálogo" className={btn} value={sortOrder} onChange={e=>{setSortOrder(e.target.value);setPage(1);}}>
+   <input type="search" aria-label="Buscar en el catálogo" placeholder="Buscar por nombre, SKU o categoría" className="min-w-0 grow basis-48 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}}/>
+   <select aria-label="Categoría" className={btn+" border-slate-200 bg-white"} value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">Todas las categorías</option>{categories.map(c=><option key={c}>{c}</option>)}</select>
+   <select aria-label="Disponibilidad" className={btn+" border-slate-200 bg-white"} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">Toda disponibilidad</option>{availability.map(a=><option key={a}>{a}</option>)}</select>
+   <select aria-label="Ordenar catálogo" className={btn+" border-slate-200 bg-white"} value={sortOrder} onChange={e=>{setSortOrder(e.target.value);setPage(1);}}>
     <option value="name">Nombre (A–Z)</option>
     <option value="price">Precio de menor a mayor</option>
    </select>
@@ -262,7 +262,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
       <span>Producto o servicio</span><span className="text-right">Precio unitario</span><span>Disponibilidad</span>
      </div>
     </div>
-    {visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-colors hover:border-emerald-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
+    {visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex w-full min-w-0 items-center gap-3 rounded-xl border p-3 text-left shadow-sm transition-colors hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
       {urls[businessId+"/"+i.id]?<img loading="lazy" src={urls[businessId+"/"+i.id]} alt="" className="h-full w-full object-contain"/>:<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>}
      </span>
@@ -276,7 +276,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
      </span>
     </button>)}
    </div>:
-   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex min-w-0 items-start gap-3 rounded-xl border p-4 text-left transition-colors hover:border-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"")}>
+   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex min-w-0 items-start gap-3 rounded-2xl border p-4 text-left shadow-sm transition-colors hover:border-emerald-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"border-slate-200")}>
      <span className="flex h-20 w-20 shrink-0 self-center items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
       {urls[businessId+"/"+i.id]?<img loading="lazy" src={urls[businessId+"/"+i.id]} alt="" className="h-full w-full object-contain"/>:<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>}
      </span>
