@@ -501,7 +501,7 @@ export default function ProspectosPage() {
             <h1 className="mt-2 text-3xl font-bold text-slate-900">Seguimiento comercial</h1>
             <p className="mt-2 text-slate-500">Prioriza contactos, organiza tu agenda y registra cada interacción.</p>
           </div>
-          <button type="button" onClick={reload} className="rounded-xl border bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Actualizar</button>
+          <button type="button" onClick={reload} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Actualizar</button>
         </header>
 
         <section aria-label="Resumen de seguimiento" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -518,30 +518,30 @@ export default function ProspectosPage() {
         {summaryError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{summaryError}</p>}
         {linkListError && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{linkListError}</p>}
 
-        <section aria-label="Filtros de prospectos" className="grid gap-3 rounded-2xl border bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <section aria-label="Filtros de prospectos" className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-6">
           <label className="text-sm font-medium text-slate-700 lg:col-span-2">Buscar
             <input value={query} onChange={e => { setQuery(e.target.value); setPage(0); }}
-              placeholder="Nombre, negocio o contacto" className="mt-1 w-full rounded-lg border px-3 py-2" />
+              placeholder="Nombre, negocio o contacto" className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
           </label>
           <label className="text-sm font-medium text-slate-700">Estado
-            <select value={status} onChange={e => { setStatus(e.target.value); setPage(0); }} className="mt-1 w-full rounded-lg border px-3 py-2">
+            <select value={status} onChange={e => { setStatus(e.target.value); setPage(0); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
               <option value="">Todos</option>
               {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="text-sm font-medium text-slate-700">Fuente
-            <select value={source} onChange={e => { setSource(e.target.value); setPage(0); }} className="mt-1 w-full rounded-lg border px-3 py-2">
+            <select value={source} onChange={e => { setSource(e.target.value); setPage(0); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
               <option value="">Todas</option><option value="demo">Solicitud rápida</option><option value="lead">Formulario completo</option>
             </select>
           </label>
           <label className="text-sm font-medium text-slate-700">Prioridad
-            <select value={priorityFilter} onChange={e => { setPriorityFilter(e.target.value); setPage(0); }} className="mt-1 w-full rounded-lg border px-3 py-2">
+            <select value={priorityFilter} onChange={e => { setPriorityFilter(e.target.value); setPage(0); }} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
               <option value="">Todas</option>
               {Object.entries(prioridades).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="text-sm font-medium text-slate-700">Agenda
-            <select value={agendaFilter} onChange={e => changeAgenda(e.target.value as AgendaFiltro)} className="mt-1 w-full rounded-lg border px-3 py-2">
+            <select value={agendaFilter} onChange={e => changeAgenda(e.target.value as AgendaFiltro)} className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
               <option value="todos">Todos</option><option value="pendientes">Pendientes</option>
               <option value="vencidos">Vencidos</option><option value="hoy">Hoy</option>
               <option value="proximos">Próximos 7 días</option><option value="sin_fecha">Sin fecha</option>
@@ -551,8 +551,8 @@ export default function ProspectosPage() {
 
         {notice && <p role="status" className="rounded-xl bg-green-50 p-4 text-green-800">{notice}</p>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
-        <section className="overflow-hidden rounded-2xl border bg-white" aria-label="Lista de prospectos">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-4">
+        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Lista de prospectos">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-4">
             <h2 className="font-bold text-slate-900">Prospectos</h2>
             <p className="text-sm text-slate-500">{loading ? "Cargando…" : total + " resultados"}</p>
           </div>
@@ -568,7 +568,7 @@ export default function ProspectosPage() {
                     const url = whatsappUrl(p.whatsapp);
                     const agendaLabel = etiquetaAgenda(p.crm_proximo_contacto, hoy);
                     const overdue = p.crm_proximo_contacto !== null && p.crm_proximo_contacto < hoy;
-                    return <tr key={p.fuente + ":" + p.id} className="cursor-pointer border-t transition hover:bg-slate-50" onClick={event=>{
+                    return <tr key={p.fuente + ":" + p.id} className="cursor-pointer border-t border-slate-100 transition hover:bg-slate-50" onClick={event=>{
                       if(event.defaultPrevented||(event.target instanceof Element&&event.target.closest("a,button,input,select,textarea,label")))return;
                       open(p);
                     }}>
@@ -591,10 +591,10 @@ export default function ProspectosPage() {
                 </table>
               </div>
             )}
-          <div className="flex items-center justify-between border-t p-4 text-sm text-slate-600">
-            <button type="button" disabled={page === 0 || loading} onClick={() => setPage(v => v - 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Anterior</button>
+          <div className="flex items-center justify-between border-t border-slate-100 p-4 text-sm text-slate-600">
+            <button type="button" disabled={page === 0 || loading} onClick={() => setPage(v => v - 1)} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Anterior</button>
             <span>Página {page + 1} de {Math.max(1, Math.ceil(total / pageSize))}</span>
-            <button type="button" disabled={loading || (page + 1) * pageSize >= total} onClick={() => setPage(v => v + 1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Siguiente</button>
+            <button type="button" disabled={loading || (page + 1) * pageSize >= total} onClick={() => setPage(v => v + 1)} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Siguiente</button>
           </div>
         </section>
 
@@ -615,20 +615,20 @@ export default function ProspectosPage() {
             <div className="space-y-4">
               <h3 className="text-lg font-bold text-slate-900">Agenda y prioridad</h3>
               <label className="block text-sm font-medium text-slate-700">Estado comercial
-                <select value={editStatus} disabled={saving} onChange={e => setEditStatus(e.target.value as Estado)} className="mt-1 block w-full rounded-lg border p-2">
+                <select value={editStatus} disabled={saving} onChange={e => setEditStatus(e.target.value as Estado)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
                   {Object.entries(estados).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label className="block text-sm font-medium text-slate-700">Prioridad
-                <select value={editPriority} disabled={saving} onChange={e => setEditPriority(e.target.value as Prioridad)} className="mt-1 block w-full rounded-lg border p-2">
+                <select value={editPriority} disabled={saving} onChange={e => setEditPriority(e.target.value as Prioridad)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
                   {Object.entries(prioridades).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label className="block text-sm font-medium text-slate-700">Próximo contacto (hora de México)
-                <input type="date" value={nextContact} disabled={saving} onChange={e => setNextContact(e.target.value)} className="mt-1 block w-full rounded-lg border p-2" />
+                <input type="date" value={nextContact} disabled={saving} onChange={e => setNextContact(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
               </label>
               <label className="block text-sm font-medium text-slate-700">Notas internas
-                <textarea value={notes} disabled={saving} onChange={e => setNotes(e.target.value)} maxLength={4000} rows={5} className="mt-1 block w-full rounded-lg border p-3" />
+                <textarea value={notes} disabled={saving} onChange={e => setNotes(e.target.value)} maxLength={4000} rows={5} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
               </label>
               {editError && <p role="alert" className="text-sm text-red-700">{editError}</p>}
               <button type="button" disabled={saving || activitySaving || linkBusy} onClick={save} className="rounded-xl bg-green-700 px-5 py-2 font-semibold text-white hover:bg-green-800 disabled:opacity-50">
@@ -639,14 +639,14 @@ export default function ProspectosPage() {
             <div className="space-y-4">
               <h3 className="text-lg font-bold text-slate-900">Registrar actividad</h3>
               <label className="block text-sm font-medium text-slate-700">Tipo de interacción
-                <select value={activityType} disabled={activitySaving} onChange={e => setActivityType(e.target.value as TipoActividad)} className="mt-1 block w-full rounded-lg border p-2">
+                <select value={activityType} disabled={activitySaving} onChange={e => setActivityType(e.target.value as TipoActividad)} className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-2 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100">
                   {Object.entries(tiposActividad).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label className="block text-sm font-medium text-slate-700">¿Qué ocurrió?
                 <textarea value={activityText} disabled={activitySaving} onChange={e => setActivityText(e.target.value)} maxLength={2000} rows={4}
                   placeholder="Ej. Se llamó al prospecto y pidió una demostración para el jueves."
-                  className="mt-1 block w-full rounded-lg border p-3" />
+                  className="mt-1 block w-full rounded-xl border border-slate-200 bg-white p-3 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-100" />
               </label>
               <p className="text-xs text-slate-500">El historial se guarda por separado de los cambios de agenda.</p>
               {activitiesError && <p role="alert" className="text-sm text-red-700">{activitiesError}</p>}
@@ -658,7 +658,7 @@ export default function ProspectosPage() {
             </div>
           </div>
           <ProspectRegistration key={"registro:"+selected.fuente+":"+selected.id} prospecto={selected}/>
-          <div className="border-t pt-5">
+          <div className="border-t border-slate-100 pt-5">
             <h3 className="text-lg font-bold text-slate-900">Historial de actividades</h3>
             <p className="mt-1 text-xs text-slate-500">Registros de solicitudes e interacciones comerciales, del más reciente al más antiguo.</p>
             {activitiesLoading ? <p className="mt-4 text-sm text-slate-500">Cargando historial…</p>
@@ -673,7 +673,7 @@ export default function ProspectosPage() {
                   <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{activity.detalle}</p>
                 </li>
               ))}</ol>}
-            {!activitiesLoading && !activitiesError && activityTotal > 50 && <div className="mt-4 flex items-center justify-between gap-2 text-sm text-slate-600"><button type="button" disabled={activityPage===0} onClick={()=>setActivityPage(v=>v-1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Anterior</button><span>Página {activityPage+1} de {Math.ceil(activityTotal/50)}</span><button type="button" disabled={(activityPage+1)*50>=activityTotal} onClick={()=>setActivityPage(v=>v+1)} className="rounded-lg border px-3 py-2 disabled:opacity-40">Siguiente</button></div>}
+            {!activitiesLoading && !activitiesError && activityTotal > 50 && <div className="mt-4 flex items-center justify-between gap-2 text-sm text-slate-600"><button type="button" disabled={activityPage===0} onClick={()=>setActivityPage(v=>v-1)} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Anterior</button><span>Página {activityPage+1} de {Math.ceil(activityTotal/50)}</span><button type="button" disabled={(activityPage+1)*50>=activityTotal} onClick={()=>setActivityPage(v=>v+1)} className="rounded-lg border border-slate-200 px-3 py-2 disabled:opacity-40">Siguiente</button></div>}
           </div>
         </CrmModal>}
       </div>
