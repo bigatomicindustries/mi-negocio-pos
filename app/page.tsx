@@ -520,19 +520,9 @@ const efectivoEsperadoCaja =
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-center">
 
           <div>
-<p className="text-sm font-semibold uppercase tracking-wide text-green-600">
-  {negocio?.name
-    ? `${negocio.name} POS`
-    : "Mi Negocio"}
-</p>
-
-            <h1 className="mt-2 text-3xl font-bold text-slate-900">
-              Dashboard
+            <h1 className="text-3xl font-bold uppercase text-green-600">
+              {negocio?.name || "Mi Negocio"}
             </h1>
-
-            <p className="mt-2 text-slate-500">
-              Resumen de la operación de hoy.
-            </p>
 
             {puedeAdministrar && (
   <div className="mt-4 flex flex-wrap items-center gap-2">
