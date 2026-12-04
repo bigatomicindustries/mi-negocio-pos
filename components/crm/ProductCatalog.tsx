@@ -277,7 +277,7 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
     </button>)}
    </div>:
    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{visibleItems.map(i=><button key={i.id} type="button" onClick={()=>open(i)} className={"flex min-w-0 items-start gap-3 rounded-xl border p-4 text-left transition-colors hover:border-emerald-600 "+(i.id===highlightId?"bg-emerald-50 border-emerald-200":"")}>
-     <span className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
+     <span className="flex h-20 w-20 shrink-0 self-center items-center justify-center overflow-hidden rounded-lg bg-slate-50 text-slate-400">
       {urls[businessId+"/"+i.id]?<img loading="lazy" src={urls[businessId+"/"+i.id]} alt="" className="h-full w-full object-contain"/>:<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>}
      </span>
     <span className="min-w-0 flex-1">
