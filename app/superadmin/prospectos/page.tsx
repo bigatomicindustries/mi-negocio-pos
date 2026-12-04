@@ -206,6 +206,7 @@ export default function ProspectosPage() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [linkBusy, setLinkBusy] = useState(false);
+  const [linkDirty, setLinkDirty] = useState(false);
   const [editError, setEditError] = useState("");
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
@@ -216,6 +217,7 @@ export default function ProspectosPage() {
   const [activityTotal, setActivityTotal] = useState(0);
   const [activitiesError, setActivitiesError] = useState("");
   const [activityType, setActivityType] = useState<TipoActividad>("llamada");
+  const [savedActivityType, setSavedActivityType] = useState<TipoActividad>("llamada");
   const [activityText, setActivityText] = useState("");
   const [activitySaving, setActivitySaving] = useState(false);
   const [activityNotice, setActivityNotice] = useState("");
@@ -400,6 +402,7 @@ export default function ProspectosPage() {
 
   function open(p: Prospecto) {
     setLinkBusy(false);
+    setLinkDirty(false);
     setSelected(p);
     setEditStatus(p.estado in estados ? p.estado as Estado : "nuevo");
     setEditPriority(p.crm_prioridad in prioridades ? p.crm_prioridad : "media");
@@ -412,6 +415,7 @@ export default function ProspectosPage() {
     setActivityPage(0);
     setActivityTotal(0);
     setActivityType("llamada");
+    setSavedActivityType("llamada");
     setActivityText("");
     setNotice("");
   }
@@ -461,6 +465,7 @@ export default function ProspectosPage() {
           });
       if (err) { setActivitiesError(err.message); return; }
       setActivityText("");
+      setSavedActivityType(activityType);
       setActivityNotice("Actividad registrada en el historial.");
       setActivityPage(0);
       setActivityRevision(value => value + 1);
@@ -470,6 +475,14 @@ export default function ProspectosPage() {
       setActivitySaving(false);
     }
   }
+
+  const followupDirty = Boolean(selected && (
+    editStatus !== (selected.estado in estados ? selected.estado : "nuevo") ||
+    editPriority !== (selected.crm_prioridad in prioridades ? selected.crm_prioridad : "media") ||
+    nextContact !== (selected.crm_proximo_contacto ?? "") ||
+    notes !== (selected.crm_notas ?? "") ||
+    activityText !== "" || activityType !== savedActivityType
+  ));
 
   if (authLoading || !esPlatformAdmin) return null;
   const resumenCards = [
@@ -591,12 +604,12 @@ export default function ProspectosPage() {
           description={`${selected.whatsapp || "Sin WhatsApp"} · ${selected.email || "Sin correo"} · ${selected.registros} ${selected.registros === 1 ? "registro" : "registros"}`}
           onClose={() => setSelected(null)}
           busy={saving || activitySaving || linkBusy}
+          backdropDismiss={{ dirty: followupDirty || linkDirty }}
           size="lg"
         >
           <ProspectContactLink key={selected.fuente + ":" + selected.id}
             prospecto={selected} disabled={saving || activitySaving} onBusyChange={setLinkBusy} onChange={reload}
-            warnUnsaved={editStatus !== selected.estado || editPriority !== selected.crm_prioridad ||
-              nextContact !== (selected.crm_proximo_contacto ?? "") || notes !== (selected.crm_notas ?? "") || Boolean(activityText.trim())} />
+            onDirtyChange={setLinkDirty} warnUnsaved={followupDirty || linkDirty} />
           {selected.comentarios && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{selected.comentarios}</p>}
           <div className="grid gap-6 lg:grid-cols-2">
             <div className="space-y-4">

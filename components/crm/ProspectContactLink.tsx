@@ -31,13 +31,14 @@ const primary = "rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-
 const nombreContacto = (c: Contacto) => [c.nombre, c.apellido].filter(Boolean).join(" ") || c.empresa || "Contacto sin nombre";
 
 export default function ProspectContactLink({
-  prospecto, disabled = false, onBusyChange, onChange, warnUnsaved = false,
+  prospecto, disabled = false, onBusyChange, onChange, warnUnsaved = false, onDirtyChange,
 }: {
   prospecto: Prospecto;
   disabled?: boolean;
   onBusyChange: (busy: boolean) => void;
   onChange?: () => void;
   warnUnsaved?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [linked, setLinked] = useState<Contacto | null>(null);
   const [loading, setLoading] = useState(true);
@@ -50,10 +51,14 @@ export default function ProspectContactLink({
   const [searchTotal, setSearchTotal] = useState(0);
   const [searchLoading, setSearchLoading] = useState(false);
   const [working, setWorking] = useState(false);
-  const [alta, setAlta] = useState<Alta>({
+  const initialAlta: Alta = {
     nombre: prospecto.nombre ?? "", apellido: "", empresa: prospecto.negocio ?? "",
     correo: prospecto.email ?? "", telefono: prospecto.whatsapp ?? "",
-  });
+  };
+  const [alta, setAlta] = useState<Alta>(initialAlta);
+  const dirty = !linked && (mode === "create" ||
+    (Object.keys(initialAlta) as (keyof Alta)[]).some(key => alta[key] !== initialAlta[key]));
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   const foreignKey = prospecto.fuente === "demo" ? "demo_request_id" : "lead_id";
   const phoneDigits = (prospecto.whatsapp ?? "").replace(/\D/g, "");
   const phoneQuery = /^521\d{10}$/.test(phoneDigits) ? phoneDigits.slice(3)
@@ -136,6 +141,7 @@ export default function ProspectContactLink({
         ? "Este prospecto ya está vinculado. Actualiza el seguimiento."
         : err.message);
       setMode("none");
+      setAlta(initialAlta);
       setNotice("Prospecto vinculado con el contacto existente.");
       setRevision(v => v + 1); onChange?.();
     });
@@ -174,6 +180,7 @@ export default function ProspectContactLink({
         : err.message);
       if (!data) throw new Error("No se obtuvo el identificador del nuevo contacto.");
       setMode("none");
+      setAlta(initialAlta);
       setNotice("Contacto creado y vinculado. La solicitud y su historial se conservaron.");
       setRevision(v => v + 1); onChange?.();
     });
