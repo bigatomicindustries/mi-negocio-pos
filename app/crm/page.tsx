@@ -285,7 +285,7 @@ function NegocioCRMContent(){
  const contactName=(id:string)=>{const c=contacts.find(x=>x.id===id);return c?[[c.nombre,c.apellido].filter(Boolean).join(" "),c.empresa].filter(Boolean).join(" · "):"Contacto no disponible";};
  const totalOpps=Object.values(metrics?.counts||{}).reduce((a,b)=>a+Number(b),0);
  const totalAmount=Object.values(metrics?.amounts||{}).reduce((a,b)=>a+Number(b),0);
- return <CRMWorkspace basePath="/crm" section={section} subtitle="Gestiona tus clientes, oportunidades y relaciones comerciales.">
+ return <CRMWorkspace basePath="/crm" section={section} subtitle="Gestiona tus clientes, oportunidades y el desempeño de tu equipo comercial.">
   {error&&!dialog&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">{error}</p>}
   {notice&&createPortal(
    <div className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[120] flex justify-end sm:inset-x-auto sm:right-6 sm:bottom-6">
