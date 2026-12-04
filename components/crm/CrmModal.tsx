@@ -11,6 +11,7 @@ type CrmModalProps = {
   onClose: () => void;
   closeLabel?: string;
   actions?: ReactNode;
+  afterCloseActions?: ReactNode;
   alert?: ReactNode;
   busy?: boolean;
   size?: "md" | "lg";
@@ -25,7 +26,7 @@ const focusableSelector =
  * limita el foco al diálogo y evita el desplazamiento del fondo.
  */
 export default function CrmModal({
-  open, title, description, children, onClose, closeLabel = "Cerrar", actions, alert, busy = false, size = "md", backdropDismiss,
+  open, title, description, children, onClose, closeLabel = "Cerrar", actions, afterCloseActions, alert, busy = false, size = "md", backdropDismiss,
 }: CrmModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -136,6 +137,7 @@ export default function CrmModal({
             >
               {closeLabel}
             </button>
+            {afterCloseActions}
           </div>
         </header>
         {alert && (
