@@ -343,10 +343,15 @@ export default function ProductCatalog({businessId,readOnly}:{businessId:string;
       onFocus={()=>setEditingPrice(source)} onBlur={()=>setEditingPrice(null)}
       onChange={e=>updatePrice(source,e.currentTarget)}/>
     </label>)}
-    <label className="sm:col-span-2">IVA
+    <label>IVA
      <select className={field} value={draft.iva_tasa} onChange={e=>updateIva(Number(e.target.value))}>
       <option value={16}>16%</option><option value={8}>8%</option><option value={0}>0%</option>
      </select>
+    </label>
+    <label>Total del IVA (MXN)
+     <input className={field+" bg-slate-50 read-only:bg-slate-50"} type="text" readOnly
+      value={validPrice(draft.precio)&&validPrice(draft.precioSinIva)?money((Math.round(Number(draft.precio)*100)-Math.round(Number(draft.precioSinIva)*100))/100):""}
+      placeholder="$0.00"/>
     </label>
     <label>Marca<input className={field} value={draft.marca} onChange={e=>update("marca",e.target.value)}/></label>
     <label>Modelo<input className={field} value={draft.modelo} onChange={e=>update("modelo",e.target.value)}/></label>
