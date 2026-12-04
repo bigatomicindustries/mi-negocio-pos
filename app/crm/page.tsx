@@ -320,16 +320,16 @@ function NegocioCRMContent(){
     {label:"Perdidas",count:metrics?.counts.perdido||0,detail:"Oportunidades cerradas"}
    ].map(item=><div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{item.label}</p><p className="mt-2 break-words text-2xl font-bold text-slate-900">{item.count}</p><p className="mt-2 text-xs text-slate-500">{item.detail}</p></div>)}</div>
 
-   <section aria-label="Herramientas de oportunidades" className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:flex-row sm:items-end">
-    <label className="min-w-0 flex-1 text-sm font-semibold text-slate-700">Buscar oportunidades
-     <input type="search" value={search} onChange={e=>setSearch(e.target.value)} className={input+" mt-2"} placeholder="Nombre de contacto, empresa u oportunidad…"/>
-    </label>
-    <button type="button" disabled={readOnly} onClick={()=>openDialog("opportunity")} className="shrink-0 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white hover:bg-emerald-700 disabled:opacity-50">+ Nueva oportunidad</button>
-   </section>
    <section className="min-w-0 space-y-3">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-     <h2 className="text-xl font-bold">Tablero comercial</h2>
-     <p className="text-sm text-slate-500">Arrastra una tarjeta a otra columna o utiliza «Mover a etapa». Desplázate horizontalmente para ver todas las etapas.</p>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+     <h2 className="shrink-0 text-xl font-bold">Tablero comercial</h2>
+     <div role="group" aria-label="Herramientas de oportunidades" className="flex w-full min-w-0 flex-wrap items-center gap-3 sm:flex-nowrap lg:w-auto lg:flex-1 lg:justify-end">
+      <label className="min-w-0 flex-1 lg:max-w-xl">
+       <span className="sr-only">Buscar oportunidades</span>
+       <input type="search" value={search} onChange={e=>setSearch(e.target.value)} className={input+" min-h-11"} placeholder="Nombre de contacto, empresa u oportunidad…"/>
+      </label>
+      <button type="button" disabled={readOnly} onClick={()=>openDialog("opportunity")} className="min-h-11 shrink-0 whitespace-nowrap rounded-xl bg-emerald-600 px-5 py-2.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50">+ Nueva oportunidad</button>
+     </div>
     </div>
     <CRMOpportunityBoard rows={boardRows} amounts={boardAmounts} counts={boardCounts} pages={boardPages} onPage={(stage,page)=>setBoardPages(old=>({...old,[stage]:page}))} contactName={contactName} busy={saving||loading} onMove={changeStage} onOpen={openOpportunity}/></section>
   </div>}
