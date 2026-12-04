@@ -301,7 +301,7 @@ export default function ContactosPage() {
 
   if (cargando || !esPlatformAdmin) return null;
   return (
-    <main aria-label="Contactos" className="min-h-screen bg-[#f5f7f6] px-4 py-8 text-slate-900 sm:px-6 lg:py-10">
+    <main aria-label="Contactos" className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 lg:py-10">
       <div className="mx-auto max-w-7xl space-y-7">
         <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <label className="w-full max-w-md text-xs font-bold text-slate-600">Buscar en todos los contactos
