@@ -493,7 +493,7 @@ export default function TableroComercialPage() {
           <section aria-labelledby="embudo-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">01 · Pipeline</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Pipeline</p>
                 <h2 id="embudo-titulo" className="mt-2 text-xl font-bold text-slate-900">Distribución del embudo</h2>
                 <p className="mt-1 text-sm text-slate-500">Etapa actual de los prospectos captados en {periodoTexto.toLowerCase()}.</p>
               </div>
@@ -531,7 +531,7 @@ export default function TableroComercialPage() {
           </section>
 
           <section aria-labelledby="tendencia-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">02 · Captación</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Captación</p>
             <h2 id="tendencia-titulo" className="mt-2 text-xl font-bold text-slate-900">Evolución de registros</h2>
             <p className="mt-1 text-sm text-slate-500">
               {periodo === "all" ? "Últimos 6 meses (aunque el resumen sea histórico)." : "Registros nuevos durante el periodo seleccionado."}
@@ -561,7 +561,7 @@ export default function TableroComercialPage() {
 
         <div className="grid gap-6 lg:grid-cols-12">
           <section aria-labelledby="origen-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
-            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">03 · Origen</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Origen</p>
             <h2 id="origen-titulo" className="mt-2 text-xl font-bold text-slate-900">Rendimiento por fuente</h2>
             <p className="mt-1 text-sm text-slate-500">Comparación de ambos formularios para {periodoTexto.toLowerCase()}.</p>
             <div className="mt-7 space-y-7">
@@ -594,7 +594,7 @@ export default function TableroComercialPage() {
           <section aria-labelledby="agenda-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">04 · Prioridades</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Prioridades</p>
                 <h2 id="agenda-titulo" className="mt-2 text-xl font-bold text-slate-900">Agenda de seguimiento</h2>
                 <p className="mt-1 text-sm text-slate-500">Prospectos abiertos de cualquier fecha de captación, filtrados por fuente.</p>
               </div>
@@ -642,7 +642,7 @@ export default function TableroComercialPage() {
         <section aria-labelledby="actividad-titulo" className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 px-5 py-5 sm:px-6">
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">05 · Historial</p>
+              <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Historial</p>
               <h2 id="actividad-titulo" className="mt-2 text-xl font-bold text-slate-900">Actividad comercial reciente</h2>
               <p className="mt-1 text-sm text-slate-500">Últimas 8 interacciones, independientemente del periodo de captación.</p>
             </div>
