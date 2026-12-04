@@ -262,12 +262,19 @@ console.error(
                       {negocios.map((negocio) => (
                         <tr
                           key={negocio.id}
-                          className="border-t border-slate-100"
+                          className="cursor-pointer border-t border-slate-100 transition-colors hover:bg-slate-50 focus-within:bg-slate-50"
+                          onClick={event => {
+                            if (event.defaultPrevented || event.button !== 0 ||
+                              (event.target instanceof Element && event.target.closest("a,button,input,select,textarea,label,[role='button']"))) return;
+                            if (window.getSelection()?.toString()) return;
+                            router.push(`/superadmin/negocios/${negocio.id}`);
+                          }}
                         >
                           <td className="px-6 py-4">
-                            <p className="font-semibold text-slate-900">
+                            <Link href={`/superadmin/negocios/${negocio.id}`}
+                              className="font-semibold text-slate-900 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
                               {negocio.name}
-                            </p>
+                            </Link>
 
                             <p className="mt-1 text-xs text-slate-400">
                               {negocio.id}
