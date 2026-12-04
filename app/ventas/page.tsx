@@ -599,11 +599,7 @@ ${formatoDinero(subtotal)}`;
         {/* ENCABEZADO */}
 
         <div>
-          <p className="text-sm font-medium text-green-600">
-            MI NEGOCIO POS
-          </p>
-
-          <h1 className="mt-1 text-3xl font-bold">
+          <h1 className="text-3xl font-bold">
             Nueva venta
           </h1>
 
