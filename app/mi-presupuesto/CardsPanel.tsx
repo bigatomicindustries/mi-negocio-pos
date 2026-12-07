@@ -41,15 +41,14 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
   const [bank, setBank] = useState<BankId>("other");
   const [color, setColor] = useState<CardColorId|null>(null);
   const [name, setName] = useState("");
-  const [preview, setPreview] = useState({ limit:"", available:"", cutoff:"", payment:"" });
-  const cycle = paymentCycle(Number(preview.cutoff), Number(preview.payment), today);
+  const [preview, setPreview] = useState({ limit:"", available:"", cutoff:"" });
   const [type, setType] = useState<Card["card_type"]>("Crédito");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   function openCard() {
     if (busy || pending.current || dialog.current?.open) return;
     setNotice("");
-    setBank("other"); setColor(null); setName(""); setPreview({limit:"",available:"",cutoff:"",payment:""});
+    setBank("other"); setColor(null); setName(""); setPreview({limit:"",available:"",cutoff:""});
     setType("Crédito");
     backdropPressed.current = false;
     dialog.current?.querySelector("form")?.reset();
@@ -79,16 +78,14 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
         return;
       }
       const payment = type === "Crédito" && values.get("payment_day") ? Number(values.get("payment_day")) : null;
-      const calculated = paymentCycle(Number(values.get("cutoff")), payment, today);
-      const amount = type === "Crédito" ? String(values.get("payment_pending_amount") ?? "") : "";
-      if ((payment !== null || amount !== "") && !calculated) {
+      if (payment !== null && !paymentCycle(Number(values.get("cutoff")), payment, today)) {
         setNotice("Indica días de corte y de pago válidos (1 a 31) para registrar el vencimiento.");
         return;
       }
       const { error } = await supabase.from("personal_cards").insert({
         owner_id: owner, name: String(values.get("name")).trim() || bankFor("",bank).name, card_type: type, bank_id: bank, color_id: color,
         credit_limit: limit, opening_available: available, cutoff_day: values.get("cutoff") || null,
-        payment_day: payment, payment_due_date: amount === "" ? null : calculated?.due ?? null, payment_pending_amount: amount === "" ? null : Number(amount),
+        payment_day: payment,
       });
       if (error) throw error;
       form.reset();
@@ -120,19 +117,14 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
       <div className="row"><h2 id="new-card-title">Nueva tarjeta</h2>
         <button type="button" className="close-movement" disabled={busy} aria-label="Cerrar" onClick={() => dialog.current?.close()}>×</button>
       </div>
-      <form id="card-form" onSubmit={create} onChange={event=>{const data=new FormData(event.currentTarget);setPreview({limit:String(data.get("limit")??""),available:String(data.get("available")??""),cutoff:String(data.get("cutoff")??""),payment:String(data.get("payment_day")??"")});}}><fieldset disabled={busy}>
+      <form id="card-form" onSubmit={create} onChange={event=>{const data=new FormData(event.currentTarget);setPreview({limit:String(data.get("limit")??""),available:String(data.get("available")??""),cutoff:String(data.get("cutoff")??"")});}}><fieldset disabled={busy}>
         <BankSelect bank={bank} onBank={id=>{setBank(id);setColor(null);}} />
         <label>Nombre personalizado<input name="name" maxLength={60} placeholder={bankFor("",bank).name} value={name} onChange={e=>setName(e.target.value)} /></label>
         <label>Tipo de tarjeta<select value={type} onChange={e => setType(e.target.value as Card["card_type"])}><option>Crédito</option><option>Débito</option></select></label>
         {type === "Crédito" && <label>Límite de crédito (MXN)<input name="limit" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required /></label>}
         <label>{type === "Crédito" ? "Crédito disponible actual (opcional)" : "Saldo disponible actual (MXN)"}<input name="available" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required={type === "Débito"} placeholder={type === "Crédito" ? "Por defecto, el límite completo" : "0.00"} /></label>
         <label>Día de corte mensual{type === "Débito" && " (opcional)"}<input type="number" name="cutoff" step="1" min="1" max="31" required={type === "Crédito"} placeholder="1–31" /></label>
-        {type === "Crédito" && <div className="credit-payment-fields">
-          <label>Día límite de pago mensual (opcional)<input name="payment_day" type="number" min="1" max="31" step="1" inputMode="numeric" placeholder="1–31" /></label>
-          {cycle && <small aria-live="polite">Último corte: {paymentDateLabel(cycle.cutoff)} · Fecha de pago: {paymentDateLabel(cycle.due)}{cycle.nextDue !== cycle.due && " · Próximo vencimiento: " + paymentDateLabel(cycle.nextDue)}</small>}
-          <label>Ajuste de pago pendiente (MXN, opcional)<input name="payment_pending_amount" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" placeholder="0.00" /></label>
-          <small>El pago del mes se estima automáticamente con las compras del ciclo. Usa el ajuste solo para registrar el saldo real del último corte, o $0 si ya lo liquidaste.</small>
-        </div>}
+        {type === "Crédito" && <label>Día límite de pago mensual (opcional)<input name="payment_day" type="number" min="1" max="31" step="1" inputMode="numeric" placeholder="1–31" /></label>}
         <CardColorPicker bank={bank} color={color} onColor={setColor} />
         <div className="bank-preview"><small>Vista previa</small><CardFace name={name.trim()} bank={bank} color={color} type={type} available={Number(preview.available || (type==="Crédito"?preview.limit:0) || 0)} cutoff={preview.cutoff?Number(preview.cutoff):null}/></div>
         {notice && <p role="alert">{notice}</p>}
