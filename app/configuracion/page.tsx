@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { isBusinessPlan } from "@/lib/branch-plan";
+import PaymentSettings from "./pagos/PaymentSettings";
 
 const icons = {
   store:"M3 10l2-6h14l2 6M3 10v2a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0v-2H3M5 15v6h14v-6M10 21v-5h4v5",
@@ -30,6 +31,8 @@ export default function ConfiguracionPage() {
   const admin = perfil?.role === "admin";
   const [branchPlan,setBranchPlan] = useState<{id:string;allowed:boolean}|null>(null);
   const [planError,setPlanError] = useState(false);
+  const [paymentsOpen,setPaymentsOpen] = useState(false);
+  const [paymentNotice,setPaymentNotice] = useState("");
   useEffect(() => {
     let active = true;
     if (admin && negocio?.id) {
@@ -48,6 +51,7 @@ export default function ConfiguracionPage() {
   return <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
     <div className="mx-auto max-w-6xl space-y-9">
       <header><h1 className="text-3xl font-bold text-slate-900">Configuración</h1><p className="mt-2 text-slate-500">Administra los recursos, accesos y preferencias de tu negocio.</p></header>
+      {paymentNotice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{paymentNotice}</p>}
       {admin && <section aria-labelledby="settings-admin"><h2 id="settings-admin" className="mb-4 text-lg font-semibold text-slate-900">Administración del negocio</h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {branchPlan?.id === negocio?.id && branchPlan?.allowed && <SettingsCard href="/sucursales" icon="store" title="Sucursales" description="Administra las ubicaciones y sucursales de tu negocio."/>}
@@ -58,10 +62,11 @@ export default function ConfiguracionPage() {
       </section>}
       <section aria-labelledby="settings-ops"><h2 id="settings-ops" className="mb-4 text-lg font-semibold text-slate-900">Operación y pagos</h2>
         <div className="grid gap-4 sm:grid-cols-2">
-          <SettingsCard href="/configuracion/pagos" icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/>
+          <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={() => {setPaymentNotice("");setPaymentsOpen(true);}}><CardBody icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/></button>
         </div>
       </section>
       {admin && <section aria-labelledby="settings-plan"><h2 id="settings-plan" className="mb-4 text-lg font-semibold text-slate-900">Suscripción</h2><div className="grid gap-4 sm:grid-cols-2"><SettingsCard href="/plan" icon="plan" title="Plan y uso" description="Consulta tu suscripción, límites y uso de recursos."/></div></section>}
     </div>
+    {paymentsOpen && <PaymentSettings key={negocio?.id} modal onClose={message => {setPaymentsOpen(false);if(message) setPaymentNotice(message);}}/>}
   </main>;
 }
