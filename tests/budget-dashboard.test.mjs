@@ -88,7 +88,7 @@ test("indicadores de crédito excluyen débito y tarjetas archivadas, ponderan e
   assert.equal(t.utilization,30);
   assert.equal(t.pending,500);
   assert.equal(t.overdue,100);
-  assert.equal(t.missingPayments,1);
+  assert.equal(t.missingPayments,2); // Both the overdue and future records lack a configured cycle.
   assert.equal(creditIndicators([], "2026-12-07").pending,0);
   assert.equal(creditIndicators([], "2026-12-07").utilization,null);
   const unknown = creditIndicators([{card_type:"Crédito", credit_limit:null, opening_available:100, available:50}], "2026-12-07");
@@ -129,4 +129,26 @@ test("pagos del mes se asignan por ciclo de corte y no por mes de compra", () =>
   assert.equal(creditIndicators([{...card,payment_day:null}],"2026-12-07").missingPayments,1);
   assert.equal(cardMonthlyPayment({...card,credit_charges:[]},"2026-12-07").cents,0);
   assert.equal(cardMonthlyPayment({...card,opening_available:900},"2026-12-07").openingUnknown,true);
+});
+
+test("abonos reducen primero los cargos antiguos y no cuentan como ingresos reales", () => {
+  const card={id:"credit",card_type:"Crédito",cutoff_day:5,payment_day:22,credit_limit:1000,opening_available:1000,available:900,
+    credit_charges:[{date:"2026-11-20",amount:100},{date:"2026-12-04",amount:200},{date:"2026-12-06",amount:80}],
+    credit_payments:[{date:"2026-12-07",amount:250}]};
+  assert.equal(cardMonthlyPayment(card,"2026-12-07").cents,5000);
+  assert.equal(cardMonthlyPayment(card,"2027-01-07").cents,8000);
+  const paid={...card,credit_payments:[{date:"2026-12-07",amount:320}]};
+  assert.equal(cardMonthlyPayment(paid,"2026-12-07").cents,0);
+  assert.equal(cardMonthlyPayment(paid,"2027-01-07").cents,6000);
+  const prepaid={...card,credit_payments:[{date:"2026-11-19",amount:400}]};
+  assert.equal(cardMonthlyPayment(prepaid,"2026-12-07").cents,0);
+  assert.equal(cardMonthlyPayment(prepaid,"2027-01-07").cents,0);
+  assert.equal(cardMonthlyPayment({...card,opening_available:900},"2026-12-07").cents,15000);
+  assert.equal(cardMonthlyPayment({...card,payment_due_date:"2026-12-22",payment_pending_amount:270},"2026-12-07").cents,2000);
+  const abono={...entry("Ingreso",250,"2026-12-07","Abono"),method:"Tarjeta",card_id:"credit"};
+  const income={...entry("Ingreso",500,"2026-12-07"),method:"Tarjeta",card_id:"debit"};
+  const totals=summarize([abono,income], [{id:"credit",card_type:"Crédito"},{id:"debit",card_type:"Débito"}]);
+  assert.equal(totals.income,500);
+  assert.equal(totals.available,500);
+  assert.equal(compareCashFlow([abono,income],"2026-12-07","Día")[0].income,500);
 });

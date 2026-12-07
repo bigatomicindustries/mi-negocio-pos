@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
+import { isCreditPayment, money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
 import { CardFace, bankFor, colorFor } from "./bank-appearance";
 import { MovementCategoryIcon } from "./movement-appearance";
 
@@ -85,7 +85,7 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
             const date = entry.date_only ? new Date(entry.date_only + "T12:00:00").toLocaleDateString("es-MX", {dateStyle:"medium"}) : new Date(entry.occurred_at).toLocaleString("es-MX",{dateStyle:"medium",timeStyle:"short"});
             return <li className="card-activity-entry" key={entry.id}>
               <MovementCategoryIcon kind={entry.kind} category={entry.category}/>
-              <div className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{entry.kind} · {entry.category}</small><small>{date}</small></div>
+              <div className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{isCreditPayment(entry) ? "Abono a tarjeta" : entry.kind + " · " + entry.category}</small><small>{date}</small></div>
               <strong data-kind={entry.kind}>{entry.kind === "Ingreso" ? "+" : "−"}{money(Number(entry.amount))}</strong>
             </li>;
           })}</ul>}

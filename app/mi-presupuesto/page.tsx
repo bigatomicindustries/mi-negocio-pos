@@ -9,7 +9,7 @@ import PeriodControls from "./PeriodControls";
 import MovementDetail from "./MovementDetail";
 import MovementForm from "./MovementForm";
 import BudgetDashboard from "./BudgetDashboard";
-import { dailySpendingBounds, kinds, localDate, money, periodBounds, type Kind, type Period, type Summary } from "./budget";
+import { dailySpendingBounds, isCreditPayment, kinds, localDate, money, periodBounds, type Kind, type Period, type Summary } from "./budget";
 import { goalIcons, goalColors, goalIconKeys, goalColorKeys, suggestGoalAppearance, goalColorStyle, resolveGoalAppearance, GoalIcon, GoalIdentity, type GoalIconKey, type GoalColorKey } from "./goal-appearance";
 import "./budget.css";
 
@@ -38,7 +38,7 @@ function PersonalBudget({ owner }: { owner: string }) {
 
   const [day, setDay] = useState(() => localDate(new Date()).slice(0, 10));
   const [period, setPeriod] = useState<Period>("Mes");
-  const [filter, setFilter] = useState<Kind | "Todos">("Todos");
+  const [filter, setFilter] = useState<Kind | "Todos" | "Abono">("Todos");
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data: Summary | null } | null>(null);
   const [monthlyResult, setMonthlyResult] = useState<{ key: string; entries: Summary["entries"] | null } | null>(null);
@@ -186,7 +186,7 @@ function PersonalBudget({ owner }: { owner: string }) {
   }
 
   const data = result?.key === key ? result.data : null;
-  const history = data?.entries.filter(entry => filter === "Todos" || entry.kind === filter);
+  const history = data?.entries.filter(entry => filter === "Todos" || (isCreditPayment(entry) ? filter === "Abono" : entry.kind === filter));
   const periodControls = <PeriodControls period={period} day={day} onPeriod={setPeriod} onDay={setDay} />;
   const loadStatus = result?.key === key
     ? <p role="alert">No se pudo cargar tu presupuesto. <button onClick={refresh}>Reintentar</button></p>
@@ -280,7 +280,7 @@ function PersonalBudget({ owner }: { owner: string }) {
     </div>
     <section className="panel" hidden={view !== "Historial"}><h2>Historial de movimientos</h2>
           <div className="history-filters">
-            <div className="choices">{(["Todos", ...kinds] as const).map(item => <button key={item} aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}</div>
+            <div className="choices">{(["Todos", ...kinds, "Abono"] as const).map(item => <button key={item} aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}</div>
             {periodControls}
           </div>
           {!data && loadStatus}

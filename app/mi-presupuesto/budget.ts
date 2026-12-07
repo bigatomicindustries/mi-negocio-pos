@@ -27,7 +27,7 @@ export function periodBounds(day: string, period: Period) {
 
 export type Entry = { id: string; kind: Kind; amount: number; category: string; occurred_at: string; concept: string; method: string; date_only: string | null; card_id: string | null; goal_id: string | null };
 export type Goal = { id: string; name: string; target: number; saved: number; completed_at: string | null; icon_key?: string | null; color_key?: string | null };
-export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null; credit_charges?: { date: string; amount: number }[] };
+export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null; credit_payments?: { date: string; amount: number }[]; credit_charges?: { date: string; amount: number }[] };
 export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number };
 
 // Recurring days are clamped to the last day of shorter months.
@@ -72,20 +72,56 @@ export function paymentWindow(cutoff: number | null, payment: number | null, tod
   return { previousCutoff: monthDay(month, cutoff, offset - 1), cutoff: monthDay(month, cutoff, offset), due: monthDay(month, payment) };
 }
 
+export function isCreditPayment(entry: Pick<Entry, "kind" | "method" | "card_id" | "category">) {
+  return entry.kind === "Ingreso" && entry.method === "Tarjeta" && !!entry.card_id && entry.category === "Abono";
+}
+
+// Apply payments to the oldest outstanding charge first; keep excess as credit.
+export function remainingCreditCharges(card: Card, today: string) {
+  const initial = Math.max(0, Math.round(((card.credit_limit ?? card.opening_available) - card.opening_available) * 100));
+  const lots = [{date: "", original: initial, remaining: initial}];
+  let head = 0;
+  let surplus = Math.max(0, Math.round((card.opening_available - (card.credit_limit ?? card.opening_available)) * 100));
+  const movements = [
+    ...(card.credit_charges ?? []).map(e => ({...e, payment:false})),
+    ...(card.credit_payments ?? []).map(e => ({...e, payment:true})),
+  ].filter(e => e.date <= today).sort((a,b) => a.date.localeCompare(b.date) || Number(a.payment) - Number(b.payment));
+  for (const movement of movements) {
+    const cents = Math.round(movement.amount * 100);
+    if (!movement.payment) {
+      const covered = Math.min(surplus, cents);
+      surplus -= covered;
+      lots.push({date:movement.date, original:cents, remaining:cents-covered});
+    } else {
+      let payment = cents;
+      while (payment > 0 && head < lots.length) {
+        const lot = lots[head];
+        const covered = Math.min(payment, lot.remaining);
+        lot.remaining -= covered;
+        payment -= covered;
+        if (!lot.remaining) head++;
+      }
+      surplus += payment;
+    }
+  }
+  return lots;
+}
+
 export function cardMonthlyPayment(card: Card, today: string) {
   const month = today.slice(0, 7);
   const payment = card.payment_day ?? (card.payment_due_date ? Number(card.payment_due_date.slice(8, 10)) : null);
   const window = paymentWindow(card.cutoff_day, payment, today);
   const manual = card.payment_due_date?.slice(0, 7) === month && card.payment_pending_amount != null;
-  const overdue = card.payment_due_date && card.payment_due_date.slice(0, 7) < month
-    ? Math.max(0, Math.round((card.payment_pending_amount ?? 0) * 100)) : 0;
-  if (manual) return { cents: Math.round(card.payment_pending_amount! * 100), overdue, source: "manual", projected: false, openingUnknown: false };
+  const lots = remainingCreditCharges(card, today);
+  const paidInWindow = (cycle: ReturnType<typeof paymentWindow>) => cycle ? lots.reduce((sum, lot) =>
+    lot.date > cycle.previousCutoff && lot.date <= cycle.cutoff ? sum + lot.original - lot.remaining : sum, 0) : 0;
+  const manualPaid = card.payment_due_date ? paidInWindow(paymentWindow(card.cutoff_day, payment, card.payment_due_date)) : 0;
+  const manualBalance = Math.max(0, Math.round((card.payment_pending_amount ?? 0) * 100) - manualPaid);
+  const overdue = card.payment_due_date && card.payment_due_date.slice(0, 7) < month ? manualBalance : 0;
+  if (manual) return { cents: manualBalance, overdue, source: "manual", projected: false, openingUnknown: false };
   if (!window || !Array.isArray(card.credit_charges)) return { cents: 0, overdue, source: "missing", projected: false, openingUnknown: false };
-  let cents = 0;
-  for (const charge of card.credit_charges) {
-    if (charge.date > window.previousCutoff && charge.date <= window.cutoff && charge.date <= today) cents += Math.round(charge.amount * 100);
-  }
-  const openingUnknown = (card.credit_limit ?? card.opening_available) > card.opening_available;
+  const cents = lots.reduce((sum, lot) => lot.date > window.previousCutoff && lot.date <= window.cutoff ? sum + lot.remaining : sum, 0);
+  const openingUnknown = lots[0].remaining > 0;
   return { cents, overdue, source: "automatic", projected: today < window.cutoff, openingUnknown };
 }
 
@@ -121,6 +157,7 @@ export function summarize(entries: Entry[], cards: Pick<Card, "id" | "card_type"
   const spending = new Map<string, number>();
   for (const entry of entries) {
     const cents = Math.round(entry.amount * 100);
+    if (isCreditPayment(entry)) continue;
     totals[entry.kind] += cents;
     // Only cash and identified debit cards affect this period’s available amount.
     const liquid = entry.card_id ? entry.method === "Tarjeta" && debitCards.has(entry.card_id) : entry.method === "Efectivo";
@@ -163,7 +200,7 @@ export function compareCashFlow(entries: Entry[], day: string, period: Period) {
 
   // The RPC already selects this period, including entries with a date but no time.
   for (const entry of entries) {
-    if (entry.kind === "Ahorro") continue;
+    if (entry.kind === "Ahorro" || isCreditPayment(entry)) continue;
     const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0, 10);
     const group = groups.find(item => item.from <= date && date < item.until);
     if (group) group[entry.kind === "Ingreso" ? "income" : "expense"] += Math.round(entry.amount * 100);
@@ -188,7 +225,7 @@ export function monthlyIndicators(entries: Entry[], day: string, period: Period,
     if (entry.kind === "Gasto") {
       expense += cents;
       if (date === cutoff) dayExpense += cents;
-    } else if (entry.kind === "Ingreso") income += cents;
+    } else if (entry.kind === "Ingreso" && !isCreditPayment(entry)) income += cents;
   }
   return { month, cutoff, elapsed, monthDays,
     average: elapsed ? expense / 100 / elapsed : null,

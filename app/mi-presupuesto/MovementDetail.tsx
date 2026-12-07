@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { supabase } from "@/lib/supabase";
-import { categories, localDate, money, savingsConcept, type Entry } from "./budget";
+import { categories, isCreditPayment, localDate, money, savingsConcept, type Entry } from "./budget";
 import { MovementCategoryIcon } from "./movement-appearance";
 
 function isMovementBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
@@ -100,7 +100,7 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
     <button type="button" className="movement-open" onClick={open} aria-haspopup="dialog">
       <MovementCategoryIcon kind={entry.kind} category={category} />
       <span className="movement-description"><b>{title}</b>
-      <small>{entry.kind} · {entry.method}{card && " · " + card}</small><small>{labelDate}</small></span>
+      <small>{isCreditPayment(entry) ? "Abono" : entry.kind} · {entry.method}{card && " · " + card}</small><small>{labelDate}</small></span>
       <strong data-kind={entry.kind}>{entry.kind === "Gasto" ? "−" : "+"}{money(entry.amount)}</strong></button>
     <dialog ref={dialog} className="card-editor" aria-labelledby={`movement-title-${entry.id}`}
       onCancel={e => { if (busy || pending.current) e.preventDefault(); }} onClose={() => { backdropPressed.current = false; setEditing(false); }}
