@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
@@ -993,7 +992,6 @@ const transferenciaValida =
   return (
     <main className="min-h-screen bg-slate-50 p-4 sm:p-6">
       <div className="mx-auto max-w-7xl">
-        <SettingsBackLink />
         <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
           <div><h1 className="text-3xl font-bold tracking-tight text-slate-900">Transferencias</h1>
           <p className="mt-2 text-slate-500">Envía mercancía entre las sucursales de tu negocio.</p></div>

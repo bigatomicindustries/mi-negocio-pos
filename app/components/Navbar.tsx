@@ -39,7 +39,7 @@ function Icon({ name }: { name: IconName }) {
 
 function isCurrent(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
-  if (href === "/configuracion") return ["/configuracion", "/sucursales", "/usuarios", "/dispositivos", "/plan", "/transferencias"].some(route => pathname === route || pathname.startsWith(route + "/"));
+  if (href === "/configuracion") return ["/configuracion", "/sucursales", "/usuarios", "/dispositivos", "/plan"].some(route => pathname === route || pathname.startsWith(route + "/"));
   return pathname === href || pathname.startsWith(href + "/");
 }
 
@@ -144,6 +144,7 @@ export default function Navbar() {
     ] },
     { name: "Operación", items: [
       { href: "/inventario", name: "Inventario", icon: "box" },
+      { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: perfil?.role === "admin" },
       { href: "/compras", name: "Compras", icon: "truck", visible: puedeAdministrar },
       { href: "/movimientos", name: "Movimientos", icon: "movement" },
     ] },

@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { isBusinessPlan } from "@/lib/branch-plan";
-import TransferenciasContent from "../transferencias/TransferenciasContent";
 
 const icons = {
   store:"M3 10l2-6h14l2 6M3 10v2a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0v-2H3M5 15v6h14v-6M10 21v-5h4v5",
@@ -13,7 +12,6 @@ const icons = {
   device:"M6 2h12v20H6zM10 18h4",
   plan:"M3 5h18v14H3zM3 10h18M7 15h4",
   bank:"M3 9h18L12 3 3 9ZM5 11v7m5-7v7m4-7v7m5-7v7M3 21h18",
-  arrows:"M3 7h17l-4-4M20 7l-4 4M21 17H4l4-4M4 17l4 4",
   arrow:"m9 18 6-6-6-6"
 } as const;
 function Icon({name}:{name:keyof typeof icons}) {
@@ -32,8 +30,6 @@ export default function ConfiguracionPage() {
   const admin = perfil?.role === "admin";
   const [branchPlan,setBranchPlan] = useState<{id:string;allowed:boolean}|null>(null);
   const [planError,setPlanError] = useState(false);
-  const [transferOpen,setTransferOpen] = useState(false);
-  const [notice,setNotice] = useState("");
   useEffect(() => {
     let active = true;
     if (admin && negocio?.id) {
@@ -52,7 +48,6 @@ export default function ConfiguracionPage() {
   return <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
     <div className="mx-auto max-w-6xl space-y-9">
       <header><h1 className="text-3xl font-bold text-slate-900">Configuración</h1><p className="mt-2 text-slate-500">Administra los recursos, accesos y preferencias de tu negocio.</p></header>
-      {notice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
       {admin && <section aria-labelledby="settings-admin"><h2 id="settings-admin" className="mb-4 text-lg font-semibold text-slate-900">Administración del negocio</h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {branchPlan?.id === negocio?.id && branchPlan?.allowed && <SettingsCard href="/sucursales" icon="store" title="Sucursales" description="Administra las ubicaciones y sucursales de tu negocio."/>}
@@ -64,14 +59,9 @@ export default function ConfiguracionPage() {
       <section aria-labelledby="settings-ops"><h2 id="settings-ops" className="mb-4 text-lg font-semibold text-slate-900">Operación y pagos</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <SettingsCard href="/configuracion/pagos" icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/>
-          {admin && <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <button type="button" onClick={() => {setNotice("");setTransferOpen(true);}} aria-haspopup="dialog" className="flex w-full items-start gap-4 p-5 text-left transition hover:bg-emerald-50/50 focus-visible:outline-2 focus-visible:outline-emerald-600"><CardBody icon="arrows" title="Transferencias de inventario" description="Registra el envío de mercancía entre sucursales."/></button>
-            <div className="border-t border-slate-100 px-5 py-3 text-right"><Link href="/transferencias" className="text-sm font-semibold text-emerald-700 hover:text-emerald-900">Historial y recepciones →</Link></div>
-          </div>}
         </div>
       </section>
       {admin && <section aria-labelledby="settings-plan"><h2 id="settings-plan" className="mb-4 text-lg font-semibold text-slate-900">Suscripción</h2><div className="grid gap-4 sm:grid-cols-2"><SettingsCard href="/plan" icon="plan" title="Plan y uso" description="Consulta tu suscripción, límites y uso de recursos."/></div></section>}
     </div>
-    {admin && transferOpen && <TransferenciasContent soloRegistro onClose={message => {setTransferOpen(false); if(message) setNotice(message);}}/>}
   </main>;
 }
