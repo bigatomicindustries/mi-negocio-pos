@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { nombreRol } from "@/lib/roles";
 import { useAuth } from "@/context/AuthContext";
@@ -256,13 +255,6 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
               Historial de entradas y salidas de mercancía
             </p>
           </div>
-
-          <Link
-            href="/inventario"
-            className="rounded-xl border border-slate-300 bg-white px-5 py-3 text-center font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            ← Inventario
-          </Link>
 
         </div>
 
