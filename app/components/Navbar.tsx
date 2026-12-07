@@ -4,8 +4,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { supabase } from "@/lib/supabase";
-import { isBusinessPlan } from "@/lib/branch-plan";
 import { nombreRol } from "@/lib/roles";
 
 const icons = {
@@ -41,7 +39,7 @@ function Icon({ name }: { name: IconName }) {
 
 function isCurrent(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
-  if (href === "/configuracion/pagos") return pathname === "/configuracion" || pathname.startsWith("/configuracion/");
+  if (href === "/configuracion") return ["/configuracion", "/sucursales", "/usuarios", "/dispositivos", "/plan", "/transferencias"].some(route => pathname === route || pathname.startsWith(route + "/"));
   return pathname === href || pathname.startsWith(href + "/");
 }
 
@@ -65,7 +63,6 @@ export default function Navbar() {
     cerrarSesion, puedeAdministrar, esPlatformAdmin } = useAuth();
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [businessConSucursales, setBusinessConSucursales] = useState<string | null>(null);
   const sidebar = useRef<HTMLElement>(null);
   const mobileToggle = useRef<HTMLButtonElement>(null);
   const backgroundPress = useRef<{ x:number; y:number; scrollTop:number } | null>(null);
@@ -91,19 +88,8 @@ export default function Navbar() {
     toggleSidebar();
   }
   const closeMobile = () => setMobileOpen(false);
-  const admin = perfil?.role === "admin";
   const businessName = negocio?.name || "Mi Negocio";
   const accountName = esPlatformAdmin ? "SUPERADMIN" : perfil?.full_name || "Mi cuenta";
-
-  useEffect(() => {
-    let vigente = true;
-    if (admin && negocio?.id) {
-      supabase.rpc("get_my_subscription").then(({ data }) => {
-        if (vigente) setBusinessConSucursales(isBusinessPlan(data?.[0]?.plan_slug) ? negocio.id : null);
-      });
-    }
-    return () => { vigente = false; };
-  }, [admin, perfil?.id, negocio?.id, pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -160,14 +146,9 @@ export default function Navbar() {
       { href: "/inventario", name: "Inventario", icon: "box" },
       { href: "/compras", name: "Compras", icon: "truck", visible: puedeAdministrar },
       { href: "/movimientos", name: "Movimientos", icon: "movement" },
-      { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: admin },
     ] },
     { name: "Administración", items: [
-      { href: "/sucursales", name: "Sucursales", icon: "store", visible: admin && !!negocio && businessConSucursales === negocio.id },
-      { href: "/usuarios", name: "Empleados", icon: "badge", visible: admin },
-      { href: "/configuracion/pagos", name: "Configuración", icon: "settings", visible: puedeAdministrar },
-      { href: "/dispositivos", name: "Dispositivos", icon: "device", visible: admin },
-      { href: "/plan", name: "Plan y uso", icon: "plan", visible: admin },
+      { href: "/configuracion", name: "Configuración", icon: "settings", visible: puedeAdministrar },
     ] },
   ];
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(item => item.visible !== false) })).filter(group => group.items.length > 0);

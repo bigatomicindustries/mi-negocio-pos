@@ -1,6 +1,8 @@
 
 "use client";
 
+import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
+
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -312,6 +314,7 @@ useEffect(() => {
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 p-6">
+        <SettingsBackLink />
       <div>
         <h1 className="text-3xl font-bold text-slate-900">
           Dispositivos

@@ -1,5 +1,7 @@
 "use client";
 
+import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
@@ -223,6 +225,7 @@ export default function ConfiguracionPagosPage() {
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
       <div className="mx-auto max-w-4xl">
+        <SettingsBackLink />
         <div>
           <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
             Configuración

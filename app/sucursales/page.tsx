@@ -1,5 +1,7 @@
 "use client";
 
+import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -295,6 +297,7 @@ setSucursalesAdmin(
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12">
       <div className="mx-auto max-w-5xl">
+        <SettingsBackLink />
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div>
             <p className="text-sm font-semibold uppercase tracking-wide text-green-600">

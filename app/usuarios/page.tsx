@@ -1,5 +1,7 @@
 "use client";
 
+import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
+
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../context/AuthContext";
@@ -334,6 +336,7 @@ async function guardarSucursalesEmpleado() {
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12">
       <div className="mx-auto max-w-6xl">
+        <SettingsBackLink />
 
 {/* ENCABEZADO */}
 

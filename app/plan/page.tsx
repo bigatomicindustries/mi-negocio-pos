@@ -1,5 +1,7 @@
 "use client";
 
+import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
+
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -133,6 +135,7 @@ function PlanContent() {
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12">
       <div className="mx-auto max-w-5xl">
+        <SettingsBackLink />
         {/* ENCABEZADO */}
 
         <div>
