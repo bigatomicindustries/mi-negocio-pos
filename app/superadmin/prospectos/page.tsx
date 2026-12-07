@@ -500,8 +500,7 @@ export default function ProspectosPage() {
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="text-sm font-bold uppercase tracking-[0.2em] text-green-600">Administración SaaS · CRM 1.1</p>
-            <h1 className="mt-2 text-3xl font-bold text-slate-900">Seguimiento comercial</h1>
+            <h1 className="text-3xl font-bold text-slate-900">Seguimiento comercial</h1>
             <p className="mt-2 text-slate-500">Prioriza contactos, organiza tu agenda y registra cada interacción.</p>
           </div>
           <button type="button" onClick={reload} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Actualizar</button>
