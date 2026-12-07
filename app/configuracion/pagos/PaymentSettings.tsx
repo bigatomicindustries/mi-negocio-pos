@@ -357,7 +357,7 @@ export default function PaymentSettings({ modal = false, onClose }: { modal?: bo
   </>;
 
   if (modal) return <dialog ref={dialog} aria-labelledby="payment-settings-title"
-    className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/55"
+    className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-3xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-(--pos-overlay-color)/55"
     onCancel={event => {event.preventDefault();close(true);}}
     onClick={event => {if(event.target === event.currentTarget) {const r=event.currentTarget.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom) close();}}}>
     <div className="flex max-h-[90dvh] flex-col">

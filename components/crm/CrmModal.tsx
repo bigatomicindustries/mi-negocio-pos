@@ -97,7 +97,7 @@ export default function CrmModal({
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/65 px-3 py-4 sm:px-6"
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-(--pos-overlay-color)/65 px-3 py-4 sm:px-6"
       onPointerDown={event => {
         backdropPressed.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget;
       }}

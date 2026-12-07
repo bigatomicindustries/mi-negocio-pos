@@ -73,7 +73,7 @@ export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obten
       onCancel={event => { if (procesando) event.preventDefault(); }}
       onClose={() => { intento.current++; setProcesando(null); setError(""); }}
       onClick={event => { if (event.target === event.currentTarget) cerrar(); }}
-      className="fixed inset-0 m-auto max-h-none w-[min(72rem,calc(100%-1.5rem))] max-w-none overflow-visible rounded-3xl bg-white text-slate-900 shadow-2xl backdrop:bg-slate-950/50">
+      className="fixed inset-0 m-auto max-h-none w-[min(72rem,calc(100%-1.5rem))] max-w-none overflow-visible rounded-3xl bg-white text-slate-900 shadow-2xl backdrop:bg-(--pos-overlay-color)/50">
       <div className="flex max-h-[90dvh] flex-col overflow-hidden rounded-3xl">
         <header className="shrink-0 border-b border-slate-200 px-5 py-4 sm:px-7">
           <div className="flex items-center justify-between gap-3">

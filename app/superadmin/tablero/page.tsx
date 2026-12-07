@@ -419,7 +419,7 @@ export default function TableroComercialPage() {
           : null;
 
   return (
-    <main aria-label="Tablero CRM" className="min-h-screen bg-[#f5f7f6] px-4 py-8 text-slate-900 sm:px-6 lg:py-10">
+    <main aria-label="Tablero CRM" className="min-h-screen bg-(--dashboard-background) px-4 py-8 text-slate-900 sm:px-6 lg:py-10">
       <div className="mx-auto max-w-7xl space-y-7">
 
 
