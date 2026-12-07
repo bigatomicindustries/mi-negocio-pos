@@ -27,8 +27,32 @@ export function periodBounds(day: string, period: Period) {
 
 export type Entry = { id: string; kind: Kind; amount: number; category: string; occurred_at: string; concept: string; method: string; date_only: string | null; card_id: string | null; goal_id: string | null };
 export type Goal = { id: string; name: string; target: number; saved: number; completed_at: string | null; icon_key?: string | null; color_key?: string | null };
-export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null };
+export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_due_date?: string | null; payment_pending_amount?: number | null };
 export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number };
+
+export function creditIndicators(cards: Card[], today: string) {
+  const credit = cards.filter(card => card.card_type === "Crédito" && !card.archived_at);
+  const month = today.slice(0, 7);
+  let available = 0, debt = 0, limit = 0, pending = 0, overdue = 0, missingPayments = 0, missingLimits = 0;
+  for (const card of credit) {
+    const remaining = Math.round(card.available * 100);
+    const cardLimit = Math.round((card.credit_limit ?? card.opening_available) * 100);
+    if (card.credit_limit == null) missingLimits++;
+    available += Math.max(0, remaining);
+    limit += cardLimit;
+    debt += Math.max(0, cardLimit - remaining);
+    if (card.payment_due_date == null || card.payment_pending_amount == null) {
+      missingPayments++;
+    } else {
+      const dueMonth = card.payment_due_date.slice(0, 7);
+      const amount = Math.round(card.payment_pending_amount * 100);
+      if (dueMonth === month) pending += amount;
+      if (dueMonth < month) { overdue += amount; missingPayments++; }
+    }
+  }
+  return { available: available / 100, debt: debt / 100, utilization: limit > 0 ? debt * 100 / limit : null,
+    pending: pending / 100, overdue: overdue / 100, missingPayments, missingLimits, count: credit.length };
+}
 
 export function summarize(entries: Entry[], cards: Pick<Card, "id" | "card_type">[]) {
   const debitCards = new Set(cards.filter(card => card.card_type === "Débito").map(card => card.id));

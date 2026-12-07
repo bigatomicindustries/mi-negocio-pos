@@ -340,3 +340,19 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .daily-legend i.daily-peak-key { background:#d99a34; }
 .budget .daily-legend i.daily-average-key { width:1.2rem; height:0; border-radius:0; border-top:2px dashed #6861cf; background:none; }
 @media(max-width:32rem) { .budget .daily-stats > div { padding:.65rem; } .budget .daily-plot { gap:.45rem; } }
+
+/* Credit overview follows the responsive budget KPI grid. */
+.budget .credit-metrics { margin:0 0 1rem; }
+.budget .credit-metrics .metric { display:flex; flex-direction:column; gap:.55rem; }
+.budget .credit-metrics .metric dd { margin-top:auto; font-size:clamp(1.15rem,2.5vw,1.85rem); overflow-wrap:anywhere; }
+.budget .credit-metrics .metric small { font-size:.76rem; line-height:1.4; font-weight:400; color:var(--muted); }
+.budget .credit-metrics .metric-available small { color:#e3f4eb; }
+.budget .credit-metrics .metric svg { background:#eef2f6; color:#526478; }
+.budget .credit-metrics .metric-available svg { background:#2a6456; color:white; }
+.budget .credit-metrics .credit-debt svg { background:#fff0d8; color:#965815; }
+.budget .credit-metrics .credit-debt dd { color:#a65308; }
+.budget .credit-metrics .credit-ratio svg { background:#eeecff; color:#5950ad; }
+.budget .credit-metrics .credit-due svg { background:#e0f4e9; color:#11664e; }
+.budget .credit-payment-fields { display:grid; gap:.65rem; padding:.75rem; border:1px solid #e2e8f0; border-radius:.8rem; background:#f8fafc; }
+.budget .credit-payment-fields small { color:var(--muted); font-size:.8rem; }
+@media(max-width:24rem) { .budget .credit-metrics { grid-template-columns:1fr; } }

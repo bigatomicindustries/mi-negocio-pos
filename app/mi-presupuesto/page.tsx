@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import CardsPanel from "./CardsPanel";
+import CreditIndicators from "./CreditIndicators";
 import PeriodControls from "./PeriodControls";
 import MovementDetail from "./MovementDetail";
 import MovementForm from "./MovementForm";
@@ -272,10 +273,7 @@ function PersonalBudget({ owner }: { owner: string }) {
           <span>{money(goal.saved)} de {money(goal.target)}</span></div>)}
     </section>
     <div hidden={view !== "Tarjetas"}>
-      {data && <dl className="cash-balance">
-        <dt>Efectivo</dt>
-        <dd>{typeof data.cash_available === "number" ? money(data.cash_available) : "Saldo no disponible"}</dd>
-      </dl>}
+      {data && <CreditIndicators cards={data.cards} today={today} />}
       <section className="panel">
         {data ? <CardsPanel owner={owner} cards={data.cards.filter(card => !card.archived_at)} onSave={refresh} /> : loadStatus}
       </section>

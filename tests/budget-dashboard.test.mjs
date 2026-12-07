@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareCashFlow, summarize } from "../app/mi-presupuesto/budget.ts";
+import { compareCashFlow, summarize, creditIndicators } from "../app/mi-presupuesto/budget.ts";
 
 const entry = (kind, amount, date, category = kind) => ({
   kind, amount, date_only: date, occurred_at: date + "T12:00:00", category, method: "Efectivo", card_id: null,
@@ -71,4 +71,27 @@ test("disponible solo incluye efectivo y débito, sin alterar ingresos, gastos n
   assert.equal(totals.savings, 50);
   assert.equal(summarize([], cards).available, 0);
   assert.equal(summarize([movements[4], movements[5], movements[6]], cards).available, 0);
+});
+
+test("indicadores de crédito excluyen débito y tarjetas archivadas, ponderan el límite y distinguen vencimientos", () => {
+  const cards = [
+    { card_type:"Crédito", credit_limit:1000, available:600, payment_due_date:"2026-12-02", payment_pending_amount:200 },
+    { card_type:"Crédito", credit_limit:3000, available:2700, payment_due_date:"2026-12-28", payment_pending_amount:300 },
+    { card_type:"Crédito", credit_limit:1000, available:-100, payment_due_date:"2026-11-28", payment_pending_amount:100 },
+    { card_type:"Crédito", credit_limit:1000, available:1000, payment_due_date:"2027-01-05", payment_pending_amount:0 },
+    { card_type:"Débito", credit_limit:null, available:8000 },
+    { card_type:"Crédito", credit_limit:5000, available:1, archived_at:"2026-11-01" },
+  ];
+  const t = creditIndicators(cards, "2026-12-07");
+  assert.equal(t.available,4300);
+  assert.equal(t.debt,1800);
+  assert.equal(t.utilization,30);
+  assert.equal(t.pending,500);
+  assert.equal(t.overdue,100);
+  assert.equal(t.missingPayments,1);
+  assert.equal(creditIndicators([], "2026-12-07").pending,0);
+  assert.equal(creditIndicators([], "2026-12-07").utilization,null);
+  const unknown = creditIndicators([{card_type:"Crédito", credit_limit:null, opening_available:100, available:50}], "2026-12-07");
+  assert.equal(unknown.missingLimits,1);
+  assert.equal(unknown.missingPayments,1);
 });

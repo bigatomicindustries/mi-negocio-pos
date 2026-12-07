@@ -43,8 +43,15 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
     if (busy || pending.current) return;
     const values = new FormData(event.currentTarget);
     const total = Number(values.get("amount"));
+    const due = credit ? String(values.get("payment_due_date") || "") : "";
+    const amount = credit ? String(values.get("payment_pending_amount") ?? "") : "";
+    if (!confirm && Boolean(due) !== (amount !== "")) {
+      setError("Indica la fecha límite y el importe pendiente, o deja ambos vacíos.");
+      return;
+    }
     const patch = confirm ? { archived_at: new Date().toISOString() } : {
       name: String(values.get("name")).trim() || bankFor("",bank).name, bank_id: bank, color_id: color, cutoff_day: values.get("cutoff") || null,
+      payment_due_date: due || null, payment_pending_amount: amount === "" ? null : Number(amount),
       credit_limit: credit ? total : null, opening_available: (Math.round(total * 100) - initialDebt) / 100,
     };
     pending.current = true;
@@ -78,6 +85,11 @@ export default function CardEditor({ card, owner, onClose, onSave }: {
         <label>{credit ? "Límite de crédito (MXN)" : "Saldo inicial (MXN)"}<input name="amount" type="number" step="0.01"
           min={initialDebt / 100} max="999999999999.99" defaultValue={card.credit_limit ?? card.opening_available} required={!confirm} /></label>
         <label>Día de corte mensual{!credit && " (opcional)"}<input name="cutoff" type="number" min="1" max="31" defaultValue={card.cutoff_day ?? ""} required={credit && !confirm} /></label>
+        {credit && <div className="credit-payment-fields">
+          <label>Fecha límite de pago (opcional)<input name="payment_due_date" type="date" defaultValue={card.payment_due_date ?? ""} /></label>
+          <label>Pago pendiente (MXN)<input name="payment_pending_amount" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" defaultValue={card.payment_pending_amount ?? ""} placeholder="0.00" /></label>
+          <small>Actualiza ambos datos según tu estado de cuenta. Registra el saldo pendiente después de cada pago, o $0 si ya lo liquidaste.</small>
+        </div>}
         <CardColorPicker bank={bank} color={color} onColor={setColor}/></div>
       {confirm && <p>¿Eliminar «{card.name}» de Mis tarjetas? Los gastos registrados se conservarán en el historial.</p>}
       <div className="editor-actions">

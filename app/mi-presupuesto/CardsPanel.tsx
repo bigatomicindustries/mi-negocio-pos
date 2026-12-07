@@ -75,9 +75,16 @@ export default function CardsPanel({ owner, cards, onSave }: { owner: string; ca
         setNotice("El disponible no puede superar el límite de crédito.");
         return;
       }
+      const due = type === "Crédito" ? String(values.get("payment_due_date") || "") : "";
+      const amount = type === "Crédito" ? String(values.get("payment_pending_amount") ?? "") : "";
+      if (Boolean(due) !== (amount !== "")) {
+        setNotice("Indica la fecha límite y el importe pendiente, o deja ambos vacíos.");
+        return;
+      }
       const { error } = await supabase.from("personal_cards").insert({
         owner_id: owner, name: String(values.get("name")).trim() || bankFor("",bank).name, card_type: type, bank_id: bank, color_id: color,
         credit_limit: limit, opening_available: available, cutoff_day: values.get("cutoff") || null,
+        payment_due_date: due || null, payment_pending_amount: amount === "" ? null : Number(amount),
       });
       if (error) throw error;
       form.reset();
@@ -116,6 +123,11 @@ export default function CardsPanel({ owner, cards, onSave }: { owner: string; ca
         {type === "Crédito" && <label>Límite de crédito (MXN)<input name="limit" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required /></label>}
         <label>{type === "Crédito" ? "Crédito disponible actual (opcional)" : "Saldo disponible actual (MXN)"}<input name="available" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" required={type === "Débito"} placeholder={type === "Crédito" ? "Por defecto, el límite completo" : "0.00"} /></label>
         <label>Día de corte mensual{type === "Débito" && " (opcional)"}<input type="number" name="cutoff" step="1" min="1" max="31" required={type === "Crédito"} placeholder="1–31" /></label>
+        {type === "Crédito" && <div className="credit-payment-fields">
+          <label>Fecha límite de pago (opcional)<input name="payment_due_date" type="date" /></label>
+          <label>Pago pendiente (MXN)<input name="payment_pending_amount" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" placeholder="0.00" /></label>
+          <small>Registra ambos datos de tu estado de cuenta. Si ya pagaste, registra $0 para ese vencimiento.</small>
+        </div>}
         <CardColorPicker bank={bank} color={color} onColor={setColor} />
         <div className="bank-preview"><small>Vista previa</small><CardFace name={name.trim()} bank={bank} color={color} type={type} available={Number(preview.available || (type==="Crédito"?preview.limit:0) || 0)} cutoff={preview.cutoff?Number(preview.cutoff):null}/></div>
         {notice && <p role="alert">{notice}</p>}
