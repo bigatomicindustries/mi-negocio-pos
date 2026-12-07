@@ -356,3 +356,29 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .credit-payment-fields { display:grid; gap:.65rem; padding:.75rem; border:1px solid #e2e8f0; border-radius:.8rem; background:#f8fafc; }
 .budget .credit-payment-fields small { color:var(--muted); font-size:.8rem; }
 @media(max-width:24rem) { .budget .credit-metrics { grid-template-columns:1fr; } }
+
+/* Separate card inspection and editing actions. */
+.budget .styled-bank-card .bank-face-top { padding-right:1.5rem; min-height:1.65rem; }
+.budget .styled-bank-card .bank-face-top svg { display:none; }
+.budget .styled-bank-card .card-edit-shortcut { position:absolute; z-index:3; top:1.25rem; right:1.25rem; display:grid; place-items:center; width:2rem; height:2rem; padding:0; border:1px solid #ffffff60; border-radius:.55rem; background:#ffffffeb; color:#334155; }
+.budget .styled-bank-card .card-edit-shortcut:hover { background:white; color:#047857; }
+.budget .styled-bank-card .card-edit-shortcut:focus-visible { outline:2px solid #16a34a; outline-offset:2px; }
+.budget .card-activity-dialog { width:min(48rem,calc(100% - 1.5rem)); max-height:90dvh; padding:0; overflow:hidden; box-shadow:0 20px 60px #0f172a33; }
+.budget .card-activity-shell { display:flex; flex-direction:column; max-height:90dvh; }
+.budget .card-activity-header { flex:none; padding:1rem 1.3rem; border-bottom:1px solid #e2e8f0; }
+.budget .card-activity-header small,.budget .card-activity-facts dt,.budget .card-activity-history small { color:#64748b; font-size:.82rem; }
+.budget .card-activity-close,.budget .card-activity-pagination button,.budget .card-activity-empty button { border:1px solid #dbe3eb; border-radius:.65rem; padding:.55rem .85rem; font-weight:600; background:white; color:#334155; }
+.budget .card-activity-pagination button:disabled { opacity:.45; cursor:not-allowed; }
+.budget .card-activity-scroll { overflow:auto; min-height:0; overscroll-behavior:contain; padding:1.25rem; }
+.budget .card-activity-summary { display:grid; gap:1rem; align-items:center; grid-template-columns:1fr; }
+.budget .card-activity-facts { margin:0; display:grid; gap:.7rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.budget .card-activity-facts dd { margin:0; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .card-activity-history { margin-top:1.4rem; }
+.budget .card-activity-history h3 { margin:0; font-size:1.1rem; font-weight:700; }
+.budget .card-activity-list { list-style:none; padding:0; margin:.5rem 0 0; }
+.budget .card-activity-entry { display:flex; align-items:center; gap:.65rem; padding:.8rem 0; border-bottom:1px solid #e2e8f0; }
+.budget .card-activity-entry small { display:block; margin-top:.15rem; }
+.budget .card-activity-entry strong { flex:none; max-width:42%; text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .card-activity-empty { padding:1.2rem .6rem; color:#64748b; }
+.budget .card-activity-pagination { margin-top:1rem; }
+@media(min-width:620px) { .budget .card-activity-summary { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }

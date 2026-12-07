@@ -1,0 +1,101 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
+import { CardFace, bankFor, colorFor } from "./bank-appearance";
+import { MovementCategoryIcon } from "./movement-appearance";
+
+const PAGE_SIZE = 25;
+type ActivityResult = { key: string; entries: Entry[]; hasMore: boolean; error: boolean };
+
+export default function CardActivity({ card, owner, today, onClose }: { card: Card; owner: string; today: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const outside = useRef(false);
+  const [page, setPage] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [result, setResult] = useState<ActivityResult | null>(null);
+  const key = owner + "/" + card.id + "/" + page + "/" + retry;
+  const current = result?.key === key ? result : null;
+  const credit = card.card_type === "Crédito";
+  const limit = card.credit_limit ?? card.opening_available;
+  const used = (Math.round(limit * 100) - Math.round(card.available * 100)) / 100;
+  const cycle = credit ? paymentCycle(card.cutoff_day, card.payment_day ?? null, today) : null;
+
+  useEffect(() => {
+    const el = dialog.current;
+    if (el && !el.open) el.showModal();
+    return () => { if (el?.open) el.close(); };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const start = page * PAGE_SIZE;
+        const { data, error } = await supabase.from("personal_entries")
+          .select("id,kind,amount,category,occurred_at,concept,method,date_only,card_id,goal_id")
+          .eq("owner_id", owner).eq("card_id", card.id)
+          .order("occurred_at", { ascending: false }).order("id", { ascending: false })
+          .range(start, start + PAGE_SIZE);
+        if (error) throw error;
+        const rows = (data ?? []) as Entry[];
+        if (active) setResult({ key, entries: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE, error: false });
+      } catch {
+        if (active) setResult({ key, entries: [], hasMore: false, error: true });
+      }
+    }
+    void load();
+    return () => { active = false; };
+  }, [owner, card.id, page, key]);
+
+  function isOutside(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
+    if (event.currentTarget !== event.target) return false;
+    const r = event.currentTarget.getBoundingClientRect();
+    return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+  }
+
+  return <dialog ref={dialog} className="card-editor card-activity-dialog" aria-labelledby="card-activity-title"
+    onCancel={event => {event.preventDefault();onClose();}}
+    onPointerDown={event => {outside.current = event.isPrimary && event.button === 0 && isOutside(event);}}
+    onPointerCancel={() => {outside.current = false;}}
+    onClick={event => {const startedOutside = outside.current; outside.current = false; if(startedOutside && isOutside(event)) onClose();}}>
+    <div className="card-activity-shell">
+      <header className="card-activity-header row">
+        <div><h2 id="card-activity-title">{card.name}</h2><small>{bankFor(card.name, card.bank_id).name} · {card.card_type}</small></div>
+        <button type="button" className="card-activity-close" onClick={onClose}>Cerrar</button>
+      </header>
+      <div className="card-activity-scroll">
+        <div className="card-activity-summary">
+          <CardFace name={card.name} bank={bankFor(card.name,card.bank_id).id} color={colorFor(card.color_id)} type={card.card_type} available={card.available} cutoff={card.cutoff_day} />
+          <dl className="card-activity-facts">
+            <div><dt>{credit ? (card.credit_limit == null ? "Crédito inicial registrado" : "Límite de crédito") : "Saldo inicial"}</dt><dd>{money(limit)}</dd></div>
+            {credit && <div><dt>Crédito utilizado</dt><dd>{money(used)}</dd></div>}
+            <div><dt>{credit ? "Crédito disponible" : "Saldo disponible"}</dt><dd>{money(card.available)}</dd></div>
+            {card.cutoff_day != null && <div><dt>Día de corte</dt><dd>{card.cutoff_day}</dd></div>}
+            {credit && <div><dt>Próximo vencimiento</dt><dd>{cycle ? paymentDateLabel(cycle.nextDue) : "Sin configurar"}</dd></div>}
+          </dl>
+        </div>
+        <section className="card-activity-history" aria-labelledby="card-activity-history-title">
+          <div className="row"><h3 id="card-activity-history-title">Movimientos</h3><small>Historial de esta tarjeta</small></div>
+          {!current ? <p role="status" className="card-activity-empty">Cargando movimientos…</p> :
+          current.error ? <div role="alert" className="card-activity-empty">No se pudieron cargar los movimientos. <button type="button" onClick={() => setRetry(n => n + 1)}>Reintentar</button></div> :
+          current.entries.length === 0 ? <p className="card-activity-empty">{page === 0 ? "No hay movimientos registrados para esta tarjeta." : "No hay más movimientos."}</p> :
+          <ul className="card-activity-list">{current.entries.map(entry => {
+            const date = entry.date_only ? new Date(entry.date_only + "T12:00:00").toLocaleDateString("es-MX", {dateStyle:"medium"}) : new Date(entry.occurred_at).toLocaleString("es-MX",{dateStyle:"medium",timeStyle:"short"});
+            return <li className="card-activity-entry" key={entry.id}>
+              <MovementCategoryIcon kind={entry.kind} category={entry.category}/>
+              <div className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{entry.kind} · {entry.category}</small><small>{date}</small></div>
+              <strong data-kind={entry.kind}>{entry.kind === "Ingreso" ? "+" : "−"}{money(Number(entry.amount))}</strong>
+            </li>;
+          })}</ul>}
+          {(page > 0 || current?.hasMore) && <nav className="row card-activity-pagination" aria-label="Páginas de movimientos">
+            <button type="button" disabled={page === 0 || !current} onClick={() => setPage(n => n - 1)}>Anterior</button>
+            <small>Página {page + 1}</small>
+            <button type="button" disabled={!current?.hasMore} onClick={() => setPage(n => n + 1)}>Siguiente</button>
+          </nav>}
+        </section>
+      </div>
+    </div>
+  </dialog>;
+}
