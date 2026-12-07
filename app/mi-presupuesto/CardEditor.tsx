@@ -95,10 +95,10 @@ export default function CardEditor({ card, owner, onClose, onSave, today }: {
         {credit && <div className="credit-payment-fields">
           <label>Día límite de pago mensual (opcional)<input name="payment_day" type="number" min="1" max="31" step="1" inputMode="numeric" placeholder="1–31" value={payment} onChange={e => setPayment(e.target.value)} /></label>
           {cycle && <small aria-live="polite">Último corte: {paymentDateLabel(cycle.cutoff)} · Fecha de pago: {paymentDateLabel(cycle.due)}{cycle.nextDue !== cycle.due && " · Próximo vencimiento: " + paymentDateLabel(cycle.nextDue)}</small>}
-          <label>Pago pendiente (MXN)<input name="payment_pending_amount" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" defaultValue={card.payment_pending_amount ?? ""} placeholder="0.00" /></label>
+          <label>Ajuste de pago pendiente (MXN, opcional)<input name="payment_pending_amount" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" defaultValue={card.payment_pending_amount ?? ""} placeholder="0.00" /></label>
           {card.payment_due_date && cycle && card.payment_due_date !== cycle.due && <label className="flex items-center gap-2"><input type="checkbox" checked={newCycle} onChange={e => setNewCycle(e.target.checked)} /> Aplicar importe al último corte</label>}
           {recordedDue && <small>Vencimiento del importe registrado: {paymentDateLabel(recordedDue)}</small>}
-          <small>El día de pago se repite cada mes. Actualiza el importe según tu estado de cuenta; registra $0 si ya pagaste.</small>
+          <small>El pago del mes se estima automáticamente con las compras del ciclo. Deja el ajuste vacío para usar el cálculo automático. Si ya abonaste, registra el saldo pendiente real de ese vencimiento, o $0 si lo liquidaste.</small>
         </div>}
         <CardColorPicker bank={bank} color={color} onColor={setColor}/></div>
       {confirm && <p>¿Eliminar «{card.name}» de Mis tarjetas? Los gastos registrados se conservarán en el historial.</p>}

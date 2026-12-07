@@ -27,7 +27,7 @@ export function periodBounds(day: string, period: Period) {
 
 export type Entry = { id: string; kind: Kind; amount: number; category: string; occurred_at: string; concept: string; method: string; date_only: string | null; card_id: string | null; goal_id: string | null };
 export type Goal = { id: string; name: string; target: number; saved: number; completed_at: string | null; icon_key?: string | null; color_key?: string | null };
-export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null };
+export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null; credit_charges?: { date: string; amount: number }[] };
 export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number };
 
 // Recurring days are clamped to the last day of shorter months.
@@ -63,10 +63,36 @@ export function paymentDateLabel(date: string) {
   return new Date(date + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
 }
 
+// A statement contains purchases after its previous cutoff, through its own cutoff.
+// The month shown is the payment month, not necessarily the purchase month.
+export function paymentWindow(cutoff: number | null, payment: number | null, today: string) {
+  if (!paymentCycle(cutoff, payment, today) || cutoff == null || payment == null) return null;
+  const month = today.slice(0, 7);
+  const offset = payment > cutoff ? 0 : -1;
+  return { previousCutoff: monthDay(month, cutoff, offset - 1), cutoff: monthDay(month, cutoff, offset), due: monthDay(month, payment) };
+}
+
+export function cardMonthlyPayment(card: Card, today: string) {
+  const month = today.slice(0, 7);
+  const payment = card.payment_day ?? (card.payment_due_date ? Number(card.payment_due_date.slice(8, 10)) : null);
+  const window = paymentWindow(card.cutoff_day, payment, today);
+  const manual = card.payment_due_date?.slice(0, 7) === month && card.payment_pending_amount != null;
+  const overdue = card.payment_due_date && card.payment_due_date.slice(0, 7) < month
+    ? Math.max(0, Math.round((card.payment_pending_amount ?? 0) * 100)) : 0;
+  if (manual) return { cents: Math.round(card.payment_pending_amount! * 100), overdue, source: "manual", projected: false, openingUnknown: false };
+  if (!window || !Array.isArray(card.credit_charges)) return { cents: 0, overdue, source: "missing", projected: false, openingUnknown: false };
+  let cents = 0;
+  for (const charge of card.credit_charges) {
+    if (charge.date > window.previousCutoff && charge.date <= window.cutoff && charge.date <= today) cents += Math.round(charge.amount * 100);
+  }
+  const openingUnknown = (card.credit_limit ?? card.opening_available) > card.opening_available;
+  return { cents, overdue, source: "automatic", projected: today < window.cutoff, openingUnknown };
+}
+
 export function creditIndicators(cards: Card[], today: string) {
   const credit = cards.filter(card => card.card_type === "Crédito" && !card.archived_at);
-  const month = today.slice(0, 7);
   let available = 0, debt = 0, limit = 0, pending = 0, overdue = 0, missingPayments = 0, missingLimits = 0;
+  let automatic = 0, manual = 0, projected = 0, openingUnknown = 0;
   for (const card of credit) {
     const remaining = Math.round(card.available * 100);
     const cardLimit = Math.round((card.credit_limit ?? card.opening_available) * 100);
@@ -74,17 +100,18 @@ export function creditIndicators(cards: Card[], today: string) {
     available += Math.max(0, remaining);
     limit += cardLimit;
     debt += Math.max(0, cardLimit - remaining);
-    if (card.payment_due_date == null || card.payment_pending_amount == null) {
-      missingPayments++;
-    } else {
-      const dueMonth = card.payment_due_date.slice(0, 7);
-      const amount = Math.round(card.payment_pending_amount * 100);
-      if (dueMonth === month) pending += amount;
-      if (dueMonth < month) { overdue += amount; missingPayments++; }
-    }
+    const result = cardMonthlyPayment(card, today);
+    pending += result.cents;
+    overdue += result.overdue;
+    if (result.source === "missing") missingPayments++;
+    if (result.source === "automatic") automatic++;
+    if (result.source === "manual") manual++;
+    if (result.projected) projected++;
+    if (result.openingUnknown) openingUnknown++;
   }
   return { available: available / 100, debt: debt / 100, utilization: limit > 0 ? debt * 100 / limit : null,
-    pending: pending / 100, overdue: overdue / 100, missingPayments, missingLimits, count: credit.length };
+    pending: pending / 100, overdue: overdue / 100, missingPayments, missingLimits, count: credit.length,
+    automatic, manual, projected, openingUnknown };
 }
 
 export function summarize(entries: Entry[], cards: Pick<Card, "id" | "card_type">[]) {

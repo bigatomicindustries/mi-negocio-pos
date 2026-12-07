@@ -130,8 +130,8 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
         {type === "Crédito" && <div className="credit-payment-fields">
           <label>Día límite de pago mensual (opcional)<input name="payment_day" type="number" min="1" max="31" step="1" inputMode="numeric" placeholder="1–31" /></label>
           {cycle && <small aria-live="polite">Último corte: {paymentDateLabel(cycle.cutoff)} · Fecha de pago: {paymentDateLabel(cycle.due)}{cycle.nextDue !== cycle.due && " · Próximo vencimiento: " + paymentDateLabel(cycle.nextDue)}</small>}
-          <label>Pago pendiente (MXN)<input name="payment_pending_amount" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" placeholder="0.00" /></label>
-          <small>El día de pago se repite cada mes. El importe pendiente es opcional y corresponde al último corte. Si ya pagaste, registra $0.</small>
+          <label>Ajuste de pago pendiente (MXN, opcional)<input name="payment_pending_amount" type="number" min="0" max="999999999999.99" step="0.01" inputMode="decimal" placeholder="0.00" /></label>
+          <small>El pago del mes se estima automáticamente con las compras del ciclo. Usa el ajuste solo para registrar el saldo real del último corte, o $0 si ya lo liquidaste.</small>
         </div>}
         <CardColorPicker bank={bank} color={color} onColor={setColor} />
         <div className="bank-preview"><small>Vista previa</small><CardFace name={name.trim()} bank={bank} color={color} type={type} available={Number(preview.available || (type==="Crédito"?preview.limit:0) || 0)} cutoff={preview.cutoff?Number(preview.cutoff):null}/></div>

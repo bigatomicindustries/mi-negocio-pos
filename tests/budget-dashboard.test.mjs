@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareCashFlow, summarize, creditIndicators, paymentCycle, paymentRecordDate } from "../app/mi-presupuesto/budget.ts";
+import { compareCashFlow, summarize, creditIndicators, paymentCycle, paymentRecordDate, paymentWindow, cardMonthlyPayment } from "../app/mi-presupuesto/budget.ts";
 
 const entry = (kind, amount, date, category = kind) => ({
   kind, amount, date_only: date, occurred_at: date + "T12:00:00", category, method: "Efectivo", card_id: null,
@@ -110,4 +110,23 @@ test("vencimiento mensual sigue al corte, cruza de año y ajusta meses cortos", 
   assert.equal(paymentRecordDate(card,5,22,"2026-12-07",false),"2026-11-22");
   assert.equal(paymentRecordDate(card,5,22,"2026-12-07",true),"2026-12-22");
   assert.equal(paymentRecordDate(card,5,24,"2026-12-07",false),"2026-12-24");
+});
+
+test("pagos del mes se asignan por ciclo de corte y no por mes de compra", () => {
+  const card = { card_type:"Crédito", cutoff_day:5, payment_day:22, opening_available:1000, credit_limit:1000, available:650,
+    credit_charges:[{date:"2026-11-05",amount:99},{date:"2026-11-06",amount:50},{date:"2026-12-04",amount:100},{date:"2026-12-05",amount:25},{date:"2026-12-06",amount:75},{date:"2027-01-05",amount:100},{date:"2027-01-06",amount:50}] };
+  assert.deepEqual(paymentWindow(5,22,"2026-12-07"),{previousCutoff:"2026-11-05",cutoff:"2026-12-05",due:"2026-12-22"});
+  assert.equal(cardMonthlyPayment(card,"2026-12-07").cents,17500);
+  assert.equal(cardMonthlyPayment(card,"2027-01-07").cents,17500);
+  assert.equal(cardMonthlyPayment(card,"2026-12-02").cents,5000);
+  assert.equal(cardMonthlyPayment(card,"2026-12-02").projected,true);
+  assert.deepEqual(paymentWindow(25,5,"2027-01-03"),{previousCutoff:"2026-11-25",cutoff:"2026-12-25",due:"2027-01-05"});
+  assert.deepEqual(paymentWindow(31,5,"2028-03-01"),{previousCutoff:"2028-01-31",cutoff:"2028-02-29",due:"2028-03-05"});
+  assert.equal(cardMonthlyPayment({...card,payment_due_date:"2026-12-22",payment_pending_amount:10},"2026-12-07").cents,1000);
+  assert.equal(cardMonthlyPayment({...card,payment_due_date:"2026-12-22",payment_pending_amount:0},"2026-12-07").cents,0);
+  assert.equal(cardMonthlyPayment({...card,payment_due_date:"2026-12-22",payment_pending_amount:10},"2027-01-07").cents,17500);
+  assert.equal(creditIndicators([card,{...card,card_type:"Débito"},{...card,archived_at:"2026-11-01"}],"2026-12-07").pending,175);
+  assert.equal(creditIndicators([{...card,payment_day:null}],"2026-12-07").missingPayments,1);
+  assert.equal(cardMonthlyPayment({...card,credit_charges:[]},"2026-12-07").cents,0);
+  assert.equal(cardMonthlyPayment({...card,opening_available:900},"2026-12-07").openingUnknown,true);
 });
