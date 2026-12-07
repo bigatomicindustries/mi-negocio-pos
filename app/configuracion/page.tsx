@@ -38,7 +38,7 @@ function ThemeCard() {
   const next = nextTheme[preference];
   return (
     <button type="button" className={cardStyle} onClick={() => selectTheme(next)}>
-      <CardBody icon="theme" title={`Tema del POS · ${themeLabels[preference]}`}
+      <CardBody icon="theme" title={themeLabels[preference]}
         description={`Cambiar a ${themeLabels[next]}. Se guarda en este navegador.`} />
     </button>
   );
