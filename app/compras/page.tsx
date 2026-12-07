@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -2537,7 +2538,7 @@ return (
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-100 text-xl">
-        ⚠️
+        <ActionIcon name="triangle-alert" />
       </div>
 
       <h2 className="mt-5 text-2xl font-bold text-slate-900">

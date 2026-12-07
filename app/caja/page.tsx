@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -585,7 +586,7 @@ const diferencia = contado - efectivoEsperado;
             Entradas adicionales
           </span>
 
-          <span className="font-semibold text-green-600">
+          <span data-amount-sign={Math.sign(entradasCaja)} className="font-semibold text-green-600">
             +{formatoDinero(entradasCaja)}
           </span>
         </div>
@@ -595,7 +596,7 @@ const diferencia = contado - efectivoEsperado;
             Salidas de efectivo
           </span>
 
-          <span className="font-semibold text-red-600">
+          <span data-amount-sign={Math.sign(salidasCaja)} className="font-semibold text-red-600">
             -{formatoDinero(salidasCaja)}
           </span>
         </div>
@@ -696,7 +697,7 @@ const diferencia = contado - efectivoEsperado;
         Utilidad bruta
       </p>
 
-      <p className="mt-2 text-3xl font-bold text-green-600">
+      <p data-amount-sign={Math.sign(utilidadBruta)} className="mt-2 text-3xl font-bold text-green-600">
         {formatoDinero(utilidadBruta)}
       </p>
     </div>
@@ -734,7 +735,7 @@ const diferencia = contado - efectivoEsperado;
         </div>
 
         <div className="text-3xl">
-          💵
+          <ActionIcon name="banknote" />
         </div>
       </div>
 
@@ -752,13 +753,13 @@ const diferencia = contado - efectivoEsperado;
             Tarjeta
           </p>
 
-          <p className="mt-1 text-2xl font-bold text-green-600">
+          <p data-amount-sign={Math.sign(totalVentasTarjeta)} className="mt-1 text-2xl font-bold text-green-600">
             {formatoDinero(totalVentasTarjeta)}
           </p>
         </div>
 
         <div className="text-3xl">
-          💳
+          <ActionIcon name="credit-card" />
         </div>
       </div>
 
@@ -777,13 +778,13 @@ const diferencia = contado - efectivoEsperado;
         Transferencia
       </p>
 
-      <p className="mt-1 text-2xl font-bold text-green-600">
+      <p data-amount-sign={Math.sign(totalVentasTransferencia)} className="mt-1 text-2xl font-bold text-green-600">
         {formatoDinero(totalVentasTransferencia)}
       </p>
     </div>
 
     <div className="text-3xl">
-      🏦
+      <ActionIcon name="landmark" />
     </div>
   </div>
 
@@ -1015,7 +1016,7 @@ const diferencia = contado - efectivoEsperado;
       Ventas con tarjeta
     </span>
 
-    <span className="font-semibold text-green-600">
+    <span data-amount-sign={Math.sign(totalVentasTarjeta)} className="font-semibold text-green-600">
       {formatoDinero(totalVentasTarjeta)}
     </span>
   </div>
@@ -1026,7 +1027,7 @@ const diferencia = contado - efectivoEsperado;
     Ventas por transferencia
   </span>
 
-  <span className="font-semibold text-green-600">
+  <span data-amount-sign={Math.sign(totalVentasTransferencia)} className="font-semibold text-green-600">
     {formatoDinero(totalVentasTransferencia)}
   </span>
 </div>
@@ -1048,7 +1049,7 @@ const diferencia = contado - efectivoEsperado;
       Entradas
     </span>
 
-    <span className="font-semibold text-green-600">
+    <span data-amount-sign={Math.sign(entradasCaja)} className="font-semibold text-green-600">
       +{formatoDinero(entradasCaja)}
     </span>
   </div>
@@ -1059,7 +1060,7 @@ const diferencia = contado - efectivoEsperado;
       Salidas
     </span>
 
-    <span className="font-semibold text-red-600">
+    <span data-amount-sign={Math.sign(salidasCaja)} className="font-semibold text-red-600">
       -{formatoDinero(salidasCaja)}
     </span>
   </div>
@@ -1112,7 +1113,7 @@ const diferencia = contado - efectivoEsperado;
             <span
               className={`text-xl font-bold ${
                 diferencia === 0
-                  ? "text-green-600"
+                  ? "text-green-600 amount-zero"
                   : diferencia < 0
                   ? "text-red-600"
                   : "text-amber-600"

@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -205,7 +206,7 @@ setRegistroExitoso(true);
       <div className="w-full max-w-md">
         <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl">
-            ✉️
+            <ActionIcon name="mail" />
           </div>
 
           <h1 className="mt-6 text-3xl font-bold text-slate-900">

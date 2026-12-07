@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { imprimirTicket } from "@/lib/imprimirTicket";
@@ -722,6 +723,7 @@ const totalDevolucion =
       </span>
 
       <strong
+        data-amount-sign={Math.sign(utilidadVenta)}
         className={
           utilidadVenta >= 0
             ? "text-green-600"
@@ -743,7 +745,7 @@ const totalDevolucion =
     onClick={reimprimirTicket}
     className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
   >
-    🖨️ Reimprimir ticket
+    <ActionIcon name="printer" /> Reimprimir ticket
   </button>
 
   <button

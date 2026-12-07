@@ -543,7 +543,7 @@ return (
                         ? "text-red-600"
                         : diferencia > 0
                         ? "text-amber-600"
-                        : "text-green-600"
+                        : "text-green-600 amount-zero"
                     }`}
                   >
                     {sesion.status === "closed"
@@ -811,7 +811,7 @@ const salidasCaja = movimientosSesion
     Ventas con tarjeta
   </span>
 
-  <span className="font-semibold text-green-600">
+  <span data-amount-sign={Math.sign(totalVentasTarjeta)} className="font-semibold text-green-600">
     {formatoDinero(totalVentasTarjeta)}
   </span>
 </div>
@@ -835,6 +835,7 @@ const salidasCaja = movimientosSesion
         </span>
 
         <span
+          data-amount-sign={Math.sign(utilidadBruta)}
           className={`font-bold ${
             utilidadBruta >= 0
               ? "text-green-600"
@@ -888,7 +889,7 @@ const salidasCaja = movimientosSesion
             <div className="flex justify-between">
   <span>Entradas adicionales</span>
 
-  <strong className="text-green-600">
+  <strong data-amount-sign={Math.sign(entradasCaja)} className="text-green-600">
     +{formatoDinero(entradasCaja)}
   </strong>
 </div>
@@ -896,7 +897,7 @@ const salidasCaja = movimientosSesion
 <div className="flex justify-between">
   <span>Salidas de efectivo</span>
 
-  <strong className="text-red-600">
+  <strong data-amount-sign={Math.sign(salidasCaja)} className="text-red-600">
     -{formatoDinero(salidasCaja)}
   </strong>
 </div>
@@ -942,7 +943,7 @@ const salidasCaja = movimientosSesion
                         ? "text-red-600"
                         : Number(sesionSeleccionada.difference) > 0
                         ? "text-amber-600"
-                        : "text-green-600"
+                        : "text-green-600 amount-zero"
                     }
                   >
                     {formatoDinero(

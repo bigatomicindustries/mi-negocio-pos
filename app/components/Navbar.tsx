@@ -130,6 +130,7 @@ export default function Navbar() {
     router.refresh();
   }
 
+  const inSalesModule = !["/crm", "/mi-presupuesto", "/superadmin"].some(route => isCurrent(pathname, route));
   const topLinks: NavItem[] = [
     { href: "/", name: "Ventas", icon: "home" },
     { href: "/crm", name: "CRM", icon: "users" },
@@ -256,7 +257,7 @@ export default function Navbar() {
       <span className="pos-topbar-name" title={businessName}>{businessName}</span>
       <nav className="pos-top-links" aria-label="Accesos principales">
         {topLinks.map(item => <Link key={item.href} href={item.href} onClick={closeMobile}
-          aria-current={isCurrent(pathname, item.href) ? "page" : undefined}
+          aria-current={isCurrent(pathname, item.href) ? "page" : item.href === "/" && inSalesModule ? "location" : undefined}
           className="pos-top-link" title={item.name}>
           <Icon name={item.icon} /><span>{item.name}</span>
         </Link>)}
