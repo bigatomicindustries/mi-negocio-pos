@@ -275,7 +275,7 @@ function PersonalBudget({ owner }: { owner: string }) {
     <div hidden={view !== "Tarjetas"}>
       {data && <CreditIndicators cards={data.cards} today={today} />}
       <section className="panel">
-        {data ? <CardsPanel owner={owner} cards={data.cards.filter(card => !card.archived_at)} onSave={refresh} /> : loadStatus}
+        {data ? <CardsPanel owner={owner} cards={data.cards.filter(card => !card.archived_at)} onSave={refresh} today={today} /> : loadStatus}
       </section>
     </div>
     <section className="panel" hidden={view !== "Historial"}><h2>Historial de movimientos</h2>

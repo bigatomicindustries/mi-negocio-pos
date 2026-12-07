@@ -27,8 +27,41 @@ export function periodBounds(day: string, period: Period) {
 
 export type Entry = { id: string; kind: Kind; amount: number; category: string; occurred_at: string; concept: string; method: string; date_only: string | null; card_id: string | null; goal_id: string | null };
 export type Goal = { id: string; name: string; target: number; saved: number; completed_at: string | null; icon_key?: string | null; color_key?: string | null };
-export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_due_date?: string | null; payment_pending_amount?: number | null };
+export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null };
 export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number };
+
+// Recurring days are clamped to the last day of shorter months.
+function monthDay(month: string, day: number, offset = 0) {
+  const [year, m] = month.split("-").map(Number);
+  const base = new Date(Date.UTC(year, m - 1 + offset, 1));
+  const last = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() + 1, 0)).getUTCDate();
+  base.setUTCDate(Math.min(day, last));
+  return base.toISOString().slice(0, 10);
+}
+
+export function paymentCycle(cutoff: number | null, payment: number | null, today: string) {
+  if (cutoff == null || payment == null || !Number.isInteger(cutoff) || !Number.isInteger(payment) || cutoff < 1 || cutoff > 31 || payment < 1 || payment > 31) return null;
+  const month = today.slice(0, 7);
+  const cut = monthDay(month, cutoff);
+  const lastCut = cut <= today ? cut : monthDay(month, cutoff, -1);
+  const offset = payment > cutoff ? 0 : 1;
+  const due = monthDay(lastCut.slice(0, 7), payment, offset);
+  const nextDue = due >= today ? due : monthDay(lastCut.slice(0, 7), payment, offset + 1);
+  return { cutoff: lastCut, due, nextDue };
+}
+
+export function paymentRecordDate(card: Pick<Card, "payment_due_date" | "payment_day" | "cutoff_day">, cutoff: number | null, payment: number | null, today: string, newCycle: boolean) {
+  const cycle = paymentCycle(cutoff, payment, today);
+  if (!cycle) return null;
+  const previousDay = card.payment_day ?? (card.payment_due_date ? Number(card.payment_due_date.slice(8, 10)) : null);
+  // Preserve the statement date until the user explicitly changes its cycle or schedule.
+  if (card.payment_due_date && !newCycle && previousDay === payment && card.cutoff_day === cutoff) return card.payment_due_date;
+  return cycle.due;
+}
+
+export function paymentDateLabel(date: string) {
+  return new Date(date + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+}
 
 export function creditIndicators(cards: Card[], today: string) {
   const credit = cards.filter(card => card.card_type === "Crédito" && !card.archived_at);

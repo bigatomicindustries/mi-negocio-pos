@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareCashFlow, summarize, creditIndicators } from "../app/mi-presupuesto/budget.ts";
+import { compareCashFlow, summarize, creditIndicators, paymentCycle, paymentRecordDate } from "../app/mi-presupuesto/budget.ts";
 
 const entry = (kind, amount, date, category = kind) => ({
   kind, amount, date_only: date, occurred_at: date + "T12:00:00", category, method: "Efectivo", card_id: null,
@@ -94,4 +94,20 @@ test("indicadores de crédito excluyen débito y tarjetas archivadas, ponderan e
   const unknown = creditIndicators([{card_type:"Crédito", credit_limit:null, opening_available:100, available:50}], "2026-12-07");
   assert.equal(unknown.missingLimits,1);
   assert.equal(unknown.missingPayments,1);
+});
+
+test("vencimiento mensual sigue al corte, cruza de año y ajusta meses cortos", () => {
+  assert.deepEqual(paymentCycle(5,22,"2026-12-07"),{cutoff:"2026-12-05",due:"2026-12-22",nextDue:"2026-12-22"});
+  assert.deepEqual(paymentCycle(5,22,"2026-12-02"),{cutoff:"2026-11-05",due:"2026-11-22",nextDue:"2026-12-22"});
+  assert.deepEqual(paymentCycle(25,5,"2026-12-27"),{cutoff:"2026-12-25",due:"2027-01-05",nextDue:"2027-01-05"});
+  assert.equal(paymentCycle(5,31,"2027-02-07").due,"2027-02-28");
+  assert.equal(paymentCycle(5,31,"2028-02-07").due,"2028-02-29");
+  assert.equal(paymentCycle(31,5,"2027-02-28").due,"2027-03-05");
+  assert.equal(paymentCycle(5,5,"2026-12-07").due,"2027-01-05");
+  assert.equal(paymentCycle(0,22,"2026-12-07"),null);
+  assert.equal(paymentCycle(5,32,"2026-12-07"),null);
+  const card={cutoff_day:5,payment_day:22,payment_due_date:"2026-11-22"};
+  assert.equal(paymentRecordDate(card,5,22,"2026-12-07",false),"2026-11-22");
+  assert.equal(paymentRecordDate(card,5,22,"2026-12-07",true),"2026-12-22");
+  assert.equal(paymentRecordDate(card,5,24,"2026-12-07",false),"2026-12-24");
 });
