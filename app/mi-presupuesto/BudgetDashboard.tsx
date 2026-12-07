@@ -1,4 +1,4 @@
-import { compareCashFlow, dailySpending, localDate, money, monthlyIndicators, summarize, type Entry, type Period } from "./budget";
+import { compareCashFlow, dailySpending, localDate, money, monthlyIndicators, summarize, type Card, type Entry, type Period } from "./budget";
 
 const categoryColors: Record<string, string> = {
   Alimentos: "#6561d9", Transporte: "#10998e", Entretenimiento: "#eea124",
@@ -154,17 +154,19 @@ function DailySpendingChart({ entries, today, loading, onRetry }: {
   </section>;
 }
 
-export default function BudgetDashboard({ entries, period, day, monthlyEntries, monthlyLoading, onRetryMonth, dailyEntries, dailyLoading, today }: DashboardProps & {
+export default function BudgetDashboard({ entries, cards, period, day, monthlyEntries, monthlyLoading, onRetryMonth, dailyEntries, dailyLoading, today }: DashboardProps & {
+  cards: Card[];
   monthlyEntries: Entry[] | null; monthlyLoading: boolean; onRetryMonth: () => void;
   dailyEntries: Entry[] | null; dailyLoading: boolean; today: string;
 }) {
-  const totals = summarize(entries);
+  const totals = summarize(entries, cards);
   return <>
     <dl className="budget-metrics">{metrics.map(metric => <div className={`metric metric-${metric.key}`} key={metric.key}>
       <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={metric.icon} /></svg>
         {metric.label}</dt>
       <dd>{money(totals[metric.key])}</dd>
+      {metric.key === "available" && <span className="sr-only">Solo movimientos en efectivo y tarjetas de débito identificadas.</span>}
     </div>)}</dl>
     <MonthlyIndicators entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
     <div className="budget-charts">

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { compareCashFlow, summarize } from "../app/mi-presupuesto/budget.ts";
 
 const entry = (kind, amount, date, category = kind) => ({
-  kind, amount, date_only: date, occurred_at: date + "T12:00:00", category,
+  kind, amount, date_only: date, occurred_at: date + "T12:00:00", category, method: "Efectivo", card_id: null,
 });
 
 test("el mes respeta las fechas sin hora, los centavos y el último día bisiesto", () => {
@@ -17,7 +17,7 @@ test("el mes respeta las fechas sin hora, los centavos y el último día bisiest
   assert.deepEqual(groups.map(group => [group.label, group.income, group.expense]), [
     ["1–7", 0.3, 0], ["8–14", 0, 5.81], ["15–21", 0, 0], ["22–28", 0, 0], ["29", 0, 3.19],
   ]);
-  const totals = summarize(entries);
+  const totals = summarize(entries, []);
   assert.equal(totals.available, -10.7);
   assert.deepEqual(totals.ranking, [{ name: "Hogar", amount: 9, percent: 100 }]);
 });
@@ -41,4 +41,34 @@ test("el día y los trimestres comparan ingresos y gastos sin incluir el ahorro"
   const year = compareCashFlow(entries, "2026-04-01", "Año");
   assert.deepEqual(year.map(group => [group.income, group.expense]), [[0,40], [80,0], [0,0], [0,10]]);
   assert.ok(compareCashFlow([], "2026-04-01", "Mes").every(group => !group.income && !group.expense));
+});
+
+test("disponible solo incluye efectivo y débito, sin alterar ingresos, gastos ni ahorro", () => {
+  const date = "2026-12-07";
+  const cards = [
+    { id: "debit", card_type: "Débito" },
+    { id: "credit", card_type: "Crédito" },
+    { id: "archived-debit", card_type: "Débito", archived_at: "2026-12-01" },
+    { id: "archived-credit", card_type: "Crédito", archived_at: "2026-12-01" },
+  ];
+  const movements = [
+    entry("Ingreso", 1300, date),
+    entry("Gasto", 100, date),
+    entry("Ahorro", 50, date),
+    { ...entry("Gasto", 200, date), method: "Tarjeta", card_id: "debit" },
+    { ...entry("Gasto", 800, date), method: "Tarjeta", card_id: "credit" },
+    { ...entry("Gasto", 300, date), method: "Transferencia", concept: "Abono tarjeta de crédito" },
+    { ...entry("Ingreso", 70, date), method: "Transferencia" },
+    { ...entry("Gasto", 10, date), method: "Tarjeta", card_id: "archived-debit" },
+    { ...entry("Gasto", 40, date), method: "Tarjeta", card_id: "archived-credit" },
+    { ...entry("Gasto", 20, date), method: "Tarjeta" },
+    { ...entry("Gasto", 30, date), method: "Tarjeta", card_id: "unknown" },
+  ];
+  const totals = summarize(movements, cards);
+  assert.equal(totals.available, 940);
+  assert.equal(totals.income, 1370);
+  assert.equal(totals.expense, 1500);
+  assert.equal(totals.savings, 50);
+  assert.equal(summarize([], cards).available, 0);
+  assert.equal(summarize([movements[4], movements[5], movements[6]], cards).available, 0);
 });

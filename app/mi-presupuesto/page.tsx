@@ -209,7 +209,7 @@ function PersonalBudget({ owner }: { owner: string }) {
           goals={result?.data?.goals.filter(goal => !goal.completed_at) ?? []} owner={owner} onSave={refresh} />
       </div>
       {periodControls}
-      {data ? <BudgetDashboard entries={data.entries} period={period} day={day}
+      {data ? <BudgetDashboard entries={data.entries} cards={data.cards} period={period} day={day}
         monthlyEntries={needsMonth ? monthlyResult?.key === monthKey ? monthlyResult.entries : null : data.entries}
         monthlyLoading={needsMonth && monthlyResult?.key !== monthKey} onRetryMonth={refresh}
         dailyEntries={dailyResult?.key === dailyKey ? dailyResult.entries : null}

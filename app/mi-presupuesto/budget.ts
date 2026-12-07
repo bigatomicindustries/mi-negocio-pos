@@ -30,17 +30,22 @@ export type Goal = { id: string; name: string; target: number; saved: number; co
 export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null };
 export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number };
 
-export function summarize(entries: Entry[]) {
+export function summarize(entries: Entry[], cards: Pick<Card, "id" | "card_type">[]) {
+  const debitCards = new Set(cards.filter(card => card.card_type === "Débito").map(card => card.id));
+  let availableCents = 0;
   const totals = { Gasto: 0, Ingreso: 0, Ahorro: 0 };
   const spending = new Map<string, number>();
   for (const entry of entries) {
     const cents = Math.round(entry.amount * 100);
     totals[entry.kind] += cents;
+    // Only cash and identified debit cards affect this period’s available amount.
+    const liquid = entry.card_id ? entry.method === "Tarjeta" && debitCards.has(entry.card_id) : entry.method === "Efectivo";
+    if (liquid) availableCents += entry.kind === "Ingreso" ? cents : -cents;
     if (entry.kind === "Gasto") spending.set(entry.category, (spending.get(entry.category) ?? 0) + cents);
   }
   return {
     expense: totals.Gasto / 100, income: totals.Ingreso / 100, savings: totals.Ahorro / 100,
-    available: (totals.Ingreso - totals.Gasto - totals.Ahorro) / 100,
+    available: availableCents / 100,
     ranking: Array.from(spending).sort((a, b) => b[1] - a[1]).map(([name, cents]) => ({
       name, amount: cents / 100, percent: cents * 100 / totals.Gasto,
     })),
