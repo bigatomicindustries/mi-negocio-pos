@@ -287,8 +287,8 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .bank-face-bottom { font-size:.72rem; flex-wrap:wrap; }
 .budget .bank-preview { border-top:1px solid #e2e8f0; margin-top:1rem; padding-top:.85rem; }
 .budget .bank-preview > small { margin-bottom:.5rem; }
-.budget .personal-cards article.styled-bank-card { aspect-ratio:auto; padding:.65rem; background:#fff; border-color:#e2e8f0; gap:.75rem; }
-.budget .styled-bank-card .card-amounts,.budget .styled-bank-card > div:last-child { padding:0 .35rem; }
+.budget .personal-cards article.styled-bank-card { aspect-ratio:auto; padding:0; background:transparent; border:0; border-radius:.85rem; gap:0; }
+.budget .styled-bank-card .bank-face { flex:1; }
 .budget .styled-bank-card .card-open { z-index:2; }
 .budget .card-editor fieldset { min-width:0; }
 
@@ -360,7 +360,7 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 /* Separate card inspection and editing actions. */
 .budget .styled-bank-card .bank-face-top { padding-right:1.5rem; min-height:1.65rem; }
 .budget .styled-bank-card .bank-face-top svg { display:none; }
-.budget .styled-bank-card .card-edit-shortcut { position:absolute; z-index:3; top:1.25rem; right:1.25rem; display:grid; place-items:center; width:2rem; height:2rem; padding:0; border:1px solid #ffffff60; border-radius:.55rem; background:#ffffffeb; color:#334155; }
+.budget .styled-bank-card .card-edit-shortcut { position:absolute; z-index:3; top:.65rem; right:.65rem; display:grid; place-items:center; width:2rem; height:2rem; padding:0; border:1px solid #ffffff60; border-radius:.55rem; background:#ffffffeb; color:#334155; }
 .budget .styled-bank-card .card-edit-shortcut:hover { background:white; color:#047857; }
 .budget .styled-bank-card .card-edit-shortcut:focus-visible { outline:2px solid #16a34a; outline-offset:2px; }
 .budget .card-activity-dialog { width:min(48rem,calc(100% - 1.5rem)); max-height:90dvh; padding:0; overflow:hidden; box-shadow:0 20px 60px #0f172a33; }
@@ -382,3 +382,14 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .card-activity-empty { padding:1.2rem .6rem; color:#64748b; }
 .budget .card-activity-pagination { margin-top:1rem; }
 @media(min-width:620px) { .budget .card-activity-summary { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
+
+/* Compact cards: the bank face is the entire tile. */
+.budget .bank-face.bank-face-compact { display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto 1fr auto auto; align-items:center; gap:.85rem .75rem; min-height:10.5rem; padding:1rem; }
+.budget .bank-face-compact .bank-face-top,.budget .bank-face-compact .bank-face-bottom,.budget .bank-face-compact .bank-face-progress { grid-column:1/-1; }
+.budget .bank-face-compact .bank-face-top { padding-right:2rem; }
+.budget .bank-face-compact .bank-face-balance { min-width:0; text-align:right; }
+.budget .bank-face-compact .bank-face-balance strong { font-size:clamp(1rem,2vw,1.45rem); }
+.budget .personal-cards .bank-face-progress { appearance:none; display:block; width:100%; height:.38rem; margin:0; border:0; border-radius:999px; overflow:hidden; background:rgba(148,163,184,.4); }
+.budget .personal-cards .bank-face-progress::-webkit-progress-bar { background:rgba(148,163,184,.4); border-radius:999px; }
+.budget .personal-cards .bank-face-progress::-webkit-progress-value { background:#39d294; border-radius:999px; }
+.budget .personal-cards .bank-face-progress::-moz-progress-bar { background:#39d294; border-radius:999px; }

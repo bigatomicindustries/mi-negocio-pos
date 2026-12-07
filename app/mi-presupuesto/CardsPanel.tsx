@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import CardEditor from "./CardEditor";
 import CardActivity from "./CardActivity";
 import { BankSelect, CardColorPicker, CardFace, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
-import { money, paymentCycle, paymentDateLabel, type Card } from "./budget";
+import { paymentCycle, type Card } from "./budget";
 
 function isCardBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
   if (event.target !== event.currentTarget) return false;
@@ -13,27 +13,16 @@ function isCardBackdrop(event: { currentTarget: HTMLDialogElement; target: Event
   return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
 }
 
-function CardTile({ card, onEdit, onOpen, today }: { card: Card; onEdit: () => void; onOpen: () => void; today: string }) {
-  const credit = card.card_type === "Crédito";
-  const cycle = credit ? paymentCycle(card.cutoff_day, card.payment_day ?? null, today) : null;
+function CardTile({ card, onEdit, onOpen }: { card: Card; onEdit: () => void; onOpen: () => void }) {
   const total = card.credit_limit ?? card.opening_available;
   const used = (Math.round(total * 100) - Math.round(card.available * 100)) / 100;
   const percent = total > 0 ? Math.min(100, Math.max(0, 100 * card.available / total)) : used === 0 ? 100 : 0;
-  const baseLabel = credit ? (card.credit_limit == null ? "Crédito inicial registrado" : "Límite de crédito") : "Saldo inicial";
   return <article className="styled-bank-card">
     <button type="button" className="card-open" aria-label={`Ver movimientos de ${card.name}`} aria-haspopup="dialog" onClick={onOpen} />
     <button type="button" className="card-edit-shortcut" aria-label={`Editar tarjeta ${card.name}`} title="Editar tarjeta" aria-haspopup="dialog" onClick={onEdit}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 4 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>
     </button>
-    <CardFace name={card.name} bank={bankFor(card.name,card.bank_id).id} color={colorFor(card.color_id)} type={card.card_type} available={card.available} cutoff={card.cutoff_day} />
-    <div className="card-amounts">
-      <div><small>{baseLabel}</small><strong>{money(total)}</strong></div>
-      <div><small>Utilizado</small><strong>{money(used)}</strong></div>
-    </div>
-    {cycle && <small>Próximo vencimiento: {paymentDateLabel(cycle.nextDue)}{card.payment_due_date && (card.payment_pending_amount ?? 0) > 0 && card.payment_due_date < today && <> · Pago vencido: {paymentDateLabel(card.payment_due_date)}</>}</small>}
-    <div><div className="row"><span>Disponible</span><b>{money(card.available)}</b></div>
-      <progress aria-label={`Disponible de ${card.name}`} value={percent} max={100} />
-    </div>
+    <CardFace name={card.name} bank={bankFor(card.name,card.bank_id).id} color={colorFor(card.color_id)} type={card.card_type} available={card.available} cutoff={card.cutoff_day} availabilityPercent={percent} />
   </article>;
 }
 
@@ -141,7 +130,7 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
       </fieldset></form>
       </div>
     </dialog>
-    <div className="personal-cards">{cards.map(card => <CardTile key={card.id} card={card} today={today} onOpen={() => setActivityId(card.id)} onEdit={() => setEditing(card)} />)}</div>
+    <div className="personal-cards">{cards.map(card => <CardTile key={card.id} card={card} onOpen={() => setActivityId(card.id)} onEdit={() => setEditing(card)} />)}</div>
     {activityCard && <CardActivity key={activityCard.id} card={activityCard} owner={owner} today={today} onClose={() => setActivityId(null)} />}
     {editing && <CardEditor card={editing} owner={owner} today={today} onClose={() => setEditing(null)} onSave={onSave} />}
   </>;

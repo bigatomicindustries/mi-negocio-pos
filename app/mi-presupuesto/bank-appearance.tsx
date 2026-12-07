@@ -50,12 +50,13 @@ export function CardColorPicker({bank,color,onColor}: {bank: BankId; color: Card
     </div>
   </>;
 }
-export function CardFace({name,bank,color,type,available,cutoff,children}: {name:string;bank:BankId;color:CardColorId|null;type:"Crédito"|"Débito";available:number;cutoff?:number|null;children?:React.ReactNode}) {
-  return <div className="bank-face" style={cardStyle(bank,color)}>
+export function CardFace({name,bank,color,type,available,cutoff,children,availabilityPercent}: {name:string;bank:BankId;color:CardColorId|null;type:"Crédito"|"Débito";available:number;cutoff?:number|null;children?:React.ReactNode;availabilityPercent?:number}) {
+  return <div className={"bank-face" + (availabilityPercent !== undefined ? " bank-face-compact" : "")} style={cardStyle(bank,color)}>
     <div className="bank-decoration" aria-hidden="true"/>
     <div className="bank-face-top"><strong>{name || bankFor("",bank).name}</strong><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg></div>
     <div className="bank-chip" aria-hidden="true"><i/><i/><i/></div>
     <div className="bank-face-balance"><small>{type==="Crédito"?"Crédito disponible":"Saldo disponible"}</small><strong>{money(available)}</strong></div>
+    {availabilityPercent !== undefined && <progress className="bank-face-progress" aria-label={`Disponibilidad de ${name || bankFor("",bank).name}`} value={availabilityPercent} max={100} />}
     <div className="bank-face-bottom"><span>{bankFor("",bank).name} · {type}</span>{cutoff!=null&&<span>Corte: día {cutoff}</span>}</div>
     {children}
   </div>;
