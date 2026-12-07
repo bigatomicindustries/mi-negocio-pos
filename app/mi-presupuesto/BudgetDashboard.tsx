@@ -1,9 +1,9 @@
 import { compareCashFlow, dailySpending, localDate, money, monthlyIndicators, summarize, type Card, type Entry, type Period } from "./budget";
 
 const categoryColors: Record<string, string> = {
-  Alimentos: "#6561d9", Transporte: "#10998e", Entretenimiento: "#eea124",
-  "Cuidado personal": "#d74792", Salud: "#4a86ca", Hogar: "#a17a42",
-  Suscripciones: "#a65fd1", Ropa: "#4f9050", Otros: "#8291a6",
+  Alimentos: "var(--chart-food)", Transporte: "var(--chart-transport)", Entretenimiento: "var(--chart-leisure)",
+  "Cuidado personal": "var(--chart-care)", Salud: "var(--chart-health)", Hogar: "var(--chart-home)",
+  Suscripciones: "var(--chart-subscriptions)", Ropa: "var(--chart-clothing)", Otros: "var(--chart-other)",
 };
 
 const metrics = [
@@ -124,8 +124,8 @@ function DailySpendingChart({ entries, today, loading, onRetry }: {
     </div>
     {info ? <>
       <dl className="daily-stats">
-        <div><dt>Promedio diario</dt><dd>{money(info.average)}</dd><small>Incluye días sin gastos</small></div>
-        <div><dt>Día con mayor gasto</dt><dd>{money(info.peak)}</dd><small>{peaks.length ? peaks.map(d => d.date === today ? "Hoy" : dateLabel(d.date)).join(" · ") : "Sin gastos registrados"}</small></div>
+        <div><dt>Promedio diario</dt><dd>{money(info.average)}</dd><dd className="contents"><small>Incluye días sin gastos</small></dd></div>
+        <div><dt>Día con mayor gasto</dt><dd>{money(info.peak)}</dd><dd className="contents"><small>{peaks.length ? peaks.map(d => d.date === today ? "Hoy" : dateLabel(d.date)).join(" · ") : "Sin gastos registrados"}</small></dd></div>
       </dl>
       <div className="daily-scroll" tabIndex={0} role="region" aria-label="Gráfica de gastos de los últimos siete días">
         <div className="daily-plot" aria-hidden="true">
@@ -165,8 +165,8 @@ export default function BudgetDashboard({ entries, cards, period, day, monthlyEn
       <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={metric.icon} /></svg>
         {metric.label}</dt>
-      <dd>{money(totals[metric.key])}</dd>
-      {metric.key === "available" && <span className="sr-only">Solo movimientos en efectivo y tarjetas de débito identificadas.</span>}
+      <dd>{money(totals[metric.key])}
+      {metric.key === "available" && <span className="sr-only">Solo movimientos en efectivo y tarjetas de débito identificadas.</span>}</dd>
     </div>)}</dl>
     <MonthlyIndicators entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
     <div className="budget-charts">

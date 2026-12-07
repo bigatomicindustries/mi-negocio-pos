@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -656,7 +657,7 @@ export default function TableroComercialPage() {
                 const clave = a.demo_request_id ? "demo:" + a.demo_request_id : "lead:" + a.lead_id;
                 return (
                   <li key={a.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:gap-4 sm:px-6">
-                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-lg text-emerald-700">↗</span>
+                    <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-lg text-emerald-700"><ActionIcon name="arrow-up-right" /></span>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-bold text-slate-900">{nombresActividad[a.tipo] ?? a.tipo} <span className="font-normal text-slate-400">·</span> {nombres[clave] ?? "Prospecto"}</p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{a.detalle}</p>

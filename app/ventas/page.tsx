@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useMemo, useState } from "react";
 
 import { imprimirTicket } from "@/lib/imprimirTicket";
@@ -792,7 +793,7 @@ ${formatoDinero(subtotal)}`;
                 <div className="p-10 text-center">
 
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-xl">
-                    🛒
+                    <ActionIcon name="shopping-cart" />
                   </div>
 
                   <p className="mt-4 font-medium">
@@ -998,7 +999,7 @@ ${formatoDinero(subtotal)}`;
       className="flex w-full items-center justify-between rounded-2xl bg-slate-900 px-5 py-4 text-white shadow-2xl"
     >
       <div className="flex items-center gap-3">
-        <span className="text-xl">🛒</span>
+        <span className="text-xl"><ActionIcon name="shopping-cart" /></span>
 
         <div className="text-left">
           <p className="font-semibold">
@@ -1247,7 +1248,7 @@ ${formatoDinero(subtotal)}`;
         : "border-slate-200 bg-white hover:bg-slate-50"
     }`}
   >
-    <div className="text-xl">💵</div>
+    <div className="text-xl"><ActionIcon name="banknote" /></div>
 
     <p className="mt-2 font-semibold text-slate-900">
       Efectivo
@@ -1272,7 +1273,7 @@ ${formatoDinero(subtotal)}`;
         : "border-slate-200 bg-white hover:bg-slate-50"
     }`}
   >
-    <div className="text-xl">💳</div>
+    <div className="text-xl"><ActionIcon name="credit-card" /></div>
 
     <p className="mt-2 font-semibold text-slate-900">
       Tarjeta
@@ -1301,7 +1302,7 @@ ${formatoDinero(subtotal)}`;
         : ""
     }`}
   >
-    <div className="text-xl">🏦</div>
+    <div className="text-xl"><ActionIcon name="landmark" /></div>
 
     <p className="mt-2 font-semibold text-slate-900">
       Transferencia

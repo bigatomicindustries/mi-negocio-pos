@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -972,7 +973,7 @@ const transferenciaValida =
         <div className="mx-auto max-w-7xl">
           <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-xl">
-              🔒
+              <ActionIcon name="lock-keyhole" />
             </div>
 
             <h1 className="mt-5 text-2xl font-bold text-slate-900">

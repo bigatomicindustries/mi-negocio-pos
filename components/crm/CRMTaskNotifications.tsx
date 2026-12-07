@@ -1,4 +1,5 @@
 "use client";
+import ActionIcon from "@/components/ActionIcon";
 import {useState} from "react";
 import Link from "next/link";
 type Task={id:string;oportunidad_id:string;titulo:string;vence_at:string;completada_at:string|null};
@@ -14,7 +15,7 @@ export default function CRMTaskNotifications({tasks,opportunities,onRefresh,load
  const name=(id:string)=>opportunities.find(o=>o.id===id)?.titulo||"Oportunidad";
  return <section className="relative">
   <div className="flex flex-wrap items-center gap-2">
-   <button type="button" aria-expanded={open} aria-controls="crm-notifications-panel" onClick={()=>setOpen(!open)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:border-emerald-400"><span aria-hidden="true">🔔</span> Recordatorios {alerts.length>0&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{alerts.length}</span>}</button>
+   <button type="button" aria-expanded={open} aria-controls="crm-notifications-panel" onClick={()=>setOpen(!open)} className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 shadow-sm hover:border-emerald-400"><span aria-hidden="true"><ActionIcon name="bell" /></span> Recordatorios {alerts.length>0&&<span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">{alerts.length}</span>}</button>
    <button type="button" disabled={loading} onClick={onRefresh} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 disabled:opacity-50">{loading?"Actualizando…":"Actualizar"}</button>
   </div>
   {open&&<div id="crm-notifications-panel" className="mt-3 w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

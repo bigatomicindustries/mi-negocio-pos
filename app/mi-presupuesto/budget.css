@@ -317,7 +317,7 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .daily-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; margin:1.25rem 0 .5rem; }
 .budget .daily-stats > div { min-width:0; padding:.85rem 1rem; background:var(--pos-secondary, #f5f7f9); border-radius:.75rem; }
 .budget .daily-stats dt { font-size:.85rem; color:var(--muted); }
-.budget .daily-stats dd { margin:.35rem 0; font-weight:700; font-size:clamp(1.2rem,2.5vw,1.65rem); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .daily-stats dd:not(.contents) { margin:.35rem 0; font-weight:700; font-size:clamp(1.2rem,2.5vw,1.65rem); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .budget .daily-stats small { font-size:.78rem; color:var(--muted); }
 .budget .daily-scroll { overflow-x:auto; padding:1.5rem .15rem 0; }
 .budget .daily-plot { display:flex; gap:.8rem; height:clamp(10rem,20vw,14rem); min-width:25rem; margin:0 .2rem 3.1rem 0; }
@@ -395,3 +395,55 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .personal-cards .bank-face-progress::-webkit-progress-bar { background:rgba(148,163,184,.4); border-radius:999px; }
 .budget .personal-cards .bank-face-progress::-webkit-progress-value { background:#39d294; border-radius:999px; }
 .budget .personal-cards .bank-face-progress::-moz-progress-bar { background:#39d294; border-radius:999px; }
+
+:root[data-theme="dark"] .budget {
+  --expense: var(--pos-info);
+  --income: var(--pos-success);
+  & :is(.panel, .metric, .cash-balance) {
+    border: 1px solid var(--pos-border);
+    border-radius: 1rem;
+    background: var(--pos-surface);
+    color: var(--foreground);
+    box-shadow: none;
+  }
+  & .metric dd { font-variant-numeric: tabular-nums; font-weight: 600; }
+  & .metric-available :is(dt, small) { color: var(--pos-muted); }
+  & .metric-available svg { background: var(--pos-secondary); color: var(--pos-accent); }
+  & .credit-debt dd { color: var(--foreground); }
+  & .budget-home { --income: var(--pos-success); --expense: var(--pos-info); }
+  & .choices button[aria-pressed=true] { background: var(--pos-primary-soft); color: var(--pos-accent); }
+  & .primary { background: var(--pos-primary); color: var(--pos-primary-text); }
+  & .primary:hover:not(:disabled) { background: var(--pos-primary-hover); }
+  & .editor-actions button.danger { background: var(--pos-danger-surface); color: var(--pos-error); }
+  & .goal-check { color: var(--pos-accent); background: var(--pos-primary-soft); }
+  & .goal-icon-grid button[aria-pressed=true], & .goal-icon-badge {
+    background: var(--pos-secondary); color: var(--pos-accent);
+  }
+  & .daily-bar.daily-peak, & .daily-legend i.daily-peak-key { background: var(--pos-warning); }
+  & .daily-average-line, & .daily-legend i.daily-average-key { border-color: var(--pos-info); }
+  & .card-editor::backdrop { background: var(--pos-overlay); }
+}
+
+/* The legend and the ring share category tokens. Amounts and labels identify every slice. */
+.budget {
+  --chart-food: #6561d9;
+  --chart-transport: #10998e;
+  --chart-leisure: #eea124;
+  --chart-care: #d74792;
+  --chart-health: #4a86ca;
+  --chart-home: #a17a42;
+  --chart-subscriptions: #a65fd1;
+  --chart-clothing: #4f9050;
+  --chart-other: #8291a6;
+}
+:root[data-theme="dark"] .budget {
+  --chart-food: var(--pos-info);
+  --chart-transport: var(--pos-success);
+  --chart-leisure: var(--pos-warning);
+  --chart-care: var(--pos-error);
+  --chart-health: var(--pos-info);
+  --chart-home: var(--pos-muted);
+  --chart-subscriptions: var(--pos-accent);
+  --chart-clothing: var(--pos-primary);
+  --chart-other: var(--pos-muted);
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -316,7 +317,7 @@ export default function IntegracionesPage() {
               <div className="min-w-0">
                 <div className="flex items-center gap-3">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-xl">
-                    💳
+                    <ActionIcon name="credit-card" />
                   </div>
 
                   <div>
