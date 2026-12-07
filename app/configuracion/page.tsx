@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { isBusinessPlan } from "@/lib/branch-plan";
 import PaymentSettings from "./pagos/PaymentSettings";
 
+import { nextTheme, normalizeTheme, selectTheme, subscribeTheme, themeLabels } from "@/lib/pos-theme";
+
 const icons = {
+  theme:"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 3v18",
   store:"M3 10l2-6h14l2 6M3 10v2a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0v-2H3M5 15v6h14v-6M10 21v-5h4v5",
   users:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8",
   device:"M6 2h12v20H6zM10 18h4",
@@ -24,6 +27,21 @@ function CardBody({icon,title,description}:{icon:keyof typeof icons;title:string
 }
 function SettingsCard({href,icon,title,description}:{href:string;icon:keyof typeof icons;title:string;description:string}) {
   return <Link href={href} className={cardStyle}><CardBody icon={icon} title={title} description={description}/></Link>;
+}
+
+function ThemeCard() {
+  const preference = useSyncExternalStore(
+    subscribeTheme,
+    () => normalizeTheme(document.documentElement.dataset.themePreference),
+    () => "auto" as const,
+  );
+  const next = nextTheme[preference];
+  return (
+    <button type="button" className={cardStyle} onClick={() => selectTheme(next)}>
+      <CardBody icon="theme" title={`Tema del POS · ${themeLabels[preference]}`}
+        description={`Cambiar a ${themeLabels[next]}. Se guarda en este navegador.`} />
+    </button>
+  );
 }
 
 export default function ConfiguracionPage() {
@@ -64,6 +82,10 @@ export default function ConfiguracionPage() {
         <div className={settingsGrid}>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={() => {setPaymentNotice("");setPaymentsOpen(true);}}><CardBody icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/></button>
         </div>
+      </section>
+      <section aria-labelledby="settings-appearance">
+        <h2 id="settings-appearance" className="mb-4 text-lg font-semibold text-slate-900">Apariencia</h2>
+        <div className={settingsGrid}><ThemeCard /></div>
       </section>
       {admin && <section aria-labelledby="settings-plan"><h2 id="settings-plan" className="mb-4 text-lg font-semibold text-slate-900">Suscripción</h2><div className={settingsGrid}><SettingsCard href="/plan" icon="plan" title="Plan y uso" description="Consulta tu suscripción, límites y uso de recursos."/></div></section>}
     </div>

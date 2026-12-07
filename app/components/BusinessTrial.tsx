@@ -42,7 +42,7 @@ export function BusinessTrial({ children }: { children: ReactNode }) {
   return <Trial.Provider value={{ endsAt, days }}>
     {expired && <aside className="bg-amber-100 px-5 py-3 text-center text-amber-950">Tu prueba terminó. Puedes consultar y descargar tus datos. {perfil?.role === "admin" && <Link href="/plan" className="font-semibold underline">Contrata un plan para volver a operar.</Link>}</aside>}
     {children}
-    {welcome && <dialog ref={dialog} onClose={() => setWelcome(false)} aria-labelledby="trial-title" className="fixed inset-0 m-auto w-[min(92vw,30rem)] overflow-hidden rounded-3xl bg-white p-8 text-center text-slate-900 backdrop:bg-slate-950/50">
+    {welcome && <dialog ref={dialog} onClose={() => setWelcome(false)} aria-labelledby="trial-title" className="fixed inset-0 m-auto w-[min(92vw,30rem)] overflow-hidden rounded-3xl bg-white p-8 text-center text-slate-900 backdrop:bg-(--pos-overlay-color)/50">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">{Array.from({length:36}, (_,i) => <i key={i} className="trial-confetti" style={{left:(i*37%100)+"%", backgroundColor:["#168354","#e59c35","#56a5ce","#c46bb3"][i%4],animationDelay:(i%7)*0.06+"s"}} />)}</div>
       <button className="absolute right-4 top-2 text-2xl" aria-label="Cerrar bienvenida" onClick={() => dialog.current?.close()}>×</button>
       <div aria-hidden="true" className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-emerald-100 text-3xl text-emerald-700">✓</div>

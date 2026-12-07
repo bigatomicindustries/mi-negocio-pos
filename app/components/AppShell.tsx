@@ -87,7 +87,7 @@ return (
       {children}
 
       {mostrarBloqueoSuscripcion && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-(--pos-overlay-color)/50 p-4 backdrop-blur-sm">
           <div className="w-full max-w-xl rounded-2xl border border-amber-200 bg-white p-8 shadow-2xl">
             <h1 className="text-2xl font-bold text-slate-900">
               Tu suscripción no permite operar

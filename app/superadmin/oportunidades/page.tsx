@@ -110,7 +110,7 @@ export default function OportunidadesPage(){
     </label>
     <button ref={openButtonRef} type="button" onClick={openNew} className="shrink-0 rounded-xl bg-emerald-600 px-5 py-3 font-bold text-white transition hover:bg-emerald-700">+ Nueva oportunidad</button>
    </section>
-   {showCreate&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-6" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm();}}>
+   {showCreate&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-(--pos-overlay-color)/65 p-3 sm:p-6" onMouseDown={e=>{if(e.target===e.currentTarget)closeForm();}}>
     <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="create-opportunity-title" className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7">
      <div className="mb-5 flex items-center justify-between gap-3">
       <h2 id="create-opportunity-title" className="text-xl font-bold">{editingId?"Editar oportunidad":"Nueva oportunidad"}</h2>

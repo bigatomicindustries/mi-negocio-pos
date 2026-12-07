@@ -41,3 +41,128 @@ html:has(#comparador-planes[open]) {
   .trial-confetti { position: absolute; top: -12px; height: 10px; width: 5px; animation: trial-fall 1.5s ease-in both; }
   @keyframes trial-fall { from { transform: translateY(-10px) rotate(0); } to { transform: translateY(420px) rotate(320deg); opacity: 0; } }
 }
+
+/* Tailwind utilities inherit this palette across routes, dialogs and state variants. */
+:root { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0B1510;
+  --foreground: #F3FAF5;
+  --foreground-dark: var(--foreground);
+  --budget-loss: #FFA1A1;
+  --budget-info: #B7BAFF;
+  --pos-surface: #15251A;
+  --pos-secondary: #1D3023;
+  --pos-border: #304638;
+  --pos-muted: #A3B9AA;
+  --pos-primary: #22C55E;
+  --pos-primary-text: #052E16;
+  --pos-success: #86EFAC;
+  --pos-warning: #F59E0B;
+  --pos-error: #EF4444;
+  --pos-overlay: #000000;
+
+  --color-white: var(--pos-surface);
+  --color-slate-50: var(--background);
+  --color-slate-100: var(--pos-secondary);
+  --color-slate-200: var(--pos-border);
+  --color-slate-300: #566F5F;
+  --color-slate-400: #90A998;
+  --color-slate-500: var(--pos-muted);
+  --color-slate-600: #BDD0C2;
+  --color-slate-700: #D6E5DA;
+  --color-slate-800: var(--foreground);
+  --color-slate-900: var(--foreground);
+  --color-slate-950: var(--foreground);
+
+  --color-emerald-50: var(--pos-secondary);
+  --color-emerald-100: #213E2C;
+  --color-emerald-200: #31583E;
+  --color-emerald-300: #437952;
+  --color-emerald-400: #4ADE80;
+  --color-emerald-500: var(--pos-primary);
+  --color-emerald-600: var(--pos-primary);
+  --color-emerald-700: #58DA84;
+  --color-emerald-800: var(--pos-success);
+  --color-emerald-900: var(--pos-success);
+  --color-emerald-950: var(--pos-success);
+  --color-green-50: var(--pos-secondary);
+  --color-green-100: #213E2C;
+  --color-green-200: #31583E;
+  --color-green-300: #437952;
+  --color-green-400: #4ADE80;
+  --color-green-500: var(--pos-primary);
+  --color-green-600: var(--pos-primary);
+  --color-green-700: #58DA84;
+  --color-green-800: var(--pos-success);
+  --color-green-900: var(--pos-success);
+  --color-green-950: var(--pos-success);
+  --color-red-50: #321D21;
+  --color-red-100: #44232A;
+  --color-red-200: #80404A;
+  --color-red-300: #80404A;
+  --color-red-400: var(--pos-error);
+  --color-red-500: var(--pos-error);
+  --color-red-600: var(--pos-error);
+  --color-red-700: #FFA1A1;
+  --color-red-800: #FFA1A1;
+  --color-rose-50: #321D21;
+  --color-rose-100: #44232A;
+  --color-rose-200: #80404A;
+  --color-rose-300: #80404A;
+  --color-rose-400: var(--pos-error);
+  --color-rose-500: var(--pos-error);
+  --color-rose-600: var(--pos-error);
+  --color-rose-700: #FFA1A1;
+  --color-rose-800: #FFA1A1;
+  --color-amber-50: #302719;
+  --color-amber-100: #43331B;
+  --color-amber-200: #765A29;
+  --color-amber-300: #765A29;
+  --color-amber-400: var(--pos-warning);
+  --color-amber-500: var(--pos-warning);
+  --color-amber-600: var(--pos-warning);
+  --color-amber-700: #FBC766;
+  --color-amber-800: #FBC766;
+  --color-amber-900: #FBC766;
+  --color-amber-950: #FBC766;
+  --color-sky-50: #19303A;
+  --color-sky-100: #19303A;
+  --color-sky-200: #355462;
+  --color-teal-700: #79DFCB;
+}
+
+/* White lettering appears on solid actions. Neutral actions keep a dark fill. */
+@utility text-white {
+  :root[data-theme="dark"] & { color: var(--pos-action-ink, var(--pos-primary-text)); }
+}
+@utility bg-slate-700 {
+  :root[data-theme="dark"] & {
+    background-color: #364F3E;
+    --pos-action-ink: var(--foreground);
+  }
+}
+@utility bg-slate-800 {
+  :root[data-theme="dark"] & {
+    background-color: #304638;
+    --pos-action-ink: var(--foreground);
+  }
+}
+@utility bg-slate-900 {
+  :root[data-theme="dark"] & {
+    background-color: #263C2E;
+    --pos-action-ink: var(--foreground);
+  }
+}
+
+:root[data-theme="dark"] .bg-red-600 { --pos-action-ink: #100807; }
+:root[data-theme="dark"] .bg-black { --pos-action-ink: var(--foreground); }
+
+:root {
+  --pos-overlay-color: #0f172a;
+  --dashboard-background: #f5f7f6;
+}
+:root[data-theme="dark"] {
+  --pos-overlay-color: var(--pos-overlay);
+  --dashboard-background: var(--background);
+}
