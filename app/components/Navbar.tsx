@@ -151,7 +151,7 @@ export default function Navbar() {
   ];
   const groups: { name: string; items: NavItem[] }[] = [
     { name: "General", items: [
-      { href: "/ventas", name: "Registrar venta", icon: "cart" },
+      { href: "/ventas", name: "Nueva venta", icon: "cart" },
       { href: "/caja", name: "Caja", icon: "wallet" },
       { href: "/historial", name: "Historial de ventas", icon: "history" },
       { href: "/historial-cajas", name: "Historial de cajas", icon: "history" },
