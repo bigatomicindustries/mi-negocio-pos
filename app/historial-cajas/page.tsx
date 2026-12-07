@@ -401,12 +401,6 @@ const cajaActual = sesiones.find(
 
           </div>
 
-          <a
-            href="/caja"
-            className="rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
-          >
-            ← Caja
-          </a>
         </div>
 
         {/* ERROR */}
