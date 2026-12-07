@@ -385,7 +385,9 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 
 /* Compact cards: the bank face is the entire tile. */
 .budget .bank-face.bank-face-compact { display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto 1fr auto auto; align-items:center; gap:.85rem .75rem; min-height:10.5rem; padding:1rem; }
-.budget .bank-face-compact .bank-face-top,.budget .bank-face-compact .bank-face-bottom,.budget .bank-face-compact .bank-face-progress { grid-column:1/-1; }
+.budget .bank-face-compact .bank-face-top,.budget .bank-face-compact .bank-face-bottom,.budget .bank-face-compact .bank-face-availability { grid-column:1/-1; }
+.budget .bank-face-compact .bank-face-availability { min-width:0; display:grid; gap:.3rem; text-align:left; }
+.budget .bank-face-compact .bank-face-available-caption { font-size:.65rem; font-weight:400; line-height:1.25; opacity:.85; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .budget .bank-face-compact .bank-face-top { padding-right:2rem; }
 .budget .bank-face-compact .bank-face-balance { min-width:0; text-align:right; }
 .budget .bank-face-compact .bank-face-balance strong { font-size:clamp(1rem,2vw,1.45rem); }

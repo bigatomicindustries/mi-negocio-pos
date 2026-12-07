@@ -22,7 +22,7 @@ function CardTile({ card, onEdit, onOpen }: { card: Card; onEdit: () => void; on
     <button type="button" className="card-edit-shortcut" aria-label={`Editar tarjeta ${card.name}`} title="Editar tarjeta" aria-haspopup="dialog" onClick={onEdit}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 4 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>
     </button>
-    <CardFace name={card.name} bank={bankFor(card.name,card.bank_id).id} color={colorFor(card.color_id)} type={card.card_type} available={card.available} cutoff={card.cutoff_day} availabilityPercent={percent} />
+    <CardFace name={card.name} bank={bankFor(card.name,card.bank_id).id} color={colorFor(card.color_id)} type={card.card_type} available={card.available} cutoff={card.cutoff_day} availabilityPercent={percent} usedAmount={card.card_type === "Crédito" ? Math.max(0, used) : undefined} />
   </article>;
 }
 
