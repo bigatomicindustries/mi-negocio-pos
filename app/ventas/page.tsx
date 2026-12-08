@@ -1,4 +1,5 @@
 "use client";
+import { fetchAllPages } from "@/lib/pagination";
 
 import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -38,18 +39,14 @@ type PaymentSettings = {
 
 async function inventarioSucursal(branchId: string): Promise<Product[]> {
   const products: Product[] = [];
-  const pageSize = 500;
-  for (let offset = 0; ; offset += pageSize) {
-    const { data, error } = await supabase.from("branch_inventory")
+  const { data, error } = await fetchAllPages((from, to) => supabase.from("branch_inventory")
       .select("stock,minimum_stock,product:products!inner(id,name,barcode,sale_price,sale_unit)")
-      .eq("branch_id", branchId).order("product_id").range(offset, offset + pageSize - 1);
+      .eq("branch_id", branchId).order("product_id").range(from, to));
     if (error) throw error;
     for (const row of data ?? []) {
       const item = row.product as unknown as Pick<Product, "id" | "name" | "barcode" | "sale_price" | "sale_unit">;
       products.push({ ...item, sale_price: Number(item.sale_price), stock: Number(row.stock), minimum_stock: Number(row.minimum_stock) });
     }
-    if (!data || data.length < pageSize) break;
-  }
   return products.sort((a, b) => a.name.localeCompare(b.name));
 }
 
