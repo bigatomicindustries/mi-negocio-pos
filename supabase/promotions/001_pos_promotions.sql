@@ -81,7 +81,7 @@ begin
   for item in select value from jsonb_array_elements(p_items) order by value->>'product_id' loop
     q:=(item->>'quantity')::numeric;
     select * into prod from public.products where id=(item->>'product_id')::uuid and business_id=b;
-    if not found or prod.archived_at is not null or q is null or not (q>0 and q<=1000000) or q<>round(q,3) or (prod.sale_unit='piece' and q<>trunc(q)) then raise exception 'Producto o cantidad inválida'; end if;
+    if not found or (to_jsonb(prod)->>'archived_at') is not null or q is null or not (q>0 and q<=1000000) or q<>round(q,3) or (prod.sale_unit='piece' and q<>trunc(q)) then raise exception 'Producto o cantidad inválida'; end if;
     if not exists(select 1 from public.branch_inventory bi where bi.business_id=b and bi.branch_id=p_branch_id and bi.product_id=prod.id) then raise exception 'Producto no disponible en la sucursal'; end if;
     gross:=round(prod.sale_price*q,2);
     subtotal:=subtotal+gross;
