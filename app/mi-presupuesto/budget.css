@@ -1,3 +1,14 @@
+.budget {
+  --budget-brand: var(--pos-primary, #087746);
+  --budget-brand-hover: var(--pos-primary-hover, #065d38);
+  --budget-on-brand: var(--pos-primary-text, white);
+  --budget-selected: var(--pos-primary-soft, var(--color-green-50));
+  --budget-accent: var(--pos-accent, var(--color-green-800));
+  --budget-line: var(--pos-border, var(--color-slate-200));
+  --budget-well: var(--pos-secondary, var(--color-slate-100));
+  --muted: var(--pos-muted, var(--color-slate-600));
+  --line: var(--budget-line);
+}
 .budget { max-width: 76rem; margin: auto; padding: clamp(1rem,3vw,2.5rem); color: var(--foreground-dark, #172438); }
 .budget h1 { font-size: clamp(1.8rem,4vw,2.6rem); font-weight: 750; letter-spacing: -.04em; }
 .budget .subtitle, .budget small { color: var(--pos-muted, #526478); }
@@ -5,8 +16,8 @@
 html:has(.budget), body:has(.budget) { overflow-x: clip; }
 .budget [hidden] { display: none; }
 .budget-heading { position:sticky; top:var(--navbar-height, 4.5rem); z-index:10; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:.5rem 1rem; margin-bottom:1rem; padding:.5rem 0; background:var(--background); }
-.budget .budget-nav { margin-left:auto; flex-wrap:nowrap; }
-.budget .budget-nav button { min-height:44px; font-weight:650; }
+.budget .budget-nav { display:flex; align-self:center; margin-left:auto; max-width:100%; padding:.2rem; gap:.125rem; border:1px solid var(--budget-line); border-radius:.8rem; background:var(--pos-surface, white); }
+.budget .budget-nav button { min-height:44px; padding:.45rem clamp(.3rem,1.3vw,.95rem); border-radius:.6rem; color:var(--muted); font-size:.875rem; font-weight:600; }
 @media(max-width: 30rem) { .budget .budget-nav { width:100%; } .budget .budget-nav button { flex:1; } }
 .budget .panel { border:1px solid var(--pos-border, #dce3e9); background:var(--pos-surface, white); border-radius:1rem; padding:clamp(1rem,2vw,1.5rem); }
 .budget h2 { font-size:1.2rem; font-weight:700; margin-bottom:1rem; }
@@ -16,8 +27,8 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 .budget .choices { display:flex; flex-wrap:wrap; gap:.3rem; }
 .budget button,.budget summary { cursor:pointer; }
 .budget .choices button { border-radius:.6rem; background:var(--pos-secondary, #f0f4f7); padding:.55rem .8rem; font-size:.875rem; }
-.budget .choices [aria-pressed=true] { background:#154c3d; color:white; }
-.budget .primary { width:100%; border-radius:.65rem; background:#126545; color:white; font-weight:650; padding:.7rem; }
+.budget .choices [aria-pressed=true], .budget .budget-nav [aria-pressed=true] { box-shadow:inset 0 -2px var(--budget-brand); font-weight:650; background:var(--budget-selected); color:var(--budget-accent); }
+.budget .primary { width:100%; border-radius:.65rem; background:var(--budget-brand); color:var(--budget-on-brand); font-weight:650; padding:.7rem; }
 .budget details { padding:.75rem 0; font-size:.9rem; }
 .budget summary { color:var(--pos-success, #165d49); font-weight:600; }
 .budget .row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
@@ -33,7 +44,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 
 .budget .history-filters select,.budget .history-filters button { height:2.65rem; }
 .budget .personal-cards { display:grid; gap:1rem; grid-template-columns:minmax(0,1fr); }
-.budget .cash-balance { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:0 0 1rem; padding:clamp(1rem,2vw,1.5rem); border-radius:1rem; background:#126545; color:white; font-weight:700; }
+.budget .cash-balance { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:0 0 1rem; padding:clamp(1rem,2vw,1.5rem); border-radius:1rem; background:var(--budget-brand); color:var(--budget-on-brand); font-weight:700; }
 .budget .cash-balance dt { font-size:1.2rem; }
 .budget .cash-balance dd { margin:0; text-align:right; font-size:clamp(1.2rem,3vw,1.75rem); font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 @media(min-width:600px) { .budget .personal-cards { grid-template-columns:repeat(2,minmax(0,1fr)); } }
@@ -60,7 +71,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 .budget .goal-heading h2 { margin:0; }
 .budget .goal-heading .primary { width:auto; flex:none; }
 .budget .goal-progress progress { flex:1; min-width:0; }
-.budget .goal-check { flex:none; width:2.5rem; height:2.5rem; border-radius:50%; background:#126545; color:white; font-size:1.25rem; font-weight:700; }
+.budget .goal-check { flex:none; width:2.5rem; height:2.5rem; border-radius:50%; background:var(--budget-brand); color:var(--budget-on-brand); font-size:1.25rem; font-weight:700; }
 .budget .personal-cards article { position:relative; }
 .budget .card-open { position:absolute; inset:0; border-radius:inherit; }
 .budget .card-open:hover,.budget .card-open:focus-visible { outline:2px solid var(--pos-primary, #168051); }
@@ -103,7 +114,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
   min-height: 2.75rem;
   padding: .55rem 1rem;
 }
-.budget .movement-trigger:hover, .budget .dialog-footer .primary:hover { background: #0f543a; }
+.budget .primary:hover:not(:disabled) { background: var(--budget-brand-hover); }
 .budget .movement-trigger span { font-size: 1.25rem; line-height: 1; }
 .budget .movement-launch > p { color: var(--pos-success, #126545); }
 .budget .budget-home > .period-controls {
@@ -142,9 +153,9 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.budget .metric-available { color: white; border-color: #164e40; background: #164e40; }
-.budget .metric-available dt { color: #e3f4eb; }
-.budget .metric-available svg { background: #2a6456; color: white; }
+.budget .metric-available { border-color:var(--budget-line); box-shadow:inset 0 3px var(--budget-brand); }
+.budget .metric-available dt { color: var(--muted); }
+.budget .metric-available svg { background:var(--budget-selected); color:var(--budget-accent); }
 .budget .chart-card { min-width: 0; }
 .budget .chart-card h3 { margin: 0; font-size: 1.13rem; letter-spacing: -.02em; }
 .budget .spending-chart {
@@ -169,7 +180,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
   display: grid;
   align-content: center;
   justify-items: center;
-  width: 70%;
+  width: 77%;
   aspect-ratio: 1;
   padding: .3rem;
   border-radius: 50%;
@@ -190,7 +201,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 .budget .flow-legend span { gap: .45rem; }
 .budget .income-bar { background-color: var(--income); }
 .budget .expense-bar { background-color: var(--expense); }
-.budget .flow-plot { display: flex; gap: .6rem; margin: 0 0 1.8rem; height: 9rem; }
+.budget .flow-plot { display: flex; gap: .6rem; margin: 0 0 1.8rem; height: clamp(10rem, 16vw, 13rem); }
 .budget .flow-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-variant-numeric: tabular-nums; }
 .budget .flow-axis span { font-size: .75rem; line-height: 0; color: var(--muted); }
 .budget .flow-columns, .budget .flow-empty {
@@ -200,9 +211,9 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 }
 .budget .flow-columns { display: flex; flex: 1; min-width: 0; }
 .budget .flow-pair { display: flex; align-items: flex-end; justify-content: center; gap: 5%; position: relative; flex: 1; }
-.budget .flow-pair i { width: min(26%, 2rem); border-radius: .3rem .3rem 0 0; }
+.budget .flow-pair i { width: min(28%, 1.65rem); border-radius: .3rem .3rem 0 0; }
 .budget .flow-pair span { position: absolute; top: 100%; margin-top: .35rem; font-size: .78rem; color: var(--muted); white-space: nowrap; }
-.budget .flow-empty { min-height: 9rem; display: grid; place-items: center; text-align: center; }
+.budget .flow-empty { min-height: clamp(10rem, 16vw, 13rem); display: grid; place-items: center; text-align: center; }
 .budget .flow-empty p { padding: .3rem .6rem; background: var(--pos-surface, white); }
 .budget .flow-values { padding: .4rem 0 0; }
 .budget .flow-values table { width: 100%; font-size: .82rem; margin-top: .5rem; font-variant-numeric: tabular-nums; }
@@ -275,9 +286,9 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .bank-colors { display:flex; flex-wrap:wrap; justify-content:center; gap:.65rem; margin:.65rem 0 1rem; }
 .budget .bank-colors button { width:1.9rem; height:1.9rem; border-radius:50%; flex:none; display:grid; place-items:center; font-weight:700; }
 .budget .bank-colors button[aria-pressed=true] { outline:2px solid currentColor; outline-offset:2px; box-shadow:0 0 0 3px var(--pos-muted, #64748b); }
-.budget .bank-face { position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column; gap:.75rem; min-width:0; padding:1rem; border-radius:.85rem; background:var(--card-main); color:var(--card-text); }
-.budget .bank-decoration { position:absolute; z-index:-1; top:18%; right:-12%; width:55%; height:63%; border-radius:50%; background:var(--card-accent); opacity:.45; }
-.budget .bank-decoration:after { content:""; position:absolute; inset:0 -22% 0 33%; background:var(--card-accent); border-radius:50%; }
+.budget .bank-face { position:relative; isolation:isolate; overflow:hidden; display:flex; flex-direction:column; gap:.75rem; min-width:0; padding:1rem; border-radius:.85rem; background:linear-gradient(118deg,var(--card-main) 45%,color-mix(in srgb,var(--card-main) 82%,var(--card-accent))); color:var(--card-text); }
+.budget .bank-decoration { position:absolute; pointer-events:none; z-index:-1; inset:0; background:repeating-radial-gradient(ellipse at 118% -40%, transparent 0 13px, color-mix(in srgb,var(--card-text) 12%,transparent) 14px, transparent 15px 25px); mask-image:linear-gradient(110deg,transparent 25%,black); }
+
 .budget .bank-face-top,.budget .bank-face-bottom { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
 .budget .bank-face-top strong { min-width:0; overflow-wrap:anywhere; font-size:1rem; }
 .budget .bank-face-top svg { flex:none; }
@@ -325,9 +336,9 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .daily-axis span { line-height:0; }
 .budget .daily-columns { position:relative; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); flex:1; min-width:0; border-bottom:1px solid var(--pos-border, #dfe6e9); background:linear-gradient(to bottom,var(--pos-border, #dfe6e9) 1px,transparent 1px); background-size:100% calc(100% / 3); }
 .budget .daily-column { position:relative; display:flex; align-items:flex-end; justify-content:center; min-width:0; }
-.budget .daily-bar { display:block; width:min(56%,4rem); border-radius:.5rem .5rem .15rem .15rem; background:var(--pos-primary, #247964); }
+.budget .daily-bar { display:block; width:min(43%,2.9rem); border-radius:.5rem .5rem .15rem .15rem; background:var(--budget-brand); }
 .budget .daily-bar.daily-peak { background:#d99a34; }
-.budget .daily-bar.daily-current { outline:1px solid #164e40; outline-offset:1px; }
+.budget .daily-bar.daily-current { outline:1px solid var(--budget-accent); outline-offset:1px; }
 .budget .daily-bar[style="height: 0%;"] { outline:none; }
 .budget .daily-amount { position:absolute; z-index:2; margin-bottom:.35rem; max-width:100%; font-size:clamp(.67rem,1.15vw,.85rem); font-weight:650; font-variant-numeric:tabular-nums; white-space:nowrap; background:var(--pos-surface, #fff); padding:0 .12rem; border-radius:.2rem; }
 .budget .daily-date { position:absolute; top:100%; margin-top:.45rem; text-align:center; color:var(--muted); font-size:.8rem; line-height:1.3; white-space:nowrap; }
@@ -336,7 +347,7 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .daily-average-line { position:absolute; left:0; right:0; border-top:2px dashed #6861cf; z-index:1; pointer-events:none; }
 .budget .daily-legend { display:flex; flex-wrap:wrap; justify-content:center; gap:.6rem 1.2rem; color:var(--muted); font-size:.8rem; margin:.5rem 0 .75rem; }
 .budget .daily-legend span { display:flex; align-items:center; gap:.4rem; }
-.budget .daily-legend i { width:.65rem; height:.65rem; border-radius:50%; background:var(--pos-primary, #247964); }
+.budget .daily-legend i { width:.65rem; height:.65rem; border-radius:50%; background:var(--budget-brand); }
 .budget .daily-legend i.daily-peak-key { background:#d99a34; }
 .budget .daily-legend i.daily-average-key { width:1.2rem; height:0; border-radius:0; border-top:2px dashed #6861cf; background:none; }
 @media(max-width:32rem) { .budget .daily-stats > div { padding:.65rem; } .budget .daily-plot { gap:.45rem; } }
@@ -346,9 +357,9 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .credit-metrics .metric { display:flex; flex-direction:column; gap:.55rem; }
 .budget .credit-metrics .metric dd { margin-top:auto; font-size:clamp(1.15rem,2.5vw,1.85rem); overflow-wrap:anywhere; }
 .budget .credit-metrics .metric small { font-size:.76rem; line-height:1.4; font-weight:400; color:var(--muted); }
-.budget .credit-metrics .metric-available small { color:#e3f4eb; }
+.budget .credit-metrics .metric-available small { color:var(--muted); }
 .budget .credit-metrics .metric svg { background:var(--pos-secondary, #eef2f6); color:var(--pos-muted, #526478); }
-.budget .credit-metrics .metric-available svg { background:#2a6456; color:white; }
+.budget .credit-metrics .metric-available svg { background:var(--budget-selected); color:var(--budget-accent); }
 .budget .credit-metrics .credit-debt svg { background:var(--pos-secondary, #fff0d8); color:var(--pos-warning, #965815); }
 .budget .credit-metrics .credit-debt dd { color:var(--pos-warning, #a65308); }
 .budget .credit-metrics .credit-ratio svg { background:var(--pos-secondary, #eeecff); color:var(--budget-info, #5950ad); }
@@ -384,17 +395,18 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 @media(min-width:620px) { .budget .card-activity-summary { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } }
 
 /* Compact cards: the bank face is the entire tile. */
-.budget .bank-face.bank-face-compact { display:grid; grid-template-columns:auto minmax(0,1fr); grid-template-rows:auto 1fr auto auto; align-items:center; gap:.85rem .75rem; min-height:10.5rem; padding:1rem; }
+.budget .bank-face.bank-face-compact { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto 1fr auto auto; align-items:center; gap:.85rem .75rem; min-height:12rem; padding:1.15rem; }
 .budget .bank-face-compact .bank-face-top,.budget .bank-face-compact .bank-face-bottom,.budget .bank-face-compact .bank-face-availability { grid-column:1/-1; }
 .budget .bank-face-compact .bank-face-availability { min-width:0; display:grid; gap:.3rem; text-align:left; }
 .budget .bank-face-compact .bank-face-available-caption { font-size:.65rem; font-weight:400; line-height:1.25; opacity:.85; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .budget .bank-face-compact .bank-face-top { padding-right:2rem; }
-.budget .bank-face-compact .bank-face-balance { min-width:0; text-align:right; }
-.budget .bank-face-compact .bank-face-balance strong { font-size:clamp(1rem,2vw,1.45rem); }
-.budget .personal-cards .bank-face-progress { appearance:none; display:block; width:100%; height:.38rem; margin:0; border:0; border-radius:999px; overflow:hidden; background:rgba(148,163,184,.4); }
-.budget .personal-cards .bank-face-progress::-webkit-progress-bar { background:rgba(148,163,184,.4); border-radius:999px; }
-.budget .personal-cards .bank-face-progress::-webkit-progress-value { background:#39d294; border-radius:999px; }
-.budget .personal-cards .bank-face-progress::-moz-progress-bar { background:#39d294; border-radius:999px; }
+.budget .bank-face-compact .bank-face-balance { grid-column:1; grid-row:2; min-width:0; text-align:left; }
+.budget .bank-face-compact .bank-chip { grid-column:2; grid-row:2; width:2.5rem; height:1.85rem; }
+.budget .bank-face-compact .bank-face-balance strong { font-size:clamp(1.4rem,2vw,1.9rem); letter-spacing:-.035em; }
+.budget .personal-cards .bank-face-progress { appearance:none; display:block; width:100%; height:.38rem; margin:0; border:0; border-radius:999px; overflow:hidden; background:color-mix(in srgb,var(--card-text) 22%,transparent); }
+.budget .personal-cards .bank-face-progress::-webkit-progress-bar { background:color-mix(in srgb,var(--card-text) 22%,transparent); border-radius:999px; }
+.budget .personal-cards .bank-face-progress::-webkit-progress-value { background:var(--card-text); border-radius:999px; }
+.budget .personal-cards .bank-face-progress::-moz-progress-bar { background:var(--card-text); border-radius:999px; }
 
 :root[data-theme="dark"] .budget {
   --expense: var(--pos-info);
@@ -441,9 +453,29 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   --chart-transport: var(--pos-success);
   --chart-leisure: var(--pos-warning);
   --chart-care: var(--pos-error);
-  --chart-health: var(--pos-info);
-  --chart-home: var(--pos-muted);
-  --chart-subscriptions: var(--pos-accent);
-  --chart-clothing: var(--pos-primary);
+  --chart-health: #b5afff;
+  --chart-home: #e3ad81;
+  --chart-subscriptions: #e4a2e0;
+  --chart-clothing: #9bd4d5;
   --chart-other: var(--pos-muted);
+}
+
+.budget .budget-heading { border-bottom:1px solid var(--budget-line); padding-block:.7rem; }
+.budget .budget-heading h1 { line-height:1.12; }
+.budget :is(.dashboard-heading, .goal-heading) h2 { letter-spacing:-.025em; }
+.budget .budget-nav button:hover:not([aria-pressed=true]),
+.budget .choices button:hover:not([aria-pressed=true]) { background:var(--pos-hover, #e4ece7); color:var(--foreground); }
+.budget :is(button, select, summary):focus-visible { outline:2px solid var(--budget-accent); outline-offset:2px; }
+.budget .primary:disabled { opacity:.55; cursor:not-allowed; }
+.budget .chart-card h3 { padding-bottom:.8rem; border-bottom:1px solid var(--budget-line); }
+.budget .category-track { grid-column:2 / -1; height:.24rem; background:var(--budget-well); border-radius:1rem; overflow:hidden; }
+.budget .category-track > span { display:block; height:100%; }
+.budget .flow-pair .expense-bar { background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.22) 4px 6px); }
+.budget .flow-legend .expense-bar { border-radius:2px; }
+:root .budget .daily-columns .daily-bar.daily-peak { background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.22) 5px 7px); }
+.budget .bank-face-bottom { border-top:1px solid color-mix(in srgb,var(--card-text) 25%,transparent); padding-top:.65rem; }
+.budget .credit-metrics dd.contents small { letter-spacing:normal; line-height:1.45; }
+@media (max-width:30rem) {
+  .budget .budget-heading { position:static; }
+  .budget .budget-nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
 }

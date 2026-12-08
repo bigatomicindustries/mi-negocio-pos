@@ -36,6 +36,7 @@ function SpendingChart({ ranking, expense }: Pick<ReturnType<typeof summarize>, 
           <i aria-hidden="true" style={{ backgroundColor: slice.color }} />
           <div><span>{slice.name}</span><small>{money(slice.amount)}</small></div>
           <b>{slice.percent < 0.1 ? "<0.1" : Number(slice.percent.toFixed(1))}%</b>
+          <span className="category-track" aria-hidden="true"><span style={{ width: `${slice.percent}%`, backgroundColor: slice.color }} /></span>
         </li>)}</ul> : <p className="chart-empty">Aún no hay gastos en este periodo.</p>}
     </div>
   </section>;
