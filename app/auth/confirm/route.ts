@@ -29,6 +29,12 @@ const next =
     );
   }
 
+  if (type === "recovery") {
+    const destination = new URL("/restablecer-contrasena", origin);
+    destination.hash = new URLSearchParams({ token_hash: tokenHash }).toString();
+    return NextResponse.redirect(destination, { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  }
+
   const cookieStore = await cookies();
 
   const supabase = createServerClient(

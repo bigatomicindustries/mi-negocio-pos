@@ -120,6 +120,8 @@ export default function AppShell({
 }) {
   const pathname = usePathname();
 
+  if (pathname === "/restablecer-contrasena") return <>{children}</>;
+
   const esRutaPublica =
     pathname === "/login" ||
     pathname === "/registro";
