@@ -48,6 +48,8 @@ type ItemVenta = {
   quantity: number;
   unit_price: number;
   unit_cost: number;
+  subtotal: number;
+  sale_unit: "piece" | "kg" | null;
 };
 
 type MovimientoCaja = {
@@ -131,7 +133,7 @@ async function cargarHistorial(branchId: string) {
           await supabase
             .from("sale_items")
 .select(
-  "id, sale_id, product_id, name, quantity, unit_price"
+  "id, sale_id, product_id, name, quantity, unit_price, subtotal, sale_unit"
 )
             .in("sale_id", idsVentas);
 
@@ -175,7 +177,7 @@ async function cargarHistorial(branchId: string) {
           await supabase
             .from("sale_items")
 .select(
-  "id, sale_id, product_id, name, quantity, unit_price"
+  "id, sale_id, product_id, name, quantity, unit_price, subtotal, sale_unit"
 )
             .in("sale_id", idsVentas);
 
