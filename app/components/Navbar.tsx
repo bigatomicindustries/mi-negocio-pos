@@ -180,7 +180,7 @@ export default function Navbar() {
       .pos-platform .pos-side-link[aria-current="page"] { background:var(--pos-primary, #15803D); color:var(--pos-primary-text, white); }
       .pos-branch { background:var(--pos-secondary, #202e41); border:1px solid var(--pos-border, #334257); padding:10px; border-radius:10px; margin-bottom:12px; min-width:0; }
       .pos-branch-label { color:var(--pos-muted, #aebed0); font-size:11px; font-weight:600; display:block; margin-bottom:5px; }
-      .pos-branch select { display:block; width:100%; min-width:0; font:inherit; font-weight:650; color:var(--foreground-dark, #f1f5f9); background:var(--pos-secondary, #202e41); border:1px solid var(--pos-border, #44546a); border-radius:7px; padding:7px 5px; color-scheme:dark; }
+      .pos-branch select { display:block; width:100%; min-width:0; font:inherit; font-weight:650; color:var(--foreground-dark, #f1f5f9); background:var(--pos-secondary, #202e41); border:1px solid var(--pos-border, #44546a); border-radius:7px; padding:7px 5px; color-scheme:inherit; }
       .pos-branch-name { font-weight:650; color:var(--foreground-dark, #f1f5f9); overflow-wrap:anywhere; display:block; }
       .pos-branch-compact { display:none; width:100%; justify-content:center; padding:10px 0; color:var(--foreground-dark, #dbe5ef); border-radius:9px; background:var(--pos-secondary, #202e41); margin-bottom:12px; }
       .pos-side-scroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--pos-border, #455469) transparent; flex:1; padding:0 1px 6px; }
