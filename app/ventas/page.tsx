@@ -1,7 +1,8 @@
 "use client";
 
 import ActionIcon from "@/components/ActionIcon";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { readPendingSale, savePendingSale, clearPendingSale, type PendingWebSale } from "@/lib/pendingWebSale";
 
 import { imprimirTicket } from "@/lib/imprimirTicket";
 import BarcodeCamera from "./BarcodeCamera";
@@ -61,6 +62,33 @@ export default function VentasPage() {
 function VentaSucursal({ sucursalActiva, cargandoSucursales }: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales">) {
   const { negocio, perfil, puedeAdministrar } = useAuth();
   const [procesandoCobro, setProcesandoCobro] = useState(false);
+  const cobroEnCurso = useRef(false);
+  const pendingKey = negocio?.id && perfil?.id && sucursalActiva?.id
+    ? `pos:web-sale:v1:${negocio.id}:${perfil.id}:${sucursalActiva.id}`
+    : null;
+  const [pendingSale, setPendingSale] = useState<PendingWebSale | null>(null);
+  const [loadedPendingKey, setLoadedPendingKey] = useState<string | null>(null);
+  const [pendingStorageError, setPendingStorageError] = useState("");
+  useEffect(() => {
+    if (!pendingKey) return;
+    const key = pendingKey;
+    const load = () => {
+      try {
+        setPendingSale(readPendingSale(window.localStorage, key));
+        setPendingStorageError("");
+        setLoadedPendingKey(key);
+      } catch {
+        setPendingStorageError("No se pudo recuperar la operación local. No realices otro cobro hasta verificar el historial de ventas.");
+      }
+    };
+    load();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) load();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [pendingKey]);
+  const pendingReady = !!pendingKey && loadedPendingKey === pendingKey && !pendingStorageError;
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scanStatus, setScanStatus] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
@@ -395,105 +423,121 @@ const efectivoInsuficiente = efectivo < total;
 // =========================
 
 function cerrarCobro() {
-  if (procesandoCobro) return;
+  if (cobroEnCurso.current || pendingSale) return;
   setMostrarPago(false);
   setEfectivoRecibido("");
 }
 
-async function cobrarVenta() {
-  if (procesandoCobro) return;
-  if (!sucursalActiva) {
-    alert("No hay una sucursal activa seleccionada");
+async function cobrarVenta(retry = false) {
+  if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
+  if (!retry && (cart.length === 0 || !quoteReady)) {
+    alert("Espera a que se verifique el precio de la venta.");
     return;
   }
 
-  if (cart.length === 0) {
-    alert("El carrito está vacío");
-    return;
-  }
-  if (!quoteReady) { alert("Espera a que se verifique el precio de la venta."); return; }
-
+  const key = pendingKey;
+  const branchId = sucursalActiva.id;
+  cobroEnCurso.current = true;
   setProcesandoCobro(true);
-  try {
-    const items = cart.map((item) => ({
-      product_id: item.id,
-      quantity: item.quantity,
-    }));
 
-const { data, error } = await supabase.rpc("create_pos_sale_with_promotions", {
-  p_items: items,
-
-  p_paid_amount:
-    metodoPago === "cash"
-      ? efectivo
-      : total,
-
-  p_payment_method: metodoPago,
-  p_branch_id: sucursalActiva.id,
-  p_expected_total: total,
-  p_manual_kind: appliedManualKind,
-  p_manual_value: appliedManualValue,
-});
-
-    if (error) {
-      console.error("Error al cobrar:", error);
-      setQuoteRetry(n=>n+1);
-      alert(`No se pudo completar la venta: ${error.message}`);
+  const run = async () => {
+    // Re-read inside the browser lock to avoid two tabs replacing a pending sale.
+    let operation = readPendingSale(window.localStorage, key);
+    if (operation && !retry) {
+      setPendingSale(operation);
+      setMostrarPago(false);
       return;
     }
+    if (!operation && retry) {
+      setPendingSale(null);
+      alert("La operación ya no está pendiente en este navegador. Verifica el historial.");
+      return;
+    }
+    if (!operation) {
+      operation = {
+        args: {
+          p_client_operation_id: crypto.randomUUID(),
+          p_items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
+          p_paid_amount: metodoPago === "cash" ? efectivo : total,
+          p_payment_method: metodoPago,
+          p_branch_id: branchId,
+          p_expected_total: total,
+          p_manual_kind: appliedManualKind,
+          p_manual_value: appliedManualValue,
+        },
+        products: cart.map(({id, name, sale_unit}) => ({id, name, sale_unit})),
+      };
+      // Never send the request if durable browser storage fails.
+      savePendingSale(window.localStorage, key, operation);
+    }
+    setPendingSale(operation);
+    setMostrarPago(false);
 
-setVentaCompletada({
-  created_at: data?.created_at ?? new Date().toISOString(),
-  user_name: perfil?.full_name ?? null,
-  user_role: perfil?.role ?? null,
-  number: data?.number,
+    const { data, error } = await supabase.rpc("create_pos_sale_with_promotions", operation.args);
+    if (error) {
+      console.error("Error al cobrar:", error);
+      // The RPC marks only a new, rolled-back sale after checking the receipt.
+      if (error.code === "P0001" && error.details === "POS_WEB_SALE_REJECTED") {
+        clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id);
+        setPendingSale(null);
+        setQuoteRetry(n => n + 1);
+        alert(`No se registró la venta: ${error.message}. Revisa el carrito antes de volver a cobrar.`);
+      } else {
+        alert("No se pudo confirmar la venta. Reintenta la misma operación; no vuelvas a cobrar al cliente.");
+      }
+      return;
+    }
+    if (!data?.sale_id || !Array.isArray(data.lines)) {
+      throw new Error("Respuesta de venta incompleta");
+    }
 
-  total: Number(
-    data?.total ?? total
-  ),
-
-  paid_amount: Number(
-    data?.paid_amount ??
-      (metodoPago === "cash"
-        ? efectivo
-        : total)
-  ),
-
-  change_due: Number(
-    data?.change_due ??
-      (metodoPago === "cash"
-        ? cambio
-        : 0)
-  ),
-
-  payment_method:
-    data?.payment_method ?? metodoPago,
-
-  subtotal:Number(data?.subtotal??quote?.subtotal??subtotal),
-  discount:Number(data?.discount??discount),
-  promotions:data?.promotions??quote?.promotions??[],
-  items:(data?.lines??quote?.lines??[]).map((line:PromoQuote["lines"][number],i:number)=>{
-    const product=cart.find(item=>item.id===line.product_id);
-    return {...product,id:line.product_id+"-"+i,quantity:Number(line.quantity),sale_price:Number(line.unit_price)};
-  }),
-});
-
-setMostrarPago(false);
-
+    setVentaCompletada({
+      created_at: data.created_at,
+      user_name: perfil?.full_name ?? null,
+      user_role: perfil?.role ?? null,
+      number: data.number,
+      total: Number(data.total),
+      paid_amount: Number(data.paid_amount),
+      change_due: Number(data.change_due),
+      payment_method: data.payment_method,
+      subtotal: Number(data.subtotal),
+      discount: Number(data.discount),
+      promotions: data.promotions ?? [],
+      items: data.lines.map((line: PromoQuote["lines"][number], i: number) => {
+        const product = operation.products.find(item => item.id === line.product_id);
+        return { ...product, id: line.product_id + "-" + i, quantity: Number(line.quantity), sale_price: Number(line.unit_price) };
+      }),
+    });
+    clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id);
+    setPendingSale(null);
+    setMostrarPago(false);
+    setMostrarCarritoMovil(false);
+    setEfectivoRecibido("");
     setCart([]);
     setManualValue("");
 
-    // Actualizar inventario en pantalla
     try {
-      setProducts(await inventarioSucursal(sucursalActiva.id));
+      setProducts(await inventarioSucursal(branchId));
     } catch {
       setProducts([]);
       setError("La venta se registró. Recarga Ventas para actualizar las existencias.");
     }
+  };
+
+  try {
+    // Web Locks serializes tabs of the same browser where available.
+    if (navigator.locks) await navigator.locks.request(key, run);
+    else await run();
   } catch (error) {
-    console.error("Error inesperado:", error);
-    alert("Ocurrió un error inesperado al procesar la venta");
+    console.error("Error inesperado al confirmar la venta:", error);
+    try {
+      setPendingSale(readPendingSale(window.localStorage, key));
+    } catch {
+      setPendingStorageError("No se puede acceder a la operación local. Verifica el historial antes de cobrar.");
+    }
+    alert("No se pudo confirmar el resultado. Revisa la operación pendiente antes de volver a cobrar.");
   } finally {
+    cobroEnCurso.current = false;
     setProcesandoCobro(false);
   }
 }
@@ -660,6 +704,26 @@ ${formatoDinero(subtotal)}`;
           </p>
 
         </div>
+
+        {pendingStorageError && (
+          <div role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">
+            {pendingStorageError}
+          </div>
+        )}
+        {pendingReady && pendingSale && (
+          <div role="alertdialog" aria-modal="true" aria-label="Venta por confirmar" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+              <h2 className="text-xl font-bold text-amber-800">Venta por confirmar</h2>
+              <p className="mt-2 text-sm text-slate-700">No vuelvas a cobrar al cliente. Reintenta la operación original para recuperar o registrar la misma venta.</p>
+              <p className="mt-3 font-semibold">Total: {formatoDinero(pendingSale.args.p_expected_total)}</p>
+              <p className="mt-1 text-xs break-all text-slate-500">Operación: {pendingSale.args.p_client_operation_id}</p>
+              <button type="button" disabled={procesandoCobro} onClick={() => void cobrarVenta(true)}
+                className="mt-4 w-full rounded-xl bg-green-600 px-4 py-3 font-semibold text-white disabled:opacity-50">
+                {procesandoCobro ? "Confirmando…" : "Reintentar confirmación"}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* CONTENIDO */}
 
@@ -1262,7 +1326,7 @@ ${formatoDinero(subtotal)}`;
   </div>
 )}
 
-{mostrarPago && (
+{mostrarPago && !pendingSale && pendingReady && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
     onClick={event => { if (event.target === event.currentTarget) cerrarCobro(); }}>
     <div role="dialog" aria-modal="true" aria-label="Cobrar venta"
@@ -1545,9 +1609,8 @@ ${formatoDinero(subtotal)}`;
   type="button"
   onClick={async () => {
     await cobrarVenta();
-    setEfectivoRecibido("");
   }}
-  disabled={!quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
+  disabled={!pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
 >
   {metodoPago === "cash"
