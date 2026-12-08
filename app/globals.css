@@ -293,3 +293,6 @@ html:has(#comparador-planes[open]) {
 .action-icon { display: inline-block; flex: none; vertical-align: middle; }
 
 :root[data-theme="light"] .bg-black { --pos-action-ink: var(--pos-primary-text); }
+
+/* Native dialogs own their surface. Only their ::backdrop is translucent. */
+:root[data-theme="light"] dialog.fixed.bg-white { background: var(--pos-surface); }
