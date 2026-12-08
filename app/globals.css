@@ -229,7 +229,6 @@ html:has(#comparador-planes[open]) {
   & :is(button, a).bg-slate-900[aria-pressed="true"],
   & nav a[aria-current="page"]:not(.pos-side-link, .pos-top-link) {
     color: var(--pos-accent); background: var(--pos-primary-soft);
-    box-shadow: inset 0 -2px var(--pos-primary);
   }
   & button:disabled { cursor: not-allowed; }
   & button:is(.bg-green-600, .bg-green-700, .bg-emerald-600, .bg-emerald-700, .bg-red-600):disabled {
@@ -254,14 +253,12 @@ html:has(#comparador-planes[open]) {
     background: var(--pos-secondary);
     color: var(--pos-accent);
     font-weight: 600;
-    box-shadow: inset 3px 0 var(--pos-primary);
   }
   & .pos-top-link { background: transparent; color: var(--pos-muted); border-color: transparent; }
   & .pos-top-link[aria-current] {
     background: var(--pos-secondary);
     color: var(--pos-accent);
     border-color: var(--pos-border);
-    box-shadow: inset 0 -2px var(--pos-primary);
   }
   & .pos-sidebar .pos-group + .pos-group { border-top: 1px solid var(--pos-border); padding-top: .5rem; }
 }
@@ -295,7 +292,6 @@ html:has(#comparador-planes[open]) {
     color: var(--color-slate-600);
   }
   & .pos-top-link:not([aria-current="page"]):hover { background: var(--color-slate-100); color: var(--foreground); }
-  & .pos-top-link[aria-current="page"] { box-shadow: inset 0 -2px #22c55e; }
   & :where(button, a).bg-green-600 { font-weight: 600; }
 }
 @media (prefers-reduced-motion: reduce) {
