@@ -63,7 +63,7 @@ jobs:
       - name: Concurrent transactions
         run: bash scripts/test-pos-concurrency.sh
   browser-regression:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://pos-qa.example.test
