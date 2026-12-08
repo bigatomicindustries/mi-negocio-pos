@@ -19,6 +19,7 @@ const icons = {
   budget: "M4 4h16v16H4zM8 15v2M12 10v7M16 7v10",
   store: "M3 10l2-6h14l2 6M3 10v2a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0v-2H3M5 15v6h14v-6M10 21v-5h4v5",
   badge: "M4 4h16v16H4zM8 16a4 4 0 0 1 8 0M12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z",
+  tag: "M3 3h8l10 10-8 8L3 11V3zM7 7h.01",
   settings: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM10 2h4l1 3 3 1 3-1 2 4-2 3 2 3-2 4-3-1-3 1-1 3h-4l-1-3-3-1-3 1-2-4 2-3-2-3 2-4 3 1 3-1z",
   device: "M6 2h12v20H6zM10 18h4",
   plan: "M3 5h18v14H3zM3 10h18M7 15h4",
@@ -150,6 +151,7 @@ export default function Navbar() {
       { href: "/movimientos", name: "Movimientos", icon: "movement" },
     ] },
     { name: "Administración", items: [
+      { href: "/promociones", name: "Promociones", icon: "tag", visible: puedeAdministrar },
       { href: "/configuracion", name: "Configuración", icon: "settings", visible: puedeAdministrar },
     ] },
   ];
