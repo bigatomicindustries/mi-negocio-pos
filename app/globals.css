@@ -46,23 +46,28 @@ html:has(#comparador-planes[open]) {
 :root { color-scheme: light; }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --background: #0D1110;
-  --pos-surface: #161C19;
-  --pos-secondary: #1F2924;
-  --pos-hover: #26332C;
-  --pos-border: #2B3831;
-  --foreground: #F4F6F5;
-  --pos-muted: #A1ADA6;
+  --background: #0D0F12;
+  --pos-surface: #191C21;
+  --pos-shell: #13161A;
+  --pos-secondary: #24282F;
+  --pos-hover: #2C313A;
+  --pos-border: #2C313A;
+  --pos-input-border: #626B78;
+  --foreground: #F4F5F7;
+  --pos-muted: #9CA3AF;
   --pos-primary: #22C55E;
   --pos-primary-hover: #16A34A;
   --pos-primary-text: #052E16;
-  --pos-primary-soft: #123322;
-  --pos-accent: #86EFAC;
+  --pos-primary-soft: #142A20;
+  --pos-accent: #4ADE80;
   --pos-success: #4ADE80;
   --pos-warning: #FBBF24;
   --pos-error: #F87171;
   --pos-info: #60A5FA;
-  --pos-danger-surface: #351C20;
+  --pos-danger-surface: #362225;
+  --pos-success-surface: #173326;
+  --pos-warning-surface: #332D1E;
+  --pos-info-surface: #1D2C40;
   --pos-overlay: rgba(0, 0, 0, 0.65);
 
   --foreground-dark: var(--foreground);
@@ -191,12 +196,12 @@ html:has(#comparador-planes[open]) {
   & :where(.bg-white, dialog):is(.shadow-sm, .shadow-md, .shadow-lg, .shadow-xl, .shadow-2xl) {
     box-shadow: none;
   }
-  & :where(article, section, div, dialog).bg-white.rounded-3xl { border-radius: 1rem; }
+  & :where(article, section, div, dialog).bg-white.rounded-3xl { border-radius: .75rem; }
   & :where(.divide-y) > :not(:last-child), & :where(tbody tr, thead) { border-color: var(--pos-border); }
   & thead { color: var(--pos-muted); }
   & tbody tr:hover { background-color: var(--pos-hover); }
   & :is(input:not([type=checkbox], [type=radio], [type=color], [type=range]), select, textarea) {
-    border-color: var(--pos-muted);
+    border-color: var(--pos-input-border);
   }
   & ::placeholder { color: var(--pos-muted); opacity: 1; }
   & :is(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
@@ -239,6 +244,9 @@ html:has(#comparador-planes[open]) {
   & .pos-metrics p:first-child { color: var(--pos-muted); }
   & .pos-metrics .text-3xl { font-weight: 600; letter-spacing: -.035em; }
 
+  & body { font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif; }
+  & :is(.pos-sidebar, .pos-topbar) { background: var(--pos-shell); }
+  & .pos-side-scroll { scrollbar-color: var(--pos-input-border) transparent; }
   & .pos-sidebar .pos-side-link { color: var(--pos-muted); font-weight: 500; }
   & :is(.pos-brand, .pos-brand-mark) { color: var(--pos-primary); }
   & :is(.pos-brand-mark, .pos-avatar, .pos-platform .pos-side-link) { background: var(--pos-secondary); }
@@ -247,16 +255,17 @@ html:has(#comparador-planes[open]) {
     color: var(--foreground);
   }
   & .pos-sidebar .pos-side-link[aria-current="page"] {
-    background: var(--pos-primary-soft);
-    color: var(--pos-primary);
+    background: var(--pos-secondary);
+    color: var(--pos-accent);
     font-weight: 600;
     box-shadow: inset 3px 0 var(--pos-primary);
   }
   & .pos-top-link { background: transparent; color: var(--pos-muted); border-color: transparent; }
   & .pos-top-link[aria-current] {
-    background: var(--pos-primary-soft);
-    color: var(--pos-primary);
+    background: var(--pos-secondary);
+    color: var(--pos-accent);
     border-color: var(--pos-border);
+    box-shadow: inset 0 -2px var(--pos-primary);
   }
   & .pos-sidebar .pos-group + .pos-group { border-top: 1px solid var(--pos-border); padding-top: .5rem; }
 }
