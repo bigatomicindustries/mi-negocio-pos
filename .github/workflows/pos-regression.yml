@@ -1,7 +1,7 @@
 name: POS regression tests
 on:
   push:
-    branches: [main, 'test/**']
+    branches: [main, 'test/**', 'fix/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -24,6 +24,44 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+  sql-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: pos_test
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pos_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: test-only
+      PGDATABASE: pos_test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bootstrap disposable database
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/bootstrap_auth.sql
+          sed '/^\\\\restrict /d; /^\\\\unrestrict /d' sql/dev/schema_full_dev.sql | psql -X -v ON_ERROR_STOP=1
+          psql -X -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role; INSERT INTO public.plans(name,slug,max_users,max_products,max_branches) VALUES ('QA plan','business',10,100,3);"
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_legacy_snapshot_compat.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208152300_web_sale_idempotency.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208215429_web_sale_ticket_snapshot.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208221330_fix_purchase_movement_references.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208221459_restrict_purchase_rpc_to_authenticated.sql
+      - name: Real SQL integration tests
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_purchase_cancellation.sql
+      - name: Concurrent transactions
+        run: bash scripts/test-pos-concurrency.sh
   dev-sql:
     if: github.event_name == 'workflow_dispatch' && inputs.run_dev_sql && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -46,3 +84,4 @@ jobs:
               raise SystemExit("Configure POS_DEV_DATABASE_URL for Mi Negocio DEV (no query parameters).")
           PY
           PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
+          PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/dev/test_purchase_cancellation.sql
