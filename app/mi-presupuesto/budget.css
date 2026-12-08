@@ -418,7 +418,6 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
     color: var(--foreground);
     box-shadow: none;
   }
-  & .metric dd { font-variant-numeric: tabular-nums; font-weight: 600; }
   & .metric-available :is(dt, small) { color: var(--pos-muted); }
   & .budget-home .budget-metrics:not(.monthly-metrics) .metric-income svg { background: var(--pos-success-surface); color: var(--pos-success); }
   & .budget-home .budget-metrics:not(.monthly-metrics) .metric-expense svg { background: var(--pos-danger-surface); color: var(--pos-error); }
@@ -484,4 +483,15 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 @media (max-width:30rem) {
   .budget .budget-heading { position:static; }
   .budget .budget-nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+
+/* Match the dark theme's geometry while keeping the existing light palette. */
+.budget :is(.panel, .metric, .cash-balance) { border-radius: .75rem; }
+.budget .metric dd { font-variant-numeric: tabular-nums; font-weight: 600; }
+:root:not([data-theme="dark"]) .budget {
+  & .budget-home .budget-metrics:not(.monthly-metrics) .metric-expense svg { background: #fee2e2; color: #b91c1c; }
+  & .metric-available svg { background: #dbeafe; color: #1d4ed8; }
+  & .budget-home { --expense: #b91c1c; }
+  & .daily-bar, & .daily-legend i { background: #b91c1c; }
+  & .daily-bar.daily-peak, & .daily-legend i.daily-peak-key { background: #d99a34; }
 }

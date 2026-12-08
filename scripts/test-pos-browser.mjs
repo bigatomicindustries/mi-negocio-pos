@@ -67,6 +67,23 @@ try {
   await page.goto(base+"/compras");
   const row1=page.getByRole("button",{name:/QA-CANCEL/});
   await row1.waitFor({timeout:45000});
+  // Both themes share typography and geometry; the light shell keeps its original navy.
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(theme => window.dispatchEvent(new CustomEvent("pos-theme-change", {detail:theme})), theme);
+    await page.waitForFunction(theme => document.documentElement.dataset.theme === theme, theme);
+    const styles = await page.evaluate(() => ({
+      font: getComputedStyle(document.body).fontFamily,
+      numbers: getComputedStyle(document.body).fontVariantNumeric,
+      sidebar: getComputedStyle(document.querySelector(".pos-sidebar")).backgroundColor,
+      root: getComputedStyle(document.documentElement).getPropertyValue("--background").trim().toLowerCase(),
+    }));
+    assert.match(styles.font, /geist/i);
+    assert.equal(styles.numbers, "tabular-nums");
+    assert.equal(styles.sidebar, theme === "light" ? "rgb(17, 27, 43)" : "rgb(19, 22, 26)");
+    assert.equal(styles.root, theme === "light" ? "#f8fafc" : "#0d0f12");
+  }
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("pos-theme-change", {detail:"light"})));
+  console.log("PASS: shared typography and preserved light/dark palettes");
   await row1.click();
   await page.getByRole("button",{name:"Cancelar compra",exact:true}).click();
   await page.getByRole("heading",{name:"¿Cancelar esta compra?"}).waitFor();
