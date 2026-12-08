@@ -11,45 +11,10 @@ import BarcodeCamera from "./BarcodeCamera";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
-type Product = {
-  id: string;
-  name: string;
-  barcode: string | null;
-  stock: number;
-  sale_price: number;
-  minimum_stock: number;
-  sale_unit: "piece" | "kg";
-};
-
-type CartItem = Product & {
-  quantity: number;
-};
-type PromoQuote = {
-  subtotal:number; discount:number; total:number;
-  promotions:{id:string|null;name:string;discount:number}[];
-  lines:{product_id:string;quantity:number;unit_price:number;base_price:number;subtotal:number}[];
-};
-
-type PaymentSettings = {
-  bank_name: string | null;
-  account_holder: string | null;
-  clabe: string | null;
-  account_number: string | null;
-  transfer_enabled: boolean;
-};
-
-async function inventarioSucursal(branchId: string): Promise<Product[]> {
-  const products: Product[] = [];
-  const { data, error } = await fetchAllPages((from, to) => supabase.from("branch_inventory")
-      .select("stock,minimum_stock,product:products!inner(id,name,barcode,sale_price,sale_unit)")
-      .eq("branch_id", branchId).order("product_id").range(from, to));
-    if (error) throw error;
-    for (const row of data ?? []) {
-      const item = row.product as unknown as Pick<Product, "id" | "name" | "barcode" | "sale_price" | "sale_unit">;
-      products.push({ ...item, sale_price: Number(item.sale_price), stock: Number(row.stock), minimum_stock: Number(row.minimum_stock) });
-    }
-  return products.sort((a, b) => a.name.localeCompare(b.name));
-}
+import type { Product, CartItem, PromoQuote, PaymentSettings } from "./types";
+import { inventarioSucursal } from "./sales-inventory-service";
+import PromotionSummary from "./PromotionSummary";
+import PendingSaleDialog from "./PendingSaleDialog";
 
 export default function VentasPage() {
   const { sucursalActiva, cargandoSucursales } = useAuth();
@@ -402,13 +367,6 @@ const nuevaCantidad =
   const subtotal = useMemo(() => cart.reduce((sum,item)=>sum+Math.round(Number(item.sale_price)*item.quantity*100)/100,0),[cart]);
   const total = quote?Number(quote.total):Math.round(subtotal*100)/100;
   const discount = quote?Number(quote.discount):0;
-  function resumenPromociones(){
-    return <div className="mt-3 space-y-2 text-sm">
-      {manualInvalid?<p role="alert" className="text-red-600">Descuento manual no válido.</p>:quoteError?<div role="alert" className="rounded-xl bg-red-50 p-3 text-red-700"><p>No se pudo validar el precio: {quoteError}</p><button type="button" className="mt-2 font-semibold underline" onClick={()=>setQuoteRetry(n=>n+1)}>Reintentar</button></div>:cart.length>0&&!quoteReady?<p role="status" className="text-slate-500">Calculando promociones…</p>:null}
-      {quoteReady&&discount>0&&<><div className="flex justify-between text-slate-500"><span>Subtotal normal</span><span>{formatoDinero(Number(quote?.subtotal))}</span></div>{quote?.promotions.map((p,i)=><div key={p.id??"manual-"+i} className="flex justify-between gap-2 text-green-700"><span>{p.name}</span><span>−{formatoDinero(Number(p.discount))}</span></div>)}<div className="flex justify-between font-semibold text-green-700"><span>Ahorro total</span><span>{formatoDinero(discount)}</span></div></>}
-      {quoteReady&&appliedManualKind&&!quote?.promotions.some(p=>p.id===null)&&<p className="text-amber-700">El descuento manual no mejora la oferta actual, no es compatible con el carrito o reduce el precio por debajo del costo.</p>}
-    </div>;
-  }
 
 const totalProductos = cart.length;
 
@@ -713,18 +671,7 @@ ${formatoDinero(item.subtotal)}`;
           </div>
         )}
         {pendingReady && pendingSale && (
-          <div role="alertdialog" aria-modal="true" aria-label="Venta por confirmar" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
-            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-              <h2 className="text-xl font-bold text-amber-800">Venta por confirmar</h2>
-              <p className="mt-2 text-sm text-slate-700">No vuelvas a cobrar al cliente. Reintenta la operación original para recuperar o registrar la misma venta.</p>
-              <p className="mt-3 font-semibold">Total: {formatoDinero(pendingSale.args.p_expected_total)}</p>
-              <p className="mt-1 text-xs break-all text-slate-500">Operación: {pendingSale.args.p_client_operation_id}</p>
-              <button type="button" disabled={procesandoCobro} onClick={() => void cobrarVenta(true)}
-                className="mt-4 w-full rounded-xl bg-green-600 px-4 py-3 font-semibold text-white disabled:opacity-50">
-                {procesandoCobro ? "Confirmando…" : "Reintentar confirmación"}
-              </button>
-            </div>
-          </div>
+          <PendingSaleDialog pendingSale={pendingSale} procesandoCobro={procesandoCobro} onRetry={() => void cobrarVenta(true)} formatoDinero={formatoDinero} />
         )}
 
         {/* CONTENIDO */}
@@ -1072,7 +1019,7 @@ ${formatoDinero(item.subtotal)}`;
                       </span>
                     </div>
 
-                    {resumenPromociones()}
+                    <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
                     <div className="mt-4 flex items-center justify-between">
                       <span className="text-lg font-bold">
                         Total
@@ -1286,7 +1233,7 @@ ${formatoDinero(item.subtotal)}`;
 
       {/* TOTAL Y COBRO */}
       <div className="sticky bottom-0 border-t border-slate-200 bg-white p-5">
-        {resumenPromociones()}
+        <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
         <div className="flex items-center justify-between">
           <span className="text-slate-500">
             Total
@@ -1354,7 +1301,7 @@ ${formatoDinero(item.subtotal)}`;
         </div>
         <p className="mt-2 text-xs text-slate-500">Solo productos por pieza. Se compara con las promociones existentes y se protege el costo.</p>
       </div>}
-      {resumenPromociones()}
+      <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
       {/* MÉTODO DE PAGO */}
 
 <div className="mb-6">
