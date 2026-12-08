@@ -409,20 +409,26 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .personal-cards .bank-face-progress::-moz-progress-bar { background:var(--card-text); border-radius:999px; }
 
 :root[data-theme="dark"] .budget {
-  --expense: var(--pos-info);
+  --expense: var(--pos-error);
   --income: var(--pos-success);
   & :is(.panel, .metric, .cash-balance) {
     border: 1px solid var(--pos-border);
-    border-radius: 1rem;
+    border-radius: .75rem;
     background: var(--pos-surface);
     color: var(--foreground);
     box-shadow: none;
   }
   & .metric dd { font-variant-numeric: tabular-nums; font-weight: 600; }
   & .metric-available :is(dt, small) { color: var(--pos-muted); }
-  & .metric-available svg { background: var(--pos-secondary); color: var(--pos-accent); }
+  & .budget-home .budget-metrics:not(.monthly-metrics) .metric-income svg { background: var(--pos-success-surface); color: var(--pos-success); }
+  & .budget-home .budget-metrics:not(.monthly-metrics) .metric-expense svg { background: var(--pos-danger-surface); color: var(--pos-error); }
+  & .budget-home .budget-metrics:not(.monthly-metrics) .metric-savings svg { background: var(--pos-warning-surface); color: var(--pos-warning); }
+  & .metric-available svg { background: var(--pos-info-surface); color: var(--pos-info); }
+  & .budget-nav button[aria-pressed=true] { background: var(--pos-secondary); color: var(--pos-accent); }
+  & :is(input:not([type=checkbox], [type=radio], [type=color], [type=range]), select) { border-color: var(--pos-input-border); }
   & .credit-debt dd { color: var(--foreground); }
-  & .budget-home { --income: var(--pos-success); --expense: var(--pos-info); }
+  & .budget-home { --income: var(--pos-success); --expense: var(--pos-error); }
+  & .daily-bar, & .daily-legend i { background: var(--pos-error); }
   & .choices button[aria-pressed=true] { background: var(--pos-primary-soft); color: var(--pos-accent); }
   & .primary { background: var(--pos-primary); color: var(--pos-primary-text); }
   & .primary:hover:not(:disabled) { background: var(--pos-primary-hover); }
