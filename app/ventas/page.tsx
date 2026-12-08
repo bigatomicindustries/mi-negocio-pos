@@ -21,6 +21,11 @@ type Product = {
 type CartItem = Product & {
   quantity: number;
 };
+type PromoQuote = {
+  subtotal:number; discount:number; total:number;
+  promotions:{id:string|null;name:string;discount:number}[];
+  lines:{product_id:string;quantity:number;unit_price:number;base_price:number;subtotal:number}[];
+};
 
 type PaymentSettings = {
   bank_name: string | null;
@@ -54,7 +59,7 @@ export default function VentasPage() {
 }
 
 function VentaSucursal({ sucursalActiva, cargandoSucursales }: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales">) {
-  const { negocio, perfil } = useAuth();
+  const { negocio, perfil, puedeAdministrar } = useAuth();
   const [procesandoCobro, setProcesandoCobro] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scanStatus, setScanStatus] = useState("");
@@ -82,8 +87,37 @@ const [paymentSettings, setPaymentSettings] =
 const [whatsappTransferencia, setWhatsappTransferencia] =
   useState("");
 
-const [errorTransferencia, setErrorTransferencia] =
-  useState("");
+const [errorTransferencia, setErrorTransferencia] = useState("");
+const [manualKind,setManualKind]=useState<"percent"|"fixed">("percent");
+const [manualValue,setManualValue]=useState("");
+const [quoteRetry,setQuoteRetry]=useState(0);
+const [quoteResult,setQuoteResult]=useState<{key:string;data:PromoQuote|null;error:string}|null>(null);
+const cartPayload=useMemo(()=>cart.map(item=>({product_id:item.id,quantity:item.quantity})),[cart]);
+const manualNumber=puedeAdministrar?Number(manualValue):0;
+const manualInvalid=puedeAdministrar&&manualValue!==""&&(!Number.isFinite(manualNumber)||manualNumber<0||manualNumber>99999999||(manualKind==="percent"&&manualNumber>100));
+const appliedManualKind=manualNumber>0&&!manualInvalid?manualKind:null;
+const appliedManualValue=appliedManualKind?manualNumber:null;
+const quoteKey=JSON.stringify([sucursalActiva?.id,cartPayload,appliedManualKind,appliedManualValue,quoteRetry]);
+const quote=quoteResult?.key===quoteKey?quoteResult.data:null;
+const quoteError=quoteResult?.key===quoteKey?quoteResult.error:"";
+const quoteReady=cart.length>0&&quote!==null&&!manualInvalid;
+useEffect(()=>{
+  if(!sucursalActiva?.id||cartPayload.length===0||manualInvalid)return;
+  let cancelled=false;
+  async function requestQuote(){
+    try{
+      const {data,error}=await supabase.rpc("quote_pos_sale",{p_items:cartPayload,p_branch_id:sucursalActiva?.id,p_manual_kind:appliedManualKind,p_manual_value:appliedManualValue});
+      if(error)throw error;
+      const q=data as PromoQuote;
+      if(!q||!Number.isFinite(Number(q.total))||!Array.isArray(q.lines))throw new Error("Respuesta de precios inválida");
+      if(!cancelled)setQuoteResult({key:quoteKey,data:q,error:""});
+    }catch(e){
+      if(!cancelled)setQuoteResult({key:quoteKey,data:null,error:typeof e==="object"&&e&&"message" in e?String(e.message):"No se pudo verificar el precio"});
+    }
+  }
+  void requestQuote();
+  return ()=>{cancelled=true};
+},[sucursalActiva?.id,cartPayload,manualInvalid,appliedManualKind,appliedManualValue,quoteKey]);
 
 // =========================
 // CONFIGURACIÓN DE PAGOS
@@ -332,19 +366,23 @@ const nuevaCantidad =
 
   function vaciarCarrito() {
     setCart([]);
+    setManualValue("");
   }
 
   // =========================
   // TOTALES
   // =========================
 
-  const total = useMemo(() => {
-    return cart.reduce(
-      (sum, item) =>
-        sum + Number(item.sale_price) * item.quantity,
-      0
-    );
-  }, [cart]);
+  const subtotal = useMemo(() => cart.reduce((sum,item)=>sum+Math.round(Number(item.sale_price)*item.quantity*100)/100,0),[cart]);
+  const total = quote?Number(quote.total):Math.round(subtotal*100)/100;
+  const discount = quote?Number(quote.discount):0;
+  function resumenPromociones(){
+    return <div className="mt-3 space-y-2 text-sm">
+      {manualInvalid?<p role="alert" className="text-red-600">Descuento manual no válido.</p>:quoteError?<div role="alert" className="rounded-xl bg-red-50 p-3 text-red-700"><p>No se pudo validar el precio: {quoteError}</p><button type="button" className="mt-2 font-semibold underline" onClick={()=>setQuoteRetry(n=>n+1)}>Reintentar</button></div>:cart.length>0&&!quoteReady?<p role="status" className="text-slate-500">Calculando promociones…</p>:null}
+      {quoteReady&&discount>0&&<><div className="flex justify-between text-slate-500"><span>Subtotal normal</span><span>{formatoDinero(Number(quote?.subtotal))}</span></div>{quote?.promotions.map((p,i)=><div key={p.id??"manual-"+i} className="flex justify-between gap-2 text-green-700"><span>{p.name}</span><span>−{formatoDinero(Number(p.discount))}</span></div>)}<div className="flex justify-between font-semibold text-green-700"><span>Ahorro total</span><span>{formatoDinero(discount)}</span></div></>}
+      {quoteReady&&appliedManualKind&&!quote?.promotions.some(p=>p.id===null)&&<p className="text-amber-700">El descuento manual no mejora la oferta actual, no es compatible con el carrito o reduce el precio por debajo del costo.</p>}
+    </div>;
+  }
 
 const totalProductos = cart.length;
 
@@ -373,6 +411,7 @@ async function cobrarVenta() {
     alert("El carrito está vacío");
     return;
   }
+  if (!quoteReady) { alert("Espera a que se verifique el precio de la venta."); return; }
 
   setProcesandoCobro(true);
   try {
@@ -381,7 +420,7 @@ async function cobrarVenta() {
       quantity: item.quantity,
     }));
 
-const { data, error } = await supabase.rpc("create_sale", {
+const { data, error } = await supabase.rpc("create_pos_sale_with_promotions", {
   p_items: items,
 
   p_paid_amount:
@@ -391,10 +430,14 @@ const { data, error } = await supabase.rpc("create_sale", {
 
   p_payment_method: metodoPago,
   p_branch_id: sucursalActiva.id,
+  p_expected_total: total,
+  p_manual_kind: appliedManualKind,
+  p_manual_value: appliedManualValue,
 });
 
     if (error) {
       console.error("Error al cobrar:", error);
+      setQuoteRetry(n=>n+1);
       alert(`No se pudo completar la venta: ${error.message}`);
       return;
     }
@@ -426,12 +469,19 @@ setVentaCompletada({
   payment_method:
     data?.payment_method ?? metodoPago,
 
-  items: [...cart],
+  subtotal:Number(data?.subtotal??quote?.subtotal??subtotal),
+  discount:Number(data?.discount??discount),
+  promotions:data?.promotions??quote?.promotions??[],
+  items:(data?.lines??quote?.lines??[]).map((line:PromoQuote["lines"][number],i:number)=>{
+    const product=cart.find(item=>item.id===line.product_id);
+    return {...product,id:line.product_id+"-"+i,quantity:Number(line.quantity),sale_price:Number(line.unit_price)};
+  }),
 });
 
 setMostrarPago(false);
 
     setCart([]);
+    setManualValue("");
 
     // Actualizar inventario en pantalla
     try {
@@ -561,6 +611,7 @@ ${formatoDinero(subtotal)}`;
     ...productos,
     "",
     "--------------------",
+    ...(Number(ventaCompletada.discount)>0?[`Ahorro aplicado: ${formatoDinero(ventaCompletada.discount)}`]:[]),
     `Total: ${formatoDinero(ventaCompletada.total)}`,
     `Método de pago: ${metodo}`,
     "",
@@ -955,6 +1006,7 @@ ${formatoDinero(subtotal)}`;
                       </span>
                     </div>
 
+                    {resumenPromociones()}
                     <div className="mt-4 flex items-center justify-between">
                       <span className="text-lg font-bold">
                         Total
@@ -973,7 +1025,8 @@ ${formatoDinero(subtotal)}`;
   setEfectivoRecibido("");
   setMostrarPago(true);
 }}
-  className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white"
+  disabled={!quoteReady}
+  className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:opacity-50"
 >
   Cobrar {formatoDinero(total)}
 </button>
@@ -1169,6 +1222,7 @@ ${formatoDinero(subtotal)}`;
 
       {/* TOTAL Y COBRO */}
       <div className="sticky bottom-0 border-t border-slate-200 bg-white p-5">
+        {resumenPromociones()}
         <div className="flex items-center justify-between">
           <span className="text-slate-500">
             Total
@@ -1187,7 +1241,8 @@ ${formatoDinero(subtotal)}`;
             setEfectivoRecibido("");
             setMostrarPago(true);
           }}
-          className="mt-4 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white"
+          disabled={!quoteReady}
+          className="mt-4 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:opacity-50"
         >
           Cobrar {formatoDinero(total)}
         </button>
@@ -1227,6 +1282,15 @@ ${formatoDinero(subtotal)}`;
 </p>
       </div>
 
+      {puedeAdministrar&&<div className="mb-4 rounded-xl border border-slate-200 p-3">
+        <p className="text-sm font-semibold">Descuento manual (opcional)</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <select aria-label="Tipo de descuento manual" disabled={procesandoCobro} value={manualKind} onChange={e=>setManualKind(e.target.value as "percent"|"fixed")} className="rounded-lg border border-slate-200 bg-white p-2"><option value="percent">Porcentaje (%)</option><option value="fixed">Monto ($)</option></select>
+          <input aria-label="Descuento manual" type="number" min="0" max={manualKind==="percent"?100:99999999} step="0.01" disabled={procesandoCobro} value={manualValue} onChange={e=>setManualValue(e.target.value)} placeholder="0" className="min-w-0 rounded-lg border border-slate-200 p-2"/>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Solo productos por pieza. Se compara con las promociones existentes y se protege el costo.</p>
+      </div>}
+      {resumenPromociones()}
       {/* MÉTODO DE PAGO */}
 
 <div className="mb-6">
@@ -1456,7 +1520,7 @@ ${formatoDinero(subtotal)}`;
       <button
         type="button"
         onClick={enviarDatosTransferencia}
-        disabled={whatsappTransferencia.length !== 10}
+        disabled={!quoteReady || whatsappTransferencia.length !== 10}
         className="mt-4 w-full rounded-xl bg-green-600 px-4 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-40"
       >
         Enviar datos por WhatsApp
@@ -1483,7 +1547,7 @@ ${formatoDinero(subtotal)}`;
     await cobrarVenta();
     setEfectivoRecibido("");
   }}
-  disabled={procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
+  disabled={!quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
 >
   {metodoPago === "cash"
@@ -1568,6 +1632,7 @@ ${formatoDinero(subtotal)}`;
 
       {/* TOTALES */}
       <div className="mt-5 space-y-3">
+        {Number(ventaCompletada.discount)>0&&<div className="flex justify-between font-semibold text-green-700"><span>Ahorro aplicado</span><span>{formatoDinero(ventaCompletada.discount)}</span></div>}
         <div className="flex justify-between text-slate-600">
           <span>Total</span>
           <span className="font-semibold text-slate-900">
