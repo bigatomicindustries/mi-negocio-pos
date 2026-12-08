@@ -137,6 +137,8 @@ const [guardandoProducto, setGuardandoProducto] =
 
 const [cancelandoCompra, setCancelandoCompra] =
   useState(false);
+const [errorCancelacion, setErrorCancelacion] = useState("");
+const [revisionCompras, setRevisionCompras] = useState(0);
 
   const [mostrarDevolucion, setMostrarDevolucion] =
   useState(false);
@@ -322,6 +324,7 @@ useEffect(() => {
   puedeAdministrar,
   cargandoSucursales,
   sucursalActiva?.id,
+  revisionCompras,
 ]);
 
   const formatoDinero = (cantidad: number) =>
@@ -785,10 +788,11 @@ const totalCompra = itemsCompra.reduce(
 );
 
 async function cancelarCompra() {
-  if (!compraSeleccionada) return;
+  if (!compraSeleccionada || cancelandoCompra) return;
 
   try {
     setCancelandoCompra(true);
+    setErrorCancelacion("");
     setError("");
 
     const { error } = await supabase.rpc(
@@ -823,10 +827,11 @@ async function cancelarCompra() {
     );
 
     setMostrarCancelarCompra(false);
+    setRevisionCompras((actual) => actual + 1);
   } catch (error: any) {
     console.log("Error cancelando compra:", error);
 
-    setError(
+    setErrorCancelacion(
       error?.message ||
         "No se pudo cancelar la compra."
     );
@@ -2127,7 +2132,10 @@ return (
 
     <button
       type="button"
-      onClick={() => setMostrarCancelarCompra(true)}
+      onClick={() => {
+        setErrorCancelacion("");
+        setMostrarCancelarCompra(true);
+      }}
       className="mt-3 w-full rounded-xl border border-red-200 bg-red-50 px-5 py-3 font-semibold text-red-600 transition hover:bg-red-100"
     >
       Cancelar compra
@@ -2566,8 +2574,12 @@ return (
 
       <p className="mt-4 text-xs leading-5 text-slate-500">
         La compra no será eliminada. Permanecerá en el
-        historial como cancelada.
+        historial como cancelada. Si fue pagada desde una caja ya cerrada, requiere conciliación antes de cancelar.
       </p>
+
+      {errorCancelacion && (
+        <div role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{errorCancelacion}</div>
+      )}
 
       <div className="mt-7 grid grid-cols-2 gap-3">
         <button
