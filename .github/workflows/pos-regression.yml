@@ -1,0 +1,48 @@
+name: POS regression tests
+on:
+  push:
+    branches: [main, 'test/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_dev_sql:
+        description: 'Run rollback-only SQL suite against Mi Negocio DEV'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  node-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+  dev-sql:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_dev_sql && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check DEV connection target and run rollback-only suite
+        env:
+          POS_DEV_DATABASE_URL: ${{ secrets.POS_DEV_DATABASE_URL }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from urllib.parse import urlsplit, unquote
+          url = urlsplit(os.environ.get("POS_DEV_DATABASE_URL", ""))
+          ref = "pablbrladwjuczhazsms"
+          user = unquote(url.username or "")
+          direct = url.hostname == f"db.{ref}.supabase.co"
+          pooler = (url.hostname or "").endswith(".pooler.supabase.com") and user.endswith("." + ref)
+          if url.scheme not in ("postgres", "postgresql") or not (direct or pooler) or url.query:
+              raise SystemExit("Configure POS_DEV_DATABASE_URL for Mi Negocio DEV (no query parameters).")
+          PY
+          PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
