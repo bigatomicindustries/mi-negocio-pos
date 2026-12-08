@@ -1,6 +1,5 @@
 .budget {
   --budget-brand: var(--pos-primary, #087746);
-  --budget-brand-hover: var(--pos-primary-hover, #065d38);
   --budget-on-brand: var(--pos-primary-text, white);
   --budget-selected: var(--pos-primary-soft, var(--color-green-50));
   --budget-accent: var(--pos-accent, var(--color-green-800));
@@ -28,7 +27,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 .budget button,.budget summary { cursor:pointer; }
 .budget .choices button { border-radius:.6rem; background:var(--pos-secondary, #f0f4f7); padding:.55rem .8rem; font-size:.875rem; }
 .budget .choices [aria-pressed=true], .budget .budget-nav [aria-pressed=true] { font-weight:650; background:var(--budget-selected); color:var(--budget-accent); }
-.budget .primary { width:100%; border-radius:.65rem; background:var(--budget-brand); color:var(--budget-on-brand); font-weight:650; padding:.7rem; }
+.budget .primary { width:100%; border-radius:.65rem; background:var(--pos-action-primary); color:var(--pos-action-primary-text); font-weight:650; padding:.7rem; }
 .budget details { padding:.75rem 0; font-size:.9rem; }
 .budget summary { color:var(--pos-success, #165d49); font-weight:600; }
 .budget .row { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.5rem; }
@@ -71,7 +70,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
 .budget .goal-heading h2 { margin:0; }
 .budget .goal-heading .primary { width:auto; flex:none; }
 .budget .goal-progress progress { flex:1; min-width:0; }
-.budget .goal-check { flex:none; width:2.5rem; height:2.5rem; border-radius:50%; background:var(--budget-brand); color:var(--budget-on-brand); font-size:1.25rem; font-weight:700; }
+.budget .goal-check { flex:none; width:2.5rem; height:2.5rem; border-radius:50%; background:var(--pos-action-primary); color:var(--pos-action-primary-text); font-size:1.25rem; font-weight:700; }
 .budget .personal-cards article { position:relative; }
 .budget .card-open { position:absolute; inset:0; border-radius:inherit; }
 .budget .card-open:hover,.budget .card-open:focus-visible { outline:2px solid var(--pos-primary, #168051); }
@@ -114,7 +113,7 @@ html:has(.budget), body:has(.budget) { overflow-x: clip; }
   min-height: 2.75rem;
   padding: .55rem 1rem;
 }
-.budget .primary:hover:not(:disabled) { background: var(--budget-brand-hover); }
+.budget .primary:hover:not(:disabled) { background: var(--pos-action-primary-hover); }
 .budget .movement-trigger span { font-size: 1.25rem; line-height: 1; }
 .budget .movement-launch > p { color: var(--pos-success, #126545); }
 .budget .budget-home > .period-controls {
@@ -429,8 +428,6 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   & .budget-home { --income: var(--pos-success); --expense: var(--pos-error); }
   & .daily-bar, & .daily-legend i { background: var(--pos-error); }
   & .choices button[aria-pressed=true] { background: var(--pos-primary-soft); color: var(--pos-accent); }
-  & .primary { background: var(--pos-primary); color: var(--pos-primary-text); }
-  & .primary:hover:not(:disabled) { background: var(--pos-primary-hover); }
   & .editor-actions button.danger { background: var(--pos-danger-surface); color: var(--pos-error); }
   & .goal-check { color: var(--pos-accent); background: var(--pos-primary-soft); }
   & .goal-icon-grid button[aria-pressed=true], & .goal-icon-badge {
@@ -472,6 +469,7 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .choices button:hover:not([aria-pressed=true]) { background:var(--pos-hover, #e4ece7); color:var(--foreground); }
 .budget :is(button, select, summary):focus-visible { outline:2px solid var(--budget-accent); outline-offset:2px; }
 .budget .primary:disabled { opacity:.55; cursor:not-allowed; }
+:root[data-theme="dark"] .budget .primary:disabled { background:var(--pos-secondary); color:var(--pos-muted); opacity:1; }
 .budget .chart-card h3 { padding-bottom:.8rem; border-bottom:1px solid var(--budget-line); }
 .budget .category-track { grid-column:2 / -1; height:.24rem; background:var(--budget-well); border-radius:1rem; overflow:hidden; }
 .budget .category-track > span { display:block; height:100%; }

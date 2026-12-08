@@ -3,6 +3,10 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  /* Match the existing Tailwind POS primary actions exactly. */
+  --pos-action-primary: var(--color-green-600);
+  --pos-action-primary-hover: var(--color-green-700);
+  --pos-action-primary-text: var(--color-white);
 }
 
 @theme inline {
@@ -59,6 +63,9 @@ html:has(#comparador-planes[open]) {
   --pos-primary: #22C55E;
   --pos-primary-hover: #16A34A;
   --pos-primary-text: #052E16;
+  --pos-action-primary: var(--pos-primary);
+  --pos-action-primary-hover: var(--pos-primary-hover);
+  --pos-action-primary-text: var(--pos-primary-text);
   --pos-primary-soft: #142A20;
   --pos-accent: #4ADE80;
   --pos-success: #4ADE80;
@@ -207,12 +214,12 @@ html:has(#comparador-planes[open]) {
     outline-offset: 2px;
   }
   & :where(button, a):is(.bg-green-600, .bg-green-700, .bg-emerald-600, .bg-emerald-700) {
-    background-color: var(--pos-primary);
-    color: var(--pos-primary-text);
+    background-color: var(--pos-action-primary);
+    color: var(--pos-action-primary-text);
     font-weight: 600;
   }
   & :where(button, a):is(.bg-green-600, .bg-green-700, .bg-emerald-600, .bg-emerald-700):hover:not(:disabled) {
-    background-color: var(--pos-primary-hover);
+    background-color: var(--pos-action-primary-hover);
   }
   & :where(button, a):is(.border-slate-200, .border-slate-300):not(.group, .min-h-28, .rounded-2xl, .rounded-3xl) {
     background-color: var(--pos-secondary);
