@@ -11,6 +11,7 @@ type Venta = {
   id: string;
   number: string;
   total: number;
+  discount?: number;
   paid_amount: number;
   change_due: number;
   payment_method: "cash" | "card" | "transfer";
@@ -657,6 +658,7 @@ const totalDevolucion =
 
         <div className="mt-8 rounded-2xl bg-slate-50 p-5">
           <div className="space-y-3">
+            {Number(venta.discount)>0&&<div className="flex justify-between font-semibold text-green-700"><span>Ahorro aplicado</span><span>{formatoDinero(Number(venta.discount))}</span></div>}
             <div className="flex justify-between">
               <span className="text-slate-500">
                 Total
