@@ -149,9 +149,9 @@ export default function Navbar() {
       { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: perfil?.role === "admin" },
       { href: "/compras", name: "Compras", icon: "truck", visible: puedeAdministrar },
       { href: "/movimientos", name: "Movimientos", icon: "movement" },
+      { href: "/promociones", name: "Promociones", icon: "tag", visible: puedeAdministrar },
     ] },
     { name: "Administración", items: [
-      { href: "/promociones", name: "Promociones", icon: "tag", visible: puedeAdministrar },
       { href: "/configuracion", name: "Configuración", icon: "settings", visible: puedeAdministrar },
     ] },
   ];
