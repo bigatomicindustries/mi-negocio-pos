@@ -20,6 +20,9 @@ function LoginContent() {
 } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [correoRechazado, setCorreoRechazado] = useState<string | null>(null);
+  const [enviandoRecuperacion, setEnviandoRecuperacion] = useState(false);
+  const [recuperacionEnviada, setRecuperacionEnviada] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
 const [reenviando, setReenviando] = useState(false);
@@ -47,20 +50,58 @@ useEffect(() => {
   }
 }, [searchParams]);
 
+  const correo = email.trim().toLowerCase();
+  const ocupado = cargando || reenviando || enviandoRecuperacion;
+
+  async function recuperarContrasena() {
+    if (ocupado || correoRechazado !== correo || recuperacionEnviada) return;
+    setEnviandoRecuperacion(true);
+    setMensaje("");
+    setError("");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(correo, {
+        redirectTo: new URL("/restablecer-contrasena", window.location.origin).href,
+      });
+      if (error) {
+        setError(error.status === 429
+          ? "Espera unos minutos antes de solicitar otro correo."
+          : "No se pudo solicitar el correo de recuperación. Intenta de nuevo.");
+        return;
+      }
+      setRecuperacionEnviada(true);
+      setMensaje("Si este correo tiene una cuenta, recibirás un enlace para elegir una contraseña nueva. Revisa también el correo no deseado.");
+    } catch {
+      setError("No se pudo solicitar el correo de recuperación. Revisa tu conexión.");
+    } finally {
+      setEnviandoRecuperacion(false);
+    }
+  }
+
   async function iniciarSesion(e: React.FormEvent) {
     e.preventDefault();
+    if (ocupado) return;
+    setCorreoRechazado(null);
+    setRecuperacionEnviada(false);
+    setMensaje("");
 
     try {
       setCargando(true);
       setError("");
 
 const { data, error } = await supabase.auth.signInWithPassword({
-  email,
+  email: correo,
   password,
 });
 
 if (error) {
-  setError("Correo o contraseña incorrectos.");
+  if (error.code === "invalid_credentials") {
+    setCorreoRechazado(correo);
+    setError("Correo o contraseña incorrectos.");
+  } else if (error.code === "email_not_confirmed") {
+    setError("Confirma tu correo electrónico para iniciar sesión.");
+  } else {
+    setError(error.status === 429 ? "Demasiados intentos. Espera unos minutos." : "No se pudo iniciar sesión. Intenta de nuevo.");
+  }
   return;
 }
 
@@ -166,14 +207,22 @@ router.refresh();
           className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm"
         >
           <div>
-            <label className="text-sm font-medium text-slate-700">
+            <label htmlFor="login-email" className="text-sm font-medium text-slate-700">
               Correo electrónico
             </label>
 
             <input
+              id="login-email"
               type="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              disabled={ocupado}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setCorreoRechazado(null);
+                setRecuperacionEnviada(false);
+                setMensaje("");
+                setError("");
+              }}
               placeholder="tu@negocio.com"
               required
               autoComplete="email"
@@ -182,11 +231,12 @@ router.refresh();
           </div>
 
           <div className="mt-5">
-            <label className="text-sm font-medium text-slate-700">
+            <label htmlFor="login-password" className="text-sm font-medium text-slate-700">
               Contraseña
             </label>
 
             <input
+              id="login-password"
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -195,23 +245,30 @@ router.refresh();
               autoComplete="current-password"
               className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 text-slate-900 outline-none transition focus:border-green-500"
             />
+            {correoRechazado === correo && (
+              <button type="button" onClick={recuperarContrasena}
+                disabled={ocupado || recuperacionEnviada}
+                className="mt-2 text-sm font-semibold text-green-700 hover:underline disabled:opacity-60">
+                {enviandoRecuperacion ? "Enviando correo…" : recuperacionEnviada ? "Correo solicitado" : "Recuperar contraseña"}
+              </button>
+            )}
           </div>
 
           {error && (
-            <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
 
 {mensaje && (
-  <div className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
+  <div role="status" className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
     {mensaje}
   </div>
 )}
 
           <button
             type="submit"
-            disabled={cargando}
+            disabled={ocupado}
             className="mt-6 w-full rounded-xl bg-slate-900 px-5 py-4 font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {cargando
@@ -223,7 +280,7 @@ router.refresh();
         <button
   type="button"
   onClick={reenviarConfirmacion}
-  disabled={reenviando}
+  disabled={ocupado}
   className="mt-4 w-full text-sm font-semibold text-green-600 transition hover:text-green-700 disabled:cursor-not-allowed disabled:opacity-50"
 >
   {reenviando
