@@ -396,7 +396,7 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .personal-cards .bank-face-progress::-webkit-progress-value { background:#39d294; border-radius:999px; }
 .budget .personal-cards .bank-face-progress::-moz-progress-bar { background:#39d294; border-radius:999px; }
 
-:root[data-theme="dark"] .budget {
+:root[data-theme] .budget {
   --expense: var(--pos-info);
   --income: var(--pos-success);
   & :is(.panel, .metric, .cash-balance) {

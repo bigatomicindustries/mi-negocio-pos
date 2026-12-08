@@ -44,6 +44,28 @@ html:has(#comparador-planes[open]) {
 
 /* Tailwind utilities inherit this palette across routes, dialogs and state variants. */
 :root { color-scheme: light; }
+
+:root[data-theme="light"] {
+  --background: #F6F8F7;
+  --pos-surface: #FFFFFF;
+  --pos-secondary: #EFF3F1;
+  --pos-hover: #E4ECE7;
+  --pos-border: #D5DED8;
+  --foreground: #17231C;
+  --pos-muted: #526359;
+  --pos-primary: #087746;
+  --pos-primary-hover: #065D38;
+  --pos-primary-text: #FFFFFF;
+  --pos-primary-soft: #DDF3E6;
+  --pos-accent: #09693E;
+  --pos-success: #176A40;
+  --pos-warning: #835000;
+  --pos-error: #AD3440;
+  --pos-info: #245E9D;
+  --pos-danger-surface: #FCECEF;
+  --pos-overlay: rgb(18 30 23 / 40%);
+}
+
 :root[data-theme="dark"] {
   color-scheme: dark;
   --background: #0D1110;
@@ -65,6 +87,10 @@ html:has(#comparador-planes[open]) {
   --pos-danger-surface: #351C20;
   --pos-overlay: rgba(0, 0, 0, 0.65);
 
+}
+
+/* Both resolved modes use the same component roles and interaction states. */
+:root[data-theme] {
   --foreground-dark: var(--foreground);
   --budget-loss: var(--pos-error);
   --budget-info: var(--pos-info);
@@ -150,22 +176,22 @@ html:has(#comparador-planes[open]) {
 
 /* White lettering appears on solid actions. Neutral actions keep a dark fill. */
 @utility text-white {
-  :root[data-theme="dark"] & { color: var(--pos-action-ink, var(--pos-primary-text)); }
+  :root[data-theme] & { color: var(--pos-action-ink, var(--pos-primary-text)); }
 }
 @utility bg-slate-700 {
-  :root[data-theme="dark"] & {
+  :root[data-theme] & {
     background-color: var(--pos-hover);
     --pos-action-ink: var(--foreground);
   }
 }
 @utility bg-slate-800 {
-  :root[data-theme="dark"] & {
+  :root[data-theme] & {
     background-color: var(--pos-hover);
     --pos-action-ink: var(--foreground);
   }
 }
 @utility bg-slate-900 {
-  :root[data-theme="dark"] & {
+  :root[data-theme] & {
     background-color: var(--pos-secondary);
     --pos-action-ink: var(--foreground);
   }
@@ -181,7 +207,7 @@ html:has(#comparador-planes[open]) {
   --trial-pink: #c46bb3;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme] {
   font-variant-numeric: tabular-nums;
 
   & :is(.fixed.bg-black\/50, .fixed.bg-black\/60, .fixed[class*="bg-(--pos-overlay-color)"]),
@@ -261,9 +287,12 @@ html:has(#comparador-planes[open]) {
   & .pos-sidebar .pos-group + .pos-group { border-top: 1px solid var(--pos-border); padding-top: .5rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root[data-theme="dark"] :where(button, a) { transition-property: background-color, border-color, color, box-shadow, transform; transition-duration: 150ms; }
+  :root[data-theme] :where(button, a) { transition-property: background-color, border-color, color, box-shadow, transform; transition-duration: 150ms; }
 }
 
-.action-icon-dark { display: none; }
-:root[data-theme="dark"] .action-icon-dark { display: inline-block; flex: none; vertical-align: middle; }
-:root[data-theme="dark"] .action-icon-light { display: none; }
+.action-icon { display: inline-block; flex: none; vertical-align: middle; }
+
+:root[data-theme="light"] .bg-black { --pos-action-ink: var(--pos-primary-text); }
+
+/* Native dialogs own their surface. Only their ::backdrop is translucent. */
+:root[data-theme="light"] dialog.fixed.bg-white { background: var(--pos-surface); }
