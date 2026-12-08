@@ -1138,7 +1138,7 @@ const { data: purchaseId, error: rpcError } =
 const {
   data: inventarioActualizado,
   error: productosError,
-} = await supabase
+} = await fetchAllPages((from, to) => supabase
   .from("branch_inventory")
   .select(`
     stock,
