@@ -64,28 +64,9 @@ const icons = {
   </>,
 } as const;
 
-// Preserve the original light-theme presentation.
-const lightGlyphs = {
-  "shopping-cart": "🛒",
-  "package": "📦",
-  "receipt": "🧾",
-  "banknote": "💵",
-  "credit-card": "💳",
-  "landmark": "🏦",
-  "printer": "🖨️",
-  "lock-keyhole": "🔒",
-  "mail": "✉️",
-  "triangle-alert": "⚠️",
-  "bell": "🔔",
-  "arrow-up-right": "↗",
-} as const;
-
 export default function ActionIcon({ name }: { name: keyof typeof icons }) {
-  return <>
-    <span aria-hidden="true" className="action-icon-light">{lightGlyphs[name]}</span>
-    <svg aria-hidden="true" className="action-icon-dark" viewBox="0 0 24 24" width="20" height="20"
+  return <svg aria-hidden="true" className="action-icon" viewBox="0 0 24 24" width="20" height="20"
       fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
       {icons[name]}
-    </svg>
-  </>;
+    </svg>;
 }
