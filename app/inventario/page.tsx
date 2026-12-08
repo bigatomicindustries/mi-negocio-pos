@@ -5,32 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
-type Producto = {
-  id: string;
-  name: string;
-  barcode: string | null;
-  cost_price: number;
-  sale_price: number;
-  sale_unit: "piece" | "kg";
-  stock: number;
-  minimum_stock: number;
-  created_at: string;
-  updated_at: string;
-};
-
-type TipoMovimiento = "entry" | "exit";
-
-function calcularMovimiento(stock: number, unidad: Producto["sale_unit"], texto: string, tipo: TipoMovimiento) {
-  const normalizado = texto.trim().replace(",", ".");
-  if (!/^\d+(\.\d{1,3})?$/.test(normalizado)) return null;
-  const cantidad = Number(normalizado);
-  if (!Number.isFinite(cantidad) || cantidad <= 0 || cantidad >= 1_000_000_000 ||
-      (unidad === "piece" && !Number.isInteger(cantidad))) return null;
-  const delta = tipo === "entry" ? cantidad : -cantidad;
-  const resultado = (Math.round(stock * 1000) + Math.round(delta * 1000)) / 1000;
-  if (!Number.isFinite(resultado)) return null;
-  return { cantidad, delta, resultado, valido: resultado >= 0 && resultado < 1_000_000_000 };
-}
+import type { Producto, TipoMovimiento } from "./types";
+import { calcularMovimiento } from "./inventory-rules";
+import { cargarInventario } from "./inventory-service";
+import InventorySummary from "./InventorySummary";
 
 export default function InventarioPage() {
 const {
@@ -169,85 +147,8 @@ if (!sucursalActiva) {
   return;
 }
 
-const { data: inventarioData, error: inventarioError } =
-  await fetchAllPages((from, to) => supabase
-    .from("branch_inventory")
-    .select(`
-      stock,
-      minimum_stock,
-product:products!inner (
-  id,
-  name,
-  barcode,
-  sale_price,
-  sale_unit,
-  created_at,
-  updated_at
-)
-    `)
-    .eq("branch_id", sucursalActiva.id)
-    .order("product_id").range(from, to));
-
-if (inventarioError) throw inventarioError;
-const { data: resumen, error: resumenError } = await supabase.rpc("get_pos_inventory_summary", { p_branch_id: sucursalActiva.id });
-if (resumenError) throw resumenError;
-if (!resumen || typeof resumen !== "object") throw new Error("Resumen de inventario inválido");
-
-const productosData = (inventarioData ?? []).map(
-  (item: any) => ({
-    id: item.product.id,
-    name: item.product.name,
-    barcode: item.product.barcode,
-    sale_price: Number(item.product.sale_price),
-    sale_unit: item.product.sale_unit ?? "piece",
-    stock: Number(item.stock),
-    minimum_stock: Number(item.minimum_stock),
-    created_at: item.product.created_at,
-    updated_at: item.product.updated_at,
-  })
-);
-
-productosData.sort((a, b) =>
-  a.name.localeCompare(b.name)
-);
-
-if (puedeAdministrar) {
-  const {
-    data: costosData,
-    error: costosError,
-  } = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
-
-  if (costosError) throw costosError;
-
-  const costosPorProducto = new Map<string, number>(
-    ((costosData ?? []) as { id: string; cost_price: number }[]).map(
-      (item: {
-        id: string;
-        cost_price: number;
-      }): [string, number] => [
-        item.id,
-        Number(item.cost_price),
-      ]
-    )
-  );
-
-  const productosConCosto: Producto[] =
-    (productosData ?? []).map((producto) => ({
-      ...producto,
-      cost_price:
-        costosPorProducto.get(producto.id) ?? 0,
-    }));
-
-  setProductos(productosConCosto);
-} else {
-  const productosSinCosto: Producto[] =
-    (productosData ?? []).map((producto) => ({
-      ...producto,
-      cost_price: 0,
-    }));
-
-  setProductos(productosSinCosto);
-}
+const { productos: inventario, resumen } = await cargarInventario(sucursalActiva.id, puedeAdministrar);
+setProductos(inventario);
 setSummary(resumen);
 
 } catch (error: any) {
@@ -671,73 +572,7 @@ async function registrarMovimiento() {
         {aviso && <div role="status" className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{aviso}</div>}
 
         {/* RESUMEN */}
-        <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Productos
-            </p>
-
-            <p className="mt-2 text-3xl font-bold text-slate-900">
-              {totalProductos}
-            </p>
-          </div>
-
-<div className="rounded-2xl border border-slate-200 bg-white p-6">
-  <p className="text-sm text-slate-500">
-    Existencias en inventario
-  </p>
-
-  <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2">
-    <div>
-      <p className="text-2xl font-bold text-slate-900">
-        {piezasInventario}
-      </p>
-      <p className="text-xs text-slate-500">
-        Piezas
-      </p>
-    </div>
-
-    <div>
-      <p className="text-2xl font-bold text-slate-900">
-        {formatoCantidadKg(kilosInventario)}
-      </p>
-      <p className="text-xs text-slate-500">
-        Kilogramos
-      </p>
-    </div>
-  </div>
-</div>
-
-{puedeAdministrar && (
-  <div className="rounded-2xl border border-slate-200 bg-white p-6">
-    <p className="text-sm text-slate-500">
-      Valor del inventario
-    </p>
-
-    <p className="mt-2 text-3xl font-bold text-slate-900">
-      {formatoDinero(valorInventario)}
-    </p>
-  </div>
-)}
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Stock bajo
-            </p>
-
-            <p
-              className={`mt-2 text-3xl font-bold ${
-                productosStockBajo > 0
-                  ? "text-red-600"
-                  : "text-green-600"
-              }`}
-            >
-              {productosStockBajo}
-            </p>
-          </div>
-
-        </div>
+        <InventorySummary totalProductos={totalProductos} piezasInventario={piezasInventario} kilosInventario={kilosInventario} valorInventario={valorInventario} productosStockBajo={productosStockBajo} puedeAdministrar={puedeAdministrar} formatoCantidadKg={formatoCantidadKg} formatoDinero={formatoDinero} />
 
         {/* BUSCADOR */}
         <div className="mt-8">
