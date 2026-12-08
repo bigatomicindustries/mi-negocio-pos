@@ -646,7 +646,7 @@ function enviarTicketWhatsApp() {
   const productos = ventaCompletada.items.map((item: ConfirmedTicketItem) => {
     return `${item.name}
 ${ticketQuantity(item)} × ${formatoDinero(item.unit_price)}
-${formatoDinero(Number(item.sale_price) * item.quantity)}`;
+${formatoDinero(item.subtotal)}`;
   });
 
   const mensaje = [
@@ -1277,7 +1277,7 @@ ${formatoDinero(Number(item.sale_price) * item.quantity)}`;
 </div>
 
               <p className="font-bold text-slate-900">
-                {formatoDinero(item.subtotal)}
+                {formatoDinero(Number(item.sale_price) * item.quantity)}
               </p>
             </div>
           </div>
