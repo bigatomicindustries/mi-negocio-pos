@@ -28,7 +28,9 @@ create table public.pos_promotions (
 create index pos_promotions_lookup on public.pos_promotions(business_id,active,product_id,starts_at,ends_at);
 alter table public.pos_promotions enable row level security;
 revoke all on public.pos_promotions from public,anon,authenticated;
-grant select,insert,update on public.pos_promotions to authenticated;
+grant select on public.pos_promotions to authenticated;
+grant insert(business_id,name,kind,scope,product_id,min_quantity,value,requirements,starts_at,ends_at,active) on public.pos_promotions to authenticated;
+grant update(name,kind,scope,product_id,min_quantity,value,requirements,starts_at,ends_at,active) on public.pos_promotions to authenticated;
 create policy pos_promotions_read on public.pos_promotions for select to authenticated
 using (public.is_active_user() and business_id=public.current_business_id());
 create policy pos_promotions_insert on public.pos_promotions for insert to authenticated
