@@ -3,6 +3,7 @@ import { nombreRol } from "@/lib/roles";
 type VentaTicket = {
   number: string;
   total: number;
+  discount?: number;
   paid_amount: number;
   change_due: number;
   payment_method: "cash" | "card" | "transfer";
@@ -207,6 +208,7 @@ const atendio = venta.user_name
 
           <div class="separador"></div>
 
+          ${Number(venta.discount)>0 ? `<div class="fila linea"><span>Ahorro aplicado</span><span>${formatoDinero(Number(venta.discount))}</span></div>` : ""}
           <div class="fila linea total">
             <span>TOTAL</span>
             <span>
