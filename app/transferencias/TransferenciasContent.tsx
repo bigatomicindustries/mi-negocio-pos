@@ -1027,10 +1027,6 @@ const transferenciaValida =
         <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
 
   <div>
-    <p className="text-sm font-semibold text-green-600">
-      Recepciones
-    </p>
-
     <h2 className="mt-1 text-xl font-bold text-slate-900">
       Transferencias por recibir
     </h2>
@@ -1130,10 +1126,6 @@ const transferenciaValida =
 {sucursalActiva && (
   <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div>
-      <p className="text-sm font-semibold text-green-600">
-        Historial
-      </p>
-
       <h2 className="mt-1 text-xl font-bold text-slate-900">
         Historial de transferencias
       </h2>
