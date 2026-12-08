@@ -89,6 +89,8 @@ BEGIN
   ASSERT (SELECT change_due FROM public.sales WHERE id=sale_id)=50, 'cash change';
   ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=90, 'sale stock / replay';
   SELECT id INTO STRICT sale_item_id FROM public.sale_items WHERE sale_items.sale_id=operational.sale_id;
+  ASSERT (SELECT sale_unit FROM public.sale_items WHERE id=sale_item_id)='piece', 'persisted ticket unit';
+  ASSERT (SELECT count(*) FROM public.inventory_movements WHERE reference_id=sale_item_id AND movement_type='sale' AND quantity=-10)=1, 'one inventory sale movement';
   SET LOCAL ROLE authenticated;
   BEGIN
     PERFORM public.create_pos_sale_with_promotions(jsonb_build_array(jsonb_build_object('product_id',product,'quantity',91)),2000,'cash',br,1365,NULL,NULL,gen_random_uuid());
@@ -128,7 +130,21 @@ BEGIN
   END;
   purchase_return_id := public.register_purchase_return('QA-ret-'||b::text,purchase_id,NULL,
     jsonb_build_array(jsonb_build_object('purchase_item_id',purchase_item_id,'quantity',3)),session_id);
+  BEGIN
+    PERFORM public.register_purchase_return('QA-over-'||b::text,purchase_id,NULL,
+      jsonb_build_array(jsonb_build_object('purchase_item_id',purchase_item_id,'quantity',98)),session_id);
+    RAISE EXCEPTION 'QA: supplier overreturn accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%devolver%', SQLERRM;
+  END;
+  BEGIN
+    PERFORM public.cancel_purchase(purchase_id);
+    RAISE EXCEPTION 'QA: cancellation of returned purchase accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%devoluciones%', SQLERRM;
+  END;
   RESET ROLE;
+  ASSERT (SELECT count(*) FROM public.purchase_returns WHERE business_id=b)=1, 'failed supplier return rolled back';
   ASSERT (return_result->>'total')::numeric=30, 'refund total';
   ASSERT (SELECT count(*) FROM public.sale_returns WHERE business_id=b)=1, 'one refund after retry';
   ASSERT (SELECT count(*) FROM public.cash_movements WHERE cash_movements.cash_session_id=session_id AND movement_type='expense' AND amount=30)=1, 'one cash refund';
@@ -142,6 +158,12 @@ BEGIN
   BEGIN
     PERFORM public.register_purchase('QA-denied-'||b::text,NULL,NULL,sale_payload,NULL,br);
     RAISE EXCEPTION 'QA: cashier purchase accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%permisos%', SQLERRM;
+  END;
+  BEGIN
+    PERFORM public.create_sale_return(sale_id,return_payload,gen_random_uuid(),'QA denied');
+    RAISE EXCEPTION 'QA: cashier refund accepted' USING ERRCODE='XX000';
   EXCEPTION WHEN raise_exception THEN
     ASSERT lower(SQLERRM) LIKE '%permisos%', SQLERRM;
   END;
@@ -170,6 +192,12 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN
     ASSERT lower(SQLERRM) LIKE '%caja abierta%', SQLERRM;
   END;
+  BEGIN
+    PERFORM public.create_pos_sale_with_promotions(sale_payload,200,'cash',br,150,NULL,NULL,gen_random_uuid());
+    RAISE EXCEPTION 'QA: sale without open cash accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%caja abierta%', SQLERRM;
+  END;
   RESET ROLE;
   ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=88, 'final stock and rollback of closed refund';
   ASSERT (SELECT count(*) FROM public.sale_returns WHERE business_id=b)=1, 'closed refund header rolled back';
@@ -178,3 +206,4 @@ BEGIN
 END;
 $test$;
 ROLLBACK;
+SELECT 'PASS: operational regression suite; fixture transaction rolled back' AS result;
