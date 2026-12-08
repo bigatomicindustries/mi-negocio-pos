@@ -1,0 +1,180 @@
+-- Operational regression suite: synthetic fixtures only; no persistent writes.
+-- Run against an isolated, migrated DEV database with psql -v ON_ERROR_STOP=1.
+BEGIN;
+SET LOCAL statement_timeout = '45s';
+SET LOCAL lock_timeout = '5s';
+SET LOCAL plpgsql.check_asserts = on;
+DO $test$
+<<operational>>
+DECLARE
+  b uuid := gen_random_uuid();
+  other_b uuid := gen_random_uuid();
+  br uuid := gen_random_uuid();
+  other_br uuid := gen_random_uuid();
+  u uuid := gen_random_uuid();
+  cashier uuid := gen_random_uuid();
+  product uuid := gen_random_uuid();
+  plan uuid;
+  session_id uuid;
+  purchase_id uuid;
+  purchase_item_id uuid;
+  purchase_return_id uuid;
+  sale_id uuid;
+  sale_item_id uuid;
+  operation_id uuid := gen_random_uuid();
+  request_id uuid := gen_random_uuid();
+  sale_payload jsonb;
+  sale_result jsonb;
+  return_payload jsonb;
+  return_result jsonb;
+  replay jsonb;
+  closed public.cash_sessions;
+BEGIN
+  SELECT id INTO STRICT plan FROM public.plans WHERE active ORDER BY (slug IN ('business','business-v1')) DESC, id LIMIT 1;
+  INSERT INTO auth.users(id,email,aud,role,email_confirmed_at)
+    VALUES (u,u::text||'@example.test','authenticated','authenticated',now()),
+           (cashier,cashier::text||'@example.test','authenticated','authenticated',now());
+  INSERT INTO public.businesses(id,name,slug) VALUES
+    (b,'QA operational fixture',b::text),(other_b,'QA isolated fixture',other_b::text);
+  INSERT INTO public.profiles(id,full_name,role,business_id) VALUES
+    (u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b);
+  INSERT INTO public.subscriptions(business_id,plan_id,status,current_period_ends_at)
+    VALUES (b,plan,'active',now()+interval '30 days');
+  INSERT INTO public.branches(id,business_id,name,is_main) VALUES
+    (br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
+  INSERT INTO public.profile_branches(profile_id,branch_id,business_id) VALUES
+    (u,br,b),(cashier,br,b);
+  PERFORM set_config('request.jwt.claim.sub',u::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+  INSERT INTO public.products(id,business_id,name,cost_price,sale_price,sale_unit)
+    VALUES (product,b,'QA product',5,15,'piece');
+  INSERT INTO public.branch_inventory(business_id,branch_id,product_id,stock)
+    VALUES (b,br,product,0) ON CONFLICT (branch_id,product_id) DO NOTHING;
+
+  SET LOCAL ROLE authenticated;
+  session_id := (public.open_cash_session(1000,br)).id;
+  BEGIN
+    PERFORM public.open_cash_session(1000,br);
+    RAISE EXCEPTION 'QA: duplicate opening accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT SQLERRM LIKE '%caja abierta%', SQLERRM;
+  END;
+  BEGIN
+    PERFORM public.open_cash_session(1000,other_br);
+    RAISE EXCEPTION 'QA: foreign branch accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT SQLERRM LIKE '%acceso%', SQLERRM;
+  END;
+  purchase_id := public.register_purchase('QA-'||b::text,NULL,NULL,
+    jsonb_build_array(jsonb_build_object('product_id',product,'quantity',100,'unit_cost',5)),session_id,br);
+  RESET ROLE;
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=100, 'purchase stock';
+  ASSERT (SELECT total FROM public.purchases WHERE id=purchase_id)=500, 'purchase total';
+  ASSERT (SELECT count(*) FROM public.cash_movements WHERE reference_id=purchase_id AND movement_type='expense' AND amount=500)=1, 'purchase cash';
+  SELECT id INTO STRICT purchase_item_id FROM public.purchase_items WHERE purchase_items.purchase_id=operational.purchase_id;
+  sale_payload := jsonb_build_array(jsonb_build_object('product_id',product,'quantity',10));
+  SET LOCAL ROLE authenticated;
+  sale_result := public.create_pos_sale_with_promotions(sale_payload,200,'cash',br,150,NULL,NULL,operation_id);
+  replay := public.create_pos_sale_with_promotions(sale_payload,200,'cash',br,150,NULL,NULL,operation_id);
+  ASSERT replay=sale_result, 'sale replay response';
+  BEGIN
+    PERFORM public.create_pos_sale_with_promotions(sale_payload,201,'cash',br,150,NULL,NULL,operation_id);
+    RAISE EXCEPTION 'QA: modified replay accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN unique_violation THEN NULL;
+  END;
+  RESET ROLE;
+  sale_id := (sale_result->>'sale_id')::uuid;
+  ASSERT (SELECT count(*) FROM public.sales WHERE business_id=b AND client_operation_id=operation_id)=1, 'one sale per operation';
+  ASSERT (SELECT total FROM public.sales WHERE id=sale_id)=150, 'sale total';
+  ASSERT (SELECT change_due FROM public.sales WHERE id=sale_id)=50, 'cash change';
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=90, 'sale stock / replay';
+  SELECT id INTO STRICT sale_item_id FROM public.sale_items WHERE sale_items.sale_id=operational.sale_id;
+  SET LOCAL ROLE authenticated;
+  BEGIN
+    PERFORM public.create_pos_sale_with_promotions(jsonb_build_array(jsonb_build_object('product_id',product,'quantity',91)),2000,'cash',br,1365,NULL,NULL,gen_random_uuid());
+    RAISE EXCEPTION 'QA: overselling accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%stock%' OR lower(SQLERRM) LIKE '%inventario%', SQLERRM;
+  END;
+  BEGIN
+    PERFORM public.create_pos_sale_with_promotions(sale_payload,1,'cash',br,150,NULL,NULL,gen_random_uuid());
+    RAISE EXCEPTION 'QA: underpayment accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%efectivo%' OR lower(SQLERRM) LIKE '%pago%', SQLERRM;
+  END;
+  BEGIN
+    PERFORM public.register_purchase('QA-fail-'||b::text,NULL,NULL,
+      jsonb_build_array(jsonb_build_object('product_id',product,'quantity',1,'unit_cost',99999)),session_id,br);
+    RAISE EXCEPTION 'QA: purchase without funds accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%fondos%', SQLERRM;
+  END;
+  RESET ROLE;
+  ASSERT (SELECT count(*) FROM public.sales WHERE business_id=b)=1, 'failed sales rolled back';
+  ASSERT (SELECT count(*) FROM public.purchases WHERE business_id=b)=1, 'failed purchase rolled back';
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=90, 'failed operations preserve stock';
+  ASSERT (SELECT cost_price FROM public.products WHERE id=product)=5, 'failed purchase preserves cost';
+
+  return_payload := jsonb_build_array(jsonb_build_object('sale_item_id',sale_item_id,'quantity',2));
+  SET LOCAL ROLE authenticated;
+  return_result := public.create_sale_return(sale_id,return_payload,request_id,'QA return');
+  replay := public.create_sale_return(sale_id,return_payload,request_id,'QA return');
+  ASSERT replay=return_result, 'return replay response';
+  BEGIN
+    PERFORM public.create_sale_return(sale_id,jsonb_build_array(jsonb_build_object('sale_item_id',sale_item_id,'quantity',9)),gen_random_uuid(),'QA excessive return');
+    RAISE EXCEPTION 'QA: excessive return accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%devolver%', SQLERRM;
+  END;
+  purchase_return_id := public.register_purchase_return('QA-ret-'||b::text,purchase_id,NULL,
+    jsonb_build_array(jsonb_build_object('purchase_item_id',purchase_item_id,'quantity',3)),session_id);
+  RESET ROLE;
+  ASSERT (return_result->>'total')::numeric=30, 'refund total';
+  ASSERT (SELECT count(*) FROM public.sale_returns WHERE business_id=b)=1, 'one refund after retry';
+  ASSERT (SELECT count(*) FROM public.cash_movements WHERE cash_movements.cash_session_id=session_id AND movement_type='expense' AND amount=30)=1, 'one cash refund';
+  ASSERT (SELECT total FROM public.purchase_returns WHERE id=purchase_return_id)=15, 'supplier refund total';
+  ASSERT (SELECT count(*) FROM public.cash_movements WHERE reference_id=purchase_return_id AND movement_type='income' AND amount=15)=1, 'supplier refund cash';
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=89, 'stock after both returns';
+
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub',cashier::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+  BEGIN
+    PERFORM public.register_purchase('QA-denied-'||b::text,NULL,NULL,sale_payload,NULL,br);
+    RAISE EXCEPTION 'QA: cashier purchase accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%permisos%', SQLERRM;
+  END;
+  PERFORM set_config('request.jwt.claim.sub',u::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+  PERFORM public.create_pos_sale_with_promotions(jsonb_build_array(jsonb_build_object('product_id',product,'quantity',1)),15,'card',br,15,NULL,NULL,gen_random_uuid());
+  PERFORM public.register_cash_movement(session_id,'income',20,'QA income');
+  PERFORM public.register_cash_movement(session_id,'expense',10,'QA expense');
+  BEGIN
+    PERFORM public.register_cash_movement(session_id,'expense',100000,'QA overdraft');
+    RAISE EXCEPTION 'QA: overdraft accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%fondos%', SQLERRM;
+  END;
+  closed := public.close_cash_session(session_id,640);
+  ASSERT closed.status='closed' AND closed.expected_amount=645 AND closed.difference=-5, 'cash reconciliation (card excluded)';
+  BEGIN
+    PERFORM public.register_cash_movement(session_id,'income',1,'QA closed');
+    RAISE EXCEPTION 'QA: closed cash movement accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%cerrada%', SQLERRM;
+  END;
+  BEGIN
+    PERFORM public.create_sale_return(sale_id,jsonb_build_array(jsonb_build_object('sale_item_id',sale_item_id,'quantity',1)),gen_random_uuid(),'QA closed refund');
+    RAISE EXCEPTION 'QA: refund without open cash accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT lower(SQLERRM) LIKE '%caja abierta%', SQLERRM;
+  END;
+  RESET ROLE;
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=88, 'final stock and rollback of closed refund';
+  ASSERT (SELECT count(*) FROM public.sale_returns WHERE business_id=b)=1, 'closed refund header rolled back';
+  ASSERT (SELECT count(*) FROM public.sales WHERE business_id=b)=2, 'final sale count';
+  RAISE NOTICE 'Operational suite passed: sales, purchases, returns, cash and permissions';
+END;
+$test$;
+ROLLBACK;
