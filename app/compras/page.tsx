@@ -234,7 +234,7 @@ useEffect(() => {
       if (costosError) throw costosError;
 
       const costosPorProducto = new Map<string, number>(
-        (costosData ?? []).map(
+        ((costosData ?? []) as { id: string; cost_price: number }[]).map(
           (item: {
             id: string;
             cost_price: number;
@@ -604,7 +604,7 @@ if (costosError) {
 }
 
 const costosPorProducto = new Map<string, number>(
-  (costosData ?? []).map(
+  ((costosData ?? []) as { id: string; cost_price: number }[]).map(
     (item: {
       id: string;
       cost_price: number;
@@ -1161,7 +1161,7 @@ const {
 if (costosError) throw costosError;
 
 const costosPorProducto = new Map<string, number>(
-  (costosData ?? []).map(
+  ((costosData ?? []) as { id: string; cost_price: number }[]).map(
     (item: {
       id: string;
       cost_price: number;
