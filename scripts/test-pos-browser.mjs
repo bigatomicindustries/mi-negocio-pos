@@ -46,6 +46,7 @@ try {
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
+    if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:[],goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
     if(path==="/rest/v1/branch_inventory") return list([{stock:2,product:{id:product,name:"QA product",barcode:null,sale_price:15}}]);
     if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
@@ -104,6 +105,36 @@ try {
   await page.getByRole("button",{name:/QA-CLOSED.*Completada/s}).waitFor();
   assert.deepEqual(cancellations,[purchases[0].id,purchases[1].id]);
   console.log("PASS: browser auth guard, cancel confirmation, success, failure and preserved status");
+  // Compare actual primary actions, including the budget's dialog save buttons.
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const budgetPage = await context.newPage();
+  await budgetPage.emulateMedia({reducedMotion:"reduce"});
+  await budgetPage.goto(base+"/mi-presupuesto");
+  const movement = budgetPage.getByRole("button",{name:/Nuevo movimiento/});
+  await movement.waitFor({timeout:45000});
+  const purchase = page.getByRole("button",{name:/Nueva compra/}).first();
+  const ink = locator => locator.evaluate(el => {
+    const css = getComputedStyle(el);
+    return [css.backgroundColor,css.color];
+  });
+  for (const theme of ["light","dark"]) {
+    for (const p of [page,budgetPage]) {
+      await p.evaluate(theme => window.dispatchEvent(new CustomEvent("pos-theme-change",{detail:theme})),theme);
+      await p.waitForFunction(theme => document.documentElement.dataset.theme===theme,theme);
+      await p.mouse.move(0,0);
+    }
+    const normal = await ink(purchase);
+    assert.equal(await budgetPage.locator(".budget .primary").count() >= 6,true);
+    for (const button of await budgetPage.locator(".budget .primary").all()) {
+      if (await button.isEnabled()) assert.deepEqual(await ink(button),normal);
+    }
+    await purchase.hover();
+    await movement.hover();
+    assert.deepEqual(await ink(movement),await ink(purchase));
+    assert.notEqual((await ink(movement))[0],normal[0]);
+  }
+  console.log("PASS: POS and budget primary buttons match in both themes and hover states");
+  await budgetPage.close();
   await context.close();
 } finally {
   await browser.close();
