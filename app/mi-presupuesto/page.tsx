@@ -194,9 +194,8 @@ function PersonalBudget({ owner }: { owner: string }) {
   return <main ref={budgetRef} className="budget">
     <div className="budget-heading">
       <div><h1>Mi Presupuesto</h1><p className="subtitle">Planifica tus ingresos, controla tus gastos y administra tu presupuesto.</p></div>
-      <nav className="ml-auto flex flex-wrap items-center gap-2 self-center lg:justify-end" aria-label="Secciones de Mi Presupuesto">
+      <nav className="budget-nav" aria-label="Secciones de Mi Presupuesto">
         {views.map(item => <button type="button" key={item} aria-pressed={item === view}
-          className={"whitespace-nowrap rounded-xl px-4 py-2 text-sm font-semibold transition-colors " + (item === view ? "bg-slate-900 text-white" : "bg-white text-slate-600 hover:bg-emerald-50 hover:text-emerald-800")}
           onClick={() => {
             setView(item);
             window.scrollTo({ top: 0, behavior: "instant" });
