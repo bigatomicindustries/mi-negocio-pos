@@ -27,6 +27,28 @@ export default function SuperAdminPage() {
   >([]);
 
   const [cargando, setCargando] = useState(true);
+  const [prospectosCaptados, setProspectosCaptados] = useState<number | null>(null);
+  const [errorProspectos, setErrorProspectos] = useState(false);
+
+  useEffect(() => {
+    if (cargandoAuth || !esPlatformAdmin) return;
+    let active = true;
+    setProspectosCaptados(null);
+    setErrorProspectos(false);
+    async function cargarProspectos() {
+      try {
+        // Count the same unique prospects as the CRM list, across all dates.
+        const { count, error } = await supabase.from("crm_prospectos_unicos")
+          .select("id", { count: "exact", head: true });
+        if (error || count === null) throw error ?? new Error("Conteo no disponible");
+        if (active) setProspectosCaptados(count);
+      } catch {
+        if (active) setErrorProspectos(true);
+      }
+    }
+    void cargarProspectos();
+    return () => { active = false; };
+  }, [cargandoAuth, esPlatformAdmin]);
   const [error, setError] = useState("");
   const [actualizando, setActualizando] =
   useState<string | null>(null);
@@ -179,7 +201,7 @@ console.error(
 
         {!cargando && !error && (
           <>
-            <div className="mt-10 grid gap-4 sm:grid-cols-3">
+            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <p className="text-sm text-slate-500">
                   Negocios
@@ -217,6 +239,17 @@ console.error(
                   }
                 </p>
               </div>
+              {esPlatformAdmin && (
+                <Link href="/superadmin/prospectos"
+                  aria-label="Ver prospectos captados en el CRM"
+                  className="block min-w-0 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-[box-shadow,border-color] hover:border-emerald-400 hover:shadow-[0_0_18px_rgba(16,185,129,0.25)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+                  <p className="text-sm text-slate-500">Prospectos captados</p>
+                  <p className="mt-2 text-3xl font-bold text-slate-900" aria-live="polite">
+                    {prospectosCaptados !== null ? prospectosCaptados.toLocaleString("es-MX") : errorProspectos ? "—" : "…"}
+                  </p>
+                  {errorProspectos && <p className="mt-1 text-xs text-slate-500">Conteo no disponible</p>}
+                </Link>
+              )}
             </div>
 
             <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
