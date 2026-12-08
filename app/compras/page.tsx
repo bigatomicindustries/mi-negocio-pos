@@ -947,7 +947,7 @@ if (!productoId) {
     const {
       data: inventarioCreado,
       error: inventarioError,
-    } = await fetchAllPages((from, to) => supabase
+    } = await supabase
       .from("branch_inventory")
       .select(`
         stock,
