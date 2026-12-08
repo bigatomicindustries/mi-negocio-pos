@@ -1,0 +1,93 @@
+// Browser regression using real Next.js UI and a fully intercepted synthetic Supabase API.
+// Never run this against a live business. The real RPCs are tested in the SQL CI job.
+import assert from "node:assert/strict";
+import { pathToFileURL } from "node:url";
+const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
+const base = "http://127.0.0.1:3100";
+const api = "https://pos-qa.example.test";
+const actor = "10000000-0000-4000-8000-000000000001";
+const business = "10000000-0000-4000-8000-000000000002";
+const branch = "10000000-0000-4000-8000-000000000003";
+const product = "10000000-0000-4000-8000-000000000004";
+const user = { id: actor, aud: "authenticated", role: "authenticated", email: "qa@example.test",
+  app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
+const claims = Buffer.from(JSON.stringify({ sub:actor, aud:"authenticated", role:"authenticated", exp:Math.floor(Date.now()/1000)+3600 })).toString("base64url");
+const session = { access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."+claims+".Zml4dHVyZQ",
+  refresh_token: "fixture-only", token_type: "bearer", expires_in:3600, expires_at:Math.floor(Date.now()/1000)+3600, user };
+const makePurchase = (id, number) => ({id,number,supplier_id:null,subtotal:10,total:10,status:"completed",notes:null,created_at:"2026-01-01T12:00:00Z"});
+const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCEL"),makePurchase("10000000-0000-4000-8000-000000000006","QA-CLOSED")];
+const cancellations = [];
+const browser = await chromium.launch({headless:true});
+try {
+  const guest = await browser.newContext();
+  for (const route of ["/compras","/ventas","/caja"]) {
+    const page = await guest.newPage();
+    await page.goto(base+route);
+    await page.waitForURL("**/login",{timeout:30000});
+    await page.getByRole("button",{name:"Iniciar sesión",exact:true}).waitFor();
+    await page.close();
+  }
+  await guest.close();
+  const context = await browser.newContext();
+  await context.addInitScript(({session}) => {
+    localStorage.setItem("sb-pos-qa-auth-token",JSON.stringify(session));
+  },{session});
+  await context.route(api+"/**", async route => {
+    const req = route.request(), url = new URL(req.url()), path = url.pathname;
+    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS","content-type":"application/json"};
+    const send = (data,status=200) => route.fulfill({status,headers,body:JSON.stringify(data)});
+    if(req.method()==="OPTIONS") return route.fulfill({status:204,headers});
+    if(path==="/auth/v1/user") return send(user);
+    const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
+    const list = rows => send(offset>0?[]:rows);
+    if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:"admin",active:true,business_id:business});
+    if(path==="/rest/v1/businesses") return send({id:business,name:"QA business",slug:"qa",active:true});
+    if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
+    if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
+    if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
+    if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
+    if(path==="/rest/v1/purchases") return list(purchases);
+    if(path==="/rest/v1/branch_inventory") return list([{stock:2,product:{id:product,name:"QA product",barcode:null,sale_price:15}}]);
+    if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
+    if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
+    if(path==="/rest/v1/purchase_items") {
+      return list([{id:"10000000-0000-4000-8000-000000000007",purchase_id:url.searchParams.get("purchase_id")?.slice(3),product_id:product,name:"QA product",quantity:2,unit_cost:5,subtotal:10}]);
+    }
+    if(path==="/rest/v1/rpc/cancel_purchase") {
+      const id=req.postDataJSON().p_purchase_id;
+      cancellations.push(id);
+      if(id===purchases[1].id) return send({code:"P0001",message:"No se puede cancelar una compra pagada desde una caja cerrada; requiere conciliación de caja",details:null,hint:null},400);
+      assert.equal(id,purchases[0].id);
+      purchases[0].status="cancelled";
+      return send(null);
+    }
+    return send({message:"Unexpected mocked API path: "+path},404);
+  });
+  const page=await context.newPage();
+  await page.goto(base+"/compras");
+  const row1=page.getByRole("button",{name:/QA-CANCEL/});
+  await row1.waitFor({timeout:45000});
+  await row1.click();
+  await page.getByRole("button",{name:"Cancelar compra",exact:true}).click();
+  await page.getByRole("heading",{name:"¿Cancelar esta compra?"}).waitFor();
+  await page.getByRole("button",{name:"Volver",exact:true}).click();
+  assert.equal(cancellations.length,0);
+  await page.getByRole("button",{name:"Cancelar compra",exact:true}).click();
+  await page.getByRole("button",{name:"Sí, cancelar",exact:true}).click();
+  await page.getByRole("heading",{name:"¿Cancelar esta compra?"}).waitFor({state:"hidden"});
+  await page.getByRole("button",{name:"Cerrar",exact:true}).click();
+  await page.getByRole("button",{name:/QA-CANCEL.*Cancelada/s}).waitFor();
+  assert.deepEqual(cancellations,[purchases[0].id]);
+  await page.getByRole("button",{name:/QA-CLOSED/}).click();
+  await page.getByRole("button",{name:"Cancelar compra",exact:true}).click();
+  await page.getByRole("button",{name:"Sí, cancelar",exact:true}).click();
+  await page.getByRole("alert").filter({hasText:"caja cerrada"}).waitFor();
+  await page.getByRole("button",{name:"Volver",exact:true}).click();
+  await page.getByRole("button",{name:"Cerrar",exact:true}).click();
+  await page.getByRole("button",{name:/QA-CLOSED.*Completada/s}).waitFor();
+  assert.deepEqual(cancellations,[purchases[0].id,purchases[1].id]);
+  console.log("PASS: browser auth guard, cancel confirmation, success, failure and preserved status");
+  await context.close();
+} finally {
+  await browser.close();
+}

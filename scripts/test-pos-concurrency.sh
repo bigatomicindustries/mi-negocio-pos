@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ "${PGHOST:-}" == "127.0.0.1" && "${PGDATABASE:-}" == "pos_test" ]] || { echo "Only the disposable CI database is supported"; exit 1; }
+psql -X -v ON_ERROR_STOP=1 -f sql/test/concurrency_fixture.sql
+read -r business branch actor product purchase cash < <(psql -X -At -F ' ' -c 'select business_id,branch_id,user_id,product_id,cancel_id,session_id from pos_test.fixture')
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+run() {
+  local operation="$1" suffix="$2" statement="$3"
+  psql -X -v ON_ERROR_STOP=1 -v VERBOSITY=verbose >"$logs/$operation-$suffix" 2>&1 <<SQL
+BEGIN;
+SET LOCAL statement_timeout='15s';
+SET LOCAL lock_timeout='10s';
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','$actor',true);
+$statement
+SELECT pg_sleep(1);
+COMMIT;
+SQL
+}
+race() {
+  local operation="$1" error="$2" first="$3" second="$4"
+  run "$operation" a "$first" & local a=$!
+  run "$operation" b "$second" & local b=$!
+  local a_status=0 b_status=0
+  wait "$a" || a_status=$?
+  wait "$b" || b_status=$?
+  if [[ "$a_status" == 0 && "$b_status" != 0 ]]; then grep -Ei "$error" "$logs/$operation-b"
+  elif [[ "$b_status" == 0 && "$a_status" != 0 ]]; then grep -Ei "$error" "$logs/$operation-a"
+  else cat "$logs/$operation-a" "$logs/$operation-b"; echo "Expected one success and one rejection"; return 1; fi
+}
+sale="SELECT public.create_pos_sale_with_promotions(jsonb_build_array(jsonb_build_object('product_id','$product','quantity',1)),15,'cash','$branch',15,NULL,NULL,gen_random_uuid());"
+race sale 'stock|inventario' "$sale" "$sale"
+cancel="SELECT public.cancel_purchase('$purchase');"
+race cancellation 'cancelada' "$cancel" "$cancel"
+psql -X -v ON_ERROR_STOP=1 <<SQL
+DO \$test\$
+BEGIN
+  ASSERT (SELECT count(*) FROM public.sales WHERE business_id='$business')=1, 'only one sale committed';
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id='$branch' AND product_id='$product')=0, 'last unit sold once';
+  ASSERT (SELECT status FROM public.purchases WHERE id='$purchase')='cancelled', 'purchase cancelled';
+  ASSERT (SELECT count(*) FROM public.inventory_movements WHERE business_id='$business' AND movement_type='purchase_cancel')=1, 'one inventory reversal';
+  ASSERT (SELECT count(*) FROM public.cash_movements WHERE cash_session_id='$cash' AND movement_type='income' AND amount=3)=1, 'one cash reversal';
+END;
+\$test\$;
+SQL
+echo "PASS: concurrent last-unit sale and concurrent purchase cancellation"
