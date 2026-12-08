@@ -185,6 +185,7 @@ AS $function$
 declare
   v_quote jsonb;
   v_line jsonb;
+  v_sale_item_id uuid;
   v_sale_id uuid;
   v_cash_session_id uuid;
   v_business_id uuid;
@@ -455,7 +456,7 @@ begin
 
     for v_line in select value from jsonb_array_elements(v_quote->'lines') where value->>'product_id'=v_product.id::text loop
       insert into public.sale_items (sale_id,product_id,name,unit_price,unit_cost,quantity,subtotal,business_id)
-      values (v_sale_id,v_product.id,v_product.name,(v_line->>'unit_price')::numeric,v_product.cost_price,(v_line->>'quantity')::numeric,(v_line->>'subtotal')::numeric,v_business_id);
+      values (v_sale_id,v_product.id,v_product.name,(v_line->>'unit_price')::numeric,v_product.cost_price,(v_line->>'quantity')::numeric,(v_line->>'subtotal')::numeric,v_business_id) returning id into v_sale_item_id;
     end loop;
 
 
@@ -494,7 +495,7 @@ begin
       -v_quantity,
       v_stock_before,
       v_stock_after,
-      v_sale_id,
+      v_sale_item_id, -- Unique per product, consistent with the mobile sale RPC.
       'Venta ' || v_number,
       auth.uid(),
       v_business_id,
