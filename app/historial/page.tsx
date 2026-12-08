@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabase";
 import DetalleVenta from "../components/DetalleVenta";
 import { useAuth } from "@/context/AuthContext";
 import { nombreRol } from "@/lib/roles";
+import { fetchAllPages } from "@/lib/pagination";
 
 type Venta = {
   id: string;
@@ -31,6 +32,7 @@ type VentaItem = {
   unit_cost: number;
   quantity: number;
   subtotal: number;
+  sale_unit: "piece" | "kg" | null;
 };
 
 type SucursalHistorial = {
@@ -140,25 +142,17 @@ async function abrirVenta(venta: Venta) {
   setVentaSeleccionada(venta);
   setItemsVenta([]);
 
+  const { data: itemsData, error: itemsError } = await fetchAllPages((from, to) =>
+    supabase.from("sale_items")
+      .select("id,sale_id,product_id,name,unit_price,quantity,subtotal,sale_unit")
+      .eq("sale_id", venta.id).order("id").range(from, to)
+  );
+  if (itemsError) {
+    console.error("Error cargando detalle:", itemsError);
+    return;
+  }
+
   if (puedeAdministrar) {
-    const { data: itemsData, error: itemsError } = await supabase
-      .from("sale_items")
-      .select(`
-        id,
-        sale_id,
-        product_id,
-        name,
-        unit_price,
-        quantity,
-        subtotal
-      `)
-      .eq("sale_id", venta.id);
-
-    if (itemsError) {
-      console.error("Error cargando detalle:", itemsError);
-      return;
-    }
-
     const { data: costosData, error: costosError } =
       await supabase.rpc("get_sale_item_costs", {
         p_sale_ids: [venta.id],
@@ -195,25 +189,7 @@ async function abrirVenta(venta: Venta) {
     return;
   }
 
-  const { data, error } = await supabase
-    .from("sale_items")
-    .select(`
-      id,
-      sale_id,
-      product_id,
-      name,
-      unit_price,
-      quantity,
-      subtotal
-    `)
-    .eq("sale_id", venta.id);
-
-  if (error) {
-    console.error("Error cargando detalle:", error);
-    return;
-  }
-
-  const itemsSinCosto: VentaItem[] = (data ?? []).map(
+  const itemsSinCosto: VentaItem[] = (itemsData ?? []).map(
     (item) => ({
       ...item,
       unit_price: Number(item.unit_price),

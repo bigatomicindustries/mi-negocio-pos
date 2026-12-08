@@ -1,4 +1,5 @@
 import { nombreRol } from "@/lib/roles";
+import { ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
 
 type VentaTicket = {
   number: string;
@@ -13,7 +14,7 @@ type VentaTicket = {
   user_role: "admin" | "manager" | "cashier" | null;
 };
 
-type ProductoTicket = { name: string; quantity: number; unit_price: number; sale_unit?: "piece" | "kg" };
+type ProductoTicket = Pick<ConfirmedTicketItem, "name" | "quantity" | "unit_price" | "subtotal" | "sale_unit">;
 
 function escapar(texto: string) {
   return texto.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -67,9 +68,7 @@ const atendio = venta.user_name
 
   const productosHTML = itemsVenta
     .map((item) => {
-      const subtotal =
-        Number(item.unit_price) *
-        Number(item.quantity);
+      const subtotal = Number(item.subtotal);
 
       return `
         <div class="producto">
@@ -79,7 +78,7 @@ const atendio = venta.user_name
           </div>
 
           <div class="detalle">
-            ${item.quantity}${item.sale_unit === "kg" ? " kg" : ""} × ${formatoDinero(
+            ${ticketQuantity(item)} × ${formatoDinero(
               Number(item.unit_price)
             )}
           </div>

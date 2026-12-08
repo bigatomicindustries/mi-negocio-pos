@@ -4,6 +4,7 @@ import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { imprimirTicket } from "@/lib/imprimirTicket";
+import { ticketQuantity } from "@/lib/confirmedTicket";
 import { useAuth } from "@/context/AuthContext";
 import { nombreRol } from "@/lib/roles";
 
@@ -30,6 +31,8 @@ type ItemVenta = {
   quantity: number;
   unit_price: number;
   unit_cost: number;
+  subtotal: number;
+  sale_unit: "piece" | "kg" | null;
 };
 
 type DetalleDevolucionItem = {
@@ -385,7 +388,7 @@ const totalDevolucion =
   );
 
   function reimprimirTicket() {
-    if (venta && negocio) imprimirTicket(negocio.name, venta, itemsVenta);
+    if (venta && negocio && itemsVenta.length > 0) imprimirTicket(negocio.name, venta, itemsVenta);
   }
 
   return (
@@ -483,9 +486,7 @@ const totalDevolucion =
               </div>
             ) : (
               itemsVenta.map((item, index) => {
-                const subtotal =
-                  Number(item.unit_price) *
-                  Number(item.quantity);
+                const subtotal = Number(item.subtotal);
 
                 return (
                   <div
@@ -499,7 +500,7 @@ const totalDevolucion =
                         </p>
 
                         <p className="mt-1 text-sm text-slate-500">
-                          {item.quantity} ×{" "}
+                          {ticketQuantity(item)} ×{" "}
                           {formatoDinero(
                             Number(item.unit_price)
                           )}
@@ -745,7 +746,8 @@ const totalDevolucion =
   <button
     type="button"
     onClick={reimprimirTicket}
-    className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
+    disabled={!negocio || itemsVenta.length === 0}
+    className="disabled:opacity-50 rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
   >
     <ActionIcon name="printer" /> Reimprimir ticket
   </button>
