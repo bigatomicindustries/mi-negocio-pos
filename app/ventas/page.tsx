@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { readPendingSale, savePendingSale, clearPendingSale, type PendingWebSale } from "@/lib/pendingWebSale";
 
 import { imprimirTicket } from "@/lib/imprimirTicket";
+import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
 import BarcodeCamera from "./BarcodeCamera";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -488,6 +489,23 @@ async function cobrarVenta(retry = false) {
       throw new Error("Respuesta de venta incompleta");
     }
 
+    // The sale is already committed. Read its actual persisted lines, never the cart.
+    // Keep the idempotency key if this read fails so a retry cannot create a second sale.
+    const { data: savedItems, error: itemsError } = await fetchAllPages((from, to) =>
+      supabase.from("sale_items")
+        .select("id,name,quantity,unit_price,subtotal,sale_unit")
+        .eq("sale_id", data.sale_id).order("id").range(from, to)
+    );
+    let ticketItems: ConfirmedTicketItem[];
+    try {
+      if (itemsError) throw itemsError;
+      ticketItems = confirmedTicketItems(savedItems, data.total, data.lines.length);
+    } catch (ticketError) {
+      console.error("No se pudo recuperar el ticket confirmado:", ticketError);
+      alert("La venta se registró. No vuelvas a cobrar al cliente. Reintenta la confirmación para recuperar el ticket.");
+      return;
+    }
+
     setVentaCompletada({
       created_at: data.created_at,
       user_name: perfil?.full_name ?? null,
@@ -500,10 +518,7 @@ async function cobrarVenta(retry = false) {
       subtotal: Number(data.subtotal),
       discount: Number(data.discount),
       promotions: data.promotions ?? [],
-      items: data.lines.map((line: PromoQuote["lines"][number], i: number) => {
-        const product = operation.products.find(item => item.id === line.product_id);
-        return { ...product, id: line.product_id + "-" + i, quantity: Number(line.quantity), sale_price: Number(line.unit_price) };
-      }),
+      items: ticketItems,
     });
     clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id);
     setPendingSale(null);
@@ -628,20 +643,10 @@ function enviarTicketWhatsApp() {
       ? "Tarjeta"
       : "Transferencia";
 
-  const productos = ventaCompletada.items.map((item: any) => {
-    const cantidad =
-      item.sale_unit === "kg"
-        ? `${Number(item.quantity).toFixed(3)} kg`
-        : `${item.quantity} ${
-            item.quantity === 1 ? "pieza" : "piezas"
-          }`;
-
-    const subtotal =
-      Number(item.sale_price) * Number(item.quantity);
-
+  const productos = ventaCompletada.items.map((item: ConfirmedTicketItem) => {
     return `${item.name}
-${cantidad} × ${formatoDinero(Number(item.sale_price))}
-${formatoDinero(subtotal)}`;
+${ticketQuantity(item)} × ${formatoDinero(item.unit_price)}
+${formatoDinero(item.subtotal)}`;
   });
 
   const mensaje = [
@@ -1272,9 +1277,7 @@ ${formatoDinero(subtotal)}`;
 </div>
 
               <p className="font-bold text-slate-900">
-                {formatoDinero(
-                  Number(item.sale_price) * item.quantity
-                )}
+                {formatoDinero(Number(item.sale_price) * item.quantity)}
               </p>
             </div>
           </div>
@@ -1660,7 +1663,7 @@ ${formatoDinero(subtotal)}`;
         </p>
 
         <div className="space-y-3">
-          {ventaCompletada.items.map((item: any) => (
+          {ventaCompletada.items.map((item: ConfirmedTicketItem) => (
             <div
               key={item.id}
               className="flex items-center justify-between gap-4"
@@ -1671,19 +1674,15 @@ ${formatoDinero(subtotal)}`;
                 </p>
 
 <p className="text-sm text-slate-500">
-  {item.sale_unit === "kg"
-    ? `${Number(item.quantity).toFixed(3)} kg`
-    : `${item.quantity} ${item.quantity === 1 ? "pieza" : "piezas"}`}
+  {ticketQuantity(item)}
   {" × "}
-  {formatoDinero(Number(item.sale_price))}
-  {item.sale_unit === "kg" ? "/kg" : "/pieza"}
+  {formatoDinero(item.unit_price)}
+  {item.sale_unit === "kg" ? "/kg" : item.sale_unit === "piece" ? "/pieza" : ""}
 </p>
               </div>
 
               <p className="font-semibold text-slate-900">
-                {formatoDinero(
-                  Number(item.sale_price) * item.quantity
-                )}
+                {formatoDinero(item.subtotal)}
               </p>
             </div>
           ))}
@@ -1776,9 +1775,7 @@ onClick={() => {
 
         <button
           disabled={!negocio}
-          onClick={() => negocio && imprimirTicket(negocio.name, ventaCompletada,
-            ventaCompletada.items.map((item: CartItem) => ({ ...item, unit_price: item.sale_price }))
-          )}
+          onClick={() => negocio && imprimirTicket(negocio.name, ventaCompletada, ventaCompletada.items)}
           className="w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-700 transition hover:bg-slate-200"
         >
           Imprimir ticket
