@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
@@ -36,6 +36,24 @@ function Promociones({negocioId}:{negocioId:string}){
  const [form,setForm]=useState<Form>(empty);
  const [editing,setEditing]=useState<string|null>(null);
  const [opened,setOpened]=useState(false);
+ const dialogRef=useRef<HTMLDialogElement>(null);
+ const backdropPress=useRef(false);
+ const initialForm=useRef(JSON.stringify(empty()));
+ const [discardConfirm,setDiscardConfirm]=useState(false);
+ const dirty=JSON.stringify(form)!==initialForm.current;
+ const hasPendingChanges=()=>dirty||Array.from(dialogRef.current?.querySelectorAll("input")??[]).some(input=>input.validity.badInput);
+ useEffect(()=>{
+   if(!opened)return;
+   const dialog=dialogRef.current;
+   if(!dialog)return;
+   const previousOverflow=document.documentElement.style.overflow;
+   document.documentElement.style.overflow="hidden";
+   if(!dialog.open)dialog.showModal();
+   return ()=>{
+     if(dialog.open)dialog.close();
+     document.documentElement.style.overflow=previousOverflow;
+   };
+ },[opened]);
  const [loading,setLoading]=useState(true);
  const [saving,setSaving]=useState(false);
  const [error,setError]=useState("");
@@ -60,10 +78,15 @@ function Promociones({negocioId}:{negocioId:string}){
    finally{setLoading(false);}
  },[negocioId]);
  useEffect(()=>{void load();},[load]);
- const change=(patch:Partial<Form>)=>setForm(f=>({...f,...patch}));
- const startNew=()=>{setEditing(null);setForm(empty());setOpened(true);setError("");setNotice("");};
+ const change=(patch:Partial<Form>)=>{setDiscardConfirm(false);setForm(f=>({...f,...patch}));};
+ const dismiss=()=>{setDiscardConfirm(false);setOpened(false);setError("");};
+ const closeFromOutside=()=>{if(!saving&&!discardConfirm&&!hasPendingChanges())dismiss();};
+ const requestClose=()=>{if(saving)return;if(hasPendingChanges())setDiscardConfirm(true);else dismiss();};
+ const startNew=()=>{const next=empty();initialForm.current=JSON.stringify(next);setDiscardConfirm(false);backdropPress.current=false;setEditing(null);setForm(next);setOpened(true);setError("");setNotice("");};
  const edit=(p:Promo,duplicate=false)=>{
-  setForm({name:duplicate?p.name+" (copia)":p.name,scope:p.scope,kind:p.kind,product_id:p.product_id??"",min_quantity:String(p.min_quantity),value:String(p.value),requirements:p.requirements.length?p.requirements:empty().requirements,starts_at:localDate(p.starts_at),ends_at:localDate(p.ends_at),active:duplicate?false:p.active});
+  const next:Form={name:duplicate?p.name+" (copia)":p.name,scope:p.scope,kind:p.kind,product_id:p.product_id??"",min_quantity:String(p.min_quantity),value:String(p.value),requirements:p.requirements.length?p.requirements:empty().requirements,starts_at:localDate(p.starts_at),ends_at:localDate(p.ends_at),active:duplicate?false:p.active};
+  initialForm.current=JSON.stringify(duplicate?empty():next);
+  setDiscardConfirm(false);backdropPress.current=false;setForm(next);
   setEditing(duplicate?null:p.id);setOpened(true);setError("");setNotice("");
  };
  const save=async(e:React.FormEvent)=>{
@@ -80,7 +103,7 @@ function Promociones({negocioId}:{negocioId:string}){
   setSaving(true);
   try{
     const response=editing?await supabase.from("pos_promotions").update(payload).eq("id",editing).eq("business_id",negocioId).select("id").single():await supabase.from("pos_promotions").insert({...payload,business_id:negocioId}).select("id").single();
-    if(response.error)throw response.error;setOpened(false);setNotice("Promoción guardada.");await load();
+    if(response.error)throw response.error;initialForm.current=JSON.stringify(form);setDiscardConfirm(false);setOpened(false);setNotice("Promoción guardada.");await load();
   }catch(e){setError(typeof e==="object"&&e&&"message" in e?String(e.message):"No se pudo guardar la promoción.");}
   finally{setSaving(false);}
  };
@@ -104,10 +127,23 @@ function Promociones({negocioId}:{negocioId:string}){
       <div className="mb-4 flex flex-wrap gap-3"><input aria-label="Buscar promociones" placeholder="Buscar promoción…" className={field+" sm:max-w-sm"} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filtrar estado" className={field+" sm:max-w-48"} value={filter} onChange={e=>setFilter(e.target.value)}>{["Todas","Activa","Programada","Pausada","Vencida"].map(s=><option key={s}>{s}</option>)}</select></div>
       {loading?<p className="p-6 text-slate-500">Cargando promociones…</p>:visible.length===0?<p className="p-8 text-center text-slate-500">No hay promociones con estos filtros. Crea tu primera promoción.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-slate-200 text-slate-500"><tr><th className="p-3">Promoción</th><th className="p-3">Beneficio</th><th className="p-3">Vigencia</th><th className="p-3">Estado</th><th className="p-3">Acciones</th></tr></thead><tbody>{visible.map(p=><tr key={p.id} className="border-b border-slate-100"><td className="p-3"><p className="font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.scope==="product"?name(p.product_id):p.scope==="bundle"?p.requirements.map(r=>r.quantity+" × "+name(r.product_id)).join(", "):"Toda la venta"}</p></td><td className="p-3 font-semibold">{benefit(p)}</td><td className="p-3 whitespace-nowrap">{new Date(p.starts_at).toLocaleString("es-MX")}<br/><span className="text-slate-500">{p.ends_at?new Date(p.ends_at).toLocaleString("es-MX"):"Sin vencimiento"}</span></td><td className="p-3"><span className={status(p)==="Activa"?"rounded-lg bg-green-50 px-2 py-1 font-semibold text-green-700":"text-slate-500"}>{status(p)}</span></td><td className="p-3"><div className="flex flex-wrap gap-2"><button className={button} onClick={()=>edit(p)}>Editar</button><button className={button} onClick={()=>edit(p,true)}>Duplicar</button><button className={button} disabled={saving} onClick={()=>void toggle(p)}>{p.active?"Pausar":"Habilitar"}</button></div></td></tr>)}</tbody></table></div>}
     </section>
-    {opened&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"><section role="dialog" aria-modal="true" aria-label={editing?"Editar promoción":"Nueva promoción"} className="max-h-[92dvh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-7">
-      <div className="mb-5 flex items-center justify-between"><h2 className="text-xl font-bold">{editing?"Editar promoción":"Nueva promoción"}</h2><button className={button} disabled={saving} onClick={()=>setOpened(false)}>Cerrar</button></div>
-      {error&&<p role="alert" className="mb-3 rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
-      <form onSubmit={save} className="space-y-4">
+    {opened&&<dialog ref={dialogRef} aria-modal="true" aria-labelledby="pos-promo-dialog-title" className="pos-promo-dialog fixed inset-0 m-auto overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl"
+      onPointerDown={e=>{backdropPress.current=e.isPrimary&&e.button===0&&e.target===e.currentTarget;}}
+      onPointerCancel={()=>{backdropPress.current=false;}}
+      onClick={e=>{const outside=backdropPress.current&&e.target===e.currentTarget;backdropPress.current=false;if(outside)closeFromOutside();}}
+      onCancel={e=>{e.preventDefault();if(discardConfirm)setDiscardConfirm(false);else closeFromOutside();}}>
+      <form onSubmit={save} className="pos-promo-form flex min-h-0 flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-700">Promociones</p>
+            <h2 id="pos-promo-dialog-title" className="text-xl font-bold leading-tight sm:text-2xl">{editing?"Editar promoción":"Nueva promoción"}</h2>
+            <p className="mt-1 text-sm text-slate-500">Define el beneficio y sus condiciones de aplicación.</p>
+          </div>
+          <button type="button" aria-label="Cerrar promoción" title="Cerrar" disabled={saving} onClick={requestClose} className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-green-600 disabled:opacity-50"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+        </header>
+        {error&&<div className="shrink-0 px-4 pt-3 sm:px-6"><p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p></div>}
+        <div className="pos-promo-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+        <fieldset disabled={saving} className="min-w-0 space-y-4 disabled:opacity-70">
        <label className="block text-sm font-medium">Nombre<input className={field} maxLength={120} required value={form.name} onChange={e=>change({name:e.target.value})}/></label>
        <label className="block text-sm font-medium">Aplicar a<select className={field} value={form.scope} onChange={e=>{const scope=e.target.value as Scope;change({scope,kind:scope==="bundle"?"bundle":"percent",min_quantity:"1",value:""});}}>{scopes.map(s=><option key={s} value={s}>{s==="product"?"Un producto":s==="cart"?"Toda la venta":"Paquete de productos"}</option>)}</select></label>
        <label className="block text-sm font-medium">Tipo de promoción<select className={field} value={form.kind} onChange={e=>change({kind:e.target.value as Kind,value:"",min_quantity:"1"})}>{(form.scope==="bundle"?["bundle"]:form.scope==="cart"?["percent","fixed"]:["percent","fixed","group_price","wholesale","buy_pay"]).map(k=><option key={k} value={k}>{kindLabel[k as Kind]}</option>)}</select></label>
@@ -119,9 +155,42 @@ function Promociones({negocioId}:{negocioId:string}){
        <p className="text-xs text-slate-500">Las fechas se interpretan según la hora local de este dispositivo.</p>
        <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={form.active} onChange={e=>change({active:e.target.checked})}/> Habilitar aplicación automática</label>
        <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-600">La regla se valida en caja. Si el precio especial no genera ahorro o baja del costo, no se aplica.</p>
-       <button disabled={saving} className="w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white disabled:opacity-50">{saving?"Guardando…":"Guardar promoción"}</button>
+        </fieldset>
+        </div>
+        <footer className="shrink-0 border-t border-slate-200 bg-white px-4 py-3 sm:px-6 sm:py-4">
+          {discardConfirm?<div role="group" aria-label="Confirmar descarte" className="space-y-3">
+            <p role="alert" className="text-sm font-medium text-amber-700">Tienes cambios sin guardar. ¿Deseas descartarlos?</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className={button} onClick={()=>setDiscardConfirm(false)}>Seguir editando</button>
+              <button type="button" disabled={saving} onClick={dismiss} className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50">Descartar cambios</button>
+            </div>
+          </div>:<div className="flex flex-wrap items-center justify-between gap-3">
+            <p aria-live="polite" className={"text-xs "+(dirty?"font-medium text-amber-700":"text-slate-500")}>{dirty?"Cambios sin guardar":saving?"Guardando…":"Los cambios se aplican al guardar."}</p>
+            <div className="flex flex-1 justify-end gap-2 sm:flex-none">
+              <button type="button" disabled={saving} className={button+" px-4"} onClick={requestClose}>Cancelar</button>
+              <button type="submit" disabled={saving} className="rounded-xl bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700 disabled:opacity-50 sm:px-5">{saving?"Guardando…":"Guardar promoción"}</button>
+            </div>
+          </div>}
+        </footer>
       </form>
-    </section></div>}
+    </dialog>}
+    <style>{`
+      .pos-promo-dialog { width: min(42rem, calc(100% - 1.5rem)); max-width: none; max-height: calc(100dvh - 1.5rem); }
+      .pos-promo-dialog::backdrop { background: rgba(15, 23, 42, .52); }
+      .pos-promo-form { max-height: calc(100dvh - 1.5rem - 2px); }
+      .pos-promo-scroll { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #94a3b8 transparent; }
+      .pos-promo-scroll:hover { scrollbar-color: #64748b transparent; }
+      .pos-promo-scroll::-webkit-scrollbar { width: 8px; }
+      .pos-promo-scroll::-webkit-scrollbar-track { background: transparent; }
+      .pos-promo-scroll::-webkit-scrollbar-thumb { background: #94a3b8; border: 2px solid transparent; background-clip: padding-box; border-radius: 999px; }
+      .pos-promo-scroll::-webkit-scrollbar-thumb:hover { background-color: #64748b; }
+      .pos-promo-scroll::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+      :root[data-theme="dark"] .pos-promo-dialog::backdrop { background: rgba(0,0,0,.68); }
+      :root[data-theme="dark"] .pos-promo-scroll { scrollbar-color: #64786c transparent; }
+      :root[data-theme="dark"] .pos-promo-scroll:hover { scrollbar-color: #94a89b transparent; }
+      :root[data-theme="dark"] .pos-promo-scroll::-webkit-scrollbar-thumb { background-color: #64786c; }
+      :root[data-theme="dark"] .pos-promo-scroll::-webkit-scrollbar-thumb:hover { background-color: #94a89b; }
+    `}</style>
    </div>
  </main>;
 }
