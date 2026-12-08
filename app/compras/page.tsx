@@ -1,4 +1,5 @@
 "use client";
+import { fetchAllPages } from "@/lib/pagination";
 
 import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useState } from "react";
@@ -182,7 +183,7 @@ useEffect(() => {
       // =========================
 
       const { data: comprasData, error: comprasError } =
-        await supabase
+        await fetchAllPages((from, to) => supabase
           .from("purchases")
           .select(
             `
@@ -197,7 +198,7 @@ useEffect(() => {
             `
           )
           .eq("branch_id", branchId)
-          .order("created_at", { ascending: false });
+          .order("created_at", { ascending: false }).order("id").range(from, to));
 
       if (comprasError) throw comprasError;
 
@@ -210,7 +211,7 @@ useEffect(() => {
       const {
         data: inventarioData,
         error: productosError,
-      } = await supabase
+      } = await fetchAllPages((from, to) => supabase
         .from("branch_inventory")
         .select(`
           stock,
@@ -221,19 +222,19 @@ useEffect(() => {
             sale_price
           )
         `)
-        .eq("branch_id", branchId);
+        .eq("branch_id", branchId).order("product_id").range(from, to));
 
       if (productosError) throw productosError;
 
       const {
         data: costosData,
         error: costosError,
-      } = await supabase.rpc("get_product_costs");
+      } = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
 
       if (costosError) throw costosError;
 
       const costosPorProducto = new Map<string, number>(
-        (costosData ?? []).map(
+        ((costosData ?? []) as { id: string; cost_price: number }[]).map(
           (item: {
             id: string;
             cost_price: number;
@@ -268,10 +269,10 @@ useEffect(() => {
       const {
         data: proveedoresData,
         error: proveedoresError,
-      } = await supabase
+      } = await fetchAllPages((from, to) => supabase
         .from("suppliers")
         .select("id, name, phone, email, notes")
-        .order("name");
+        .order("name").order("id").range(from, to));
 
       if (proveedoresError) throw proveedoresError;
 
@@ -370,7 +371,7 @@ async function abrirDevolucion() {
 
     // Items originales de esta compra
     const { data: itemsOriginales, error: itemsError } =
-      await supabase
+      await fetchAllPages((from, to) => supabase
         .from("purchase_items")
         .select(
           "id, product_id, name, quantity, unit_cost"
@@ -378,19 +379,19 @@ async function abrirDevolucion() {
         .eq(
           "purchase_id",
           compraSeleccionada.id
-        );
+        ).order("id").range(from, to));
 
     if (itemsError) throw itemsError;
 
     // Devoluciones que ya existen para esta compra
     const { data: devoluciones, error: devolucionesError } =
-      await supabase
+      await fetchAllPages((from, to) => supabase
         .from("purchase_returns")
         .select("id")
         .eq(
           "purchase_id",
           compraSeleccionada.id
-        );
+        ).order("id").range(from, to));
 
     if (devolucionesError) throw devolucionesError;
 
@@ -403,17 +404,15 @@ async function abrirDevolucion() {
       const idsDevoluciones =
         devoluciones.map((d) => d.id);
 
-      const { data, error } = await supabase
-        .from("purchase_return_items")
-        .select("purchase_item_id, quantity")
-        .in(
-          "purchase_return_id",
-          idsDevoluciones
-        );
-
-      if (error) throw error;
-
-      itemsYaDevueltos = data ?? [];
+      for (let i = 0; i < idsDevoluciones.length; i += 100) {
+        const { data, error } = await fetchAllPages((from, to) => supabase
+          .from("purchase_return_items")
+          .select("purchase_item_id, quantity")
+          .in("purchase_return_id", idsDevoluciones.slice(i, i + 100))
+          .order("id").range(from, to));
+        if (error) throw error;
+        itemsYaDevueltos.push(...(data ?? []));
+      }
     }
 
     const preparados: ItemDevolucion[] =
@@ -578,7 +577,7 @@ if (!sucursalActiva) {
 const {
   data: inventarioActualizado,
   error: productosError,
-} = await supabase
+} = await fetchAllPages((from, to) => supabase
   .from("branch_inventory")
   .select(`
     stock,
@@ -589,7 +588,7 @@ const {
       sale_price
     )
   `)
-  .eq("branch_id", sucursalActiva.id);
+  .eq("branch_id", sucursalActiva.id).order("product_id").range(from, to));
 
 if (productosError) {
   throw productosError;
@@ -598,14 +597,14 @@ if (productosError) {
 const {
   data: costosData,
   error: costosError,
-} = await supabase.rpc("get_product_costs");
+} = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
 
 if (costosError) {
   throw costosError;
 }
 
 const costosPorProducto = new Map<string, number>(
-  (costosData ?? []).map(
+  ((costosData ?? []) as { id: string; cost_price: number }[]).map(
     (item: {
       id: string;
       cost_price: number;
@@ -666,7 +665,7 @@ async function abrirCompra(compra: Compra) {
     setCargandoDetalle(true);
     setError("");
 
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllPages((from, to) => supabase
       .from("purchase_items")
       .select(
         `
@@ -680,7 +679,7 @@ async function abrirCompra(compra: Compra) {
         `
       )
       .eq("purchase_id", compra.id)
-      .order("created_at", { ascending: true });
+      .order("created_at", { ascending: true }).order("id").range(from, to));
 
     if (error) throw error;
 
@@ -1139,7 +1138,7 @@ const { data: purchaseId, error: rpcError } =
 const {
   data: inventarioActualizado,
   error: productosError,
-} = await supabase
+} = await fetchAllPages((from, to) => supabase
   .from("branch_inventory")
   .select(`
     stock,
@@ -1150,19 +1149,19 @@ const {
       sale_price
     )
   `)
-  .eq("branch_id", sucursalActiva.id);
+  .eq("branch_id", sucursalActiva.id).order("product_id").range(from, to));
 
 if (productosError) throw productosError;
 
 const {
   data: costosData,
   error: costosError,
-} = await supabase.rpc("get_product_costs");
+} = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
 
 if (costosError) throw costosError;
 
 const costosPorProducto = new Map<string, number>(
-  (costosData ?? []).map(
+  ((costosData ?? []) as { id: string; cost_price: number }[]).map(
     (item: {
       id: string;
       cost_price: number;

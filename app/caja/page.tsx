@@ -1,4 +1,5 @@
 "use client";
+import { fetchAllPages } from "@/lib/pagination";
 
 import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useRef, useState } from "react";
@@ -17,15 +18,6 @@ type SesionCaja = {
   status: "open" | "closed";
 };
 
-type Venta = {
-  id: string;
-  total: number;
-  paid_amount: number;
-  change_due: number;
-payment_method: "cash" | "card" | "transfer";
-  created_at: string;
-};
-
 type MovimientoCaja = {
   id: string;
   cash_session_id: string;
@@ -38,11 +30,6 @@ type MovimientoCaja = {
   user_id: string | null;
   user_name: string | null;
   user_role: "admin" | "manager" | "cashier" | null;
-};
-
- type ItemVenta = {
-  quantity: number;
-  unit_cost: number;
 };
 
 function isCashBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
@@ -58,8 +45,8 @@ const {
   cargando: cargandoAuth,
   cargandoSucursales,
 } = useAuth();
-  const [ventas, setVentas] = useState<Venta[]>([]);
-  const [items, setItems] = useState<ItemVenta[]>([]);
+  const [summary, setSummary] = useState<Record<string, number> | null>(null);
+  const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [sesionCaja, setSesionCaja] = useState<SesionCaja | null>(null);
@@ -86,126 +73,54 @@ const [guardandoMovimiento, setGuardandoMovimiento] = useState(false);
 
 useEffect(() => {
   if (cargandoAuth || cargandoSucursales) return;
-
+  let vigente = true;
   setSucursalCargada(null);
+  setSummary(null);
   if (!sucursalActiva) {
     setSesionCaja(null);
-    setVentas([]);
-    setItems([]);
     setMovimientosCaja([]);
     setLoading(false);
     return;
   }
-
   const branchId = sucursalActiva.id;
-
   async function cargarCaja() {
-      setLoading(true);
-      setError("");
-const { data: sesionData, error: sesionError } = await supabase
-  .from("cash_sessions")
-  .select("*")
-.eq("branch_id", branchId)
-  .eq("status", "open")
-  .maybeSingle();
-
-if (sesionError) {
-  console.error(sesionError);
-  setError(sesionError.message);
-  setLoading(false);
-  return;
-}
-
-setSesionCaja(sesionData);
-
-let movimientosData: MovimientoCaja[] = [];
-
-if (sesionData) {
-  const { data, error: movimientosError } =
-    await supabase.rpc("get_cash_movements", {
-      p_cash_session_id: sesionData.id,
-    });
-
-  if (movimientosError) {
-    console.error(movimientosError);
-    setError(movimientosError.message);
-    setLoading(false);
-    return;
-  }
-
-  movimientosData =
-    (data as MovimientoCaja[]) ?? [];
-}
-
-setMovimientosCaja(movimientosData);
-
-      // Inicio del día actual
-// Ventas pertenecientes a la sesión de caja actual
-let ventasData: Venta[] = [];
-let ventasError = null;
-
-if (sesionData) {
-  const resultado = await supabase
-    .from("sales")
-    .select(
-  "id, total, paid_amount, change_due, payment_method, created_at"
-)
-    .eq("cash_session_id", sesionData.id)
-    .order("created_at", { ascending: false });
-
-  ventasData = resultado.data ?? [];
-  ventasError = resultado.error;
-}
-
-      if (ventasError) {
-        console.error(ventasError);
-        setError(ventasError.message);
-        setLoading(false);
-        return;
+    setLoading(true);
+    setError("");
+    try {
+      const { data: sesion, error: sesionError } = await supabase.from("cash_sessions")
+        .select("*").eq("branch_id", branchId).eq("status", "open").maybeSingle();
+      if (sesionError) throw sesionError;
+      if (!vigente) return;
+      if (sesion) {
+        const [resumen, movimientos] = await Promise.all([
+          supabase.rpc("get_pos_cash_summary", { p_cash_session_id: sesion.id }),
+          fetchAllPages((from, to) => supabase.rpc("get_cash_movements", { p_cash_session_id: sesion.id })
+            .order("created_at", { ascending: false }).order("id").range(from, to))
+        ]);
+        if (resumen.error) throw resumen.error;
+        if (movimientos.error) throw movimientos.error;
+        if (!resumen.data || typeof resumen.data !== "object") throw new Error("Resumen de caja inválido");
+        if (!vigente) return;
+        setSummary(resumen.data);
+        setMovimientosCaja((movimientos.data ?? []) as MovimientoCaja[]);
+      } else {
+        setMovimientosCaja([]);
       }
-
-      const ventasHoy = ventasData ?? [];
-      setVentas(ventasHoy);
-
-      // Obtener costos solamente de las ventas de hoy
-if (ventasHoy.length > 0 && puedeAdministrar) {
-  const idsVentas = ventasHoy.map((venta) => venta.id);
-
-  const { data: itemsData, error: itemsError } =
-    await supabase.rpc("get_sale_item_costs", {
-      p_sale_ids: idsVentas,
-    });
-
-  if (itemsError) {
-    console.error(itemsError);
-    setError(itemsError.message);
-    setLoading(false);
-    return;
-  }
-
-setItems(
-  (itemsData ?? []).map(
-    (item: { quantity: number; unit_cost: number }) => ({
-      quantity: Number(item.quantity),
-      unit_cost: Number(item.unit_cost),
-    })
-  )
-);
-} else {
-  setItems([]);
-}
-
+      setSesionCaja(sesion);
       setSucursalCargada(branchId);
-      setLoading(false);
+    } catch (e: unknown) {
+      if (vigente) {
+        setSesionCaja(null);
+        setMovimientosCaja([]);
+        setError(e && typeof e === "object" && "message" in e ? String(e.message) : "No se pudo cargar caja");
+      }
+    } finally {
+      if (vigente) setLoading(false);
     }
-
-cargarCaja();
-}, [
-  cargandoAuth,
-  cargandoSucursales,
-  puedeAdministrar,
-  sucursalActiva?.id,
-]);
+  }
+  void cargarCaja();
+  return () => { vigente = false; };
+}, [cargandoAuth, cargandoSucursales, puedeAdministrar, sucursalActiva?.id, revision]);
 
 const cajaDisponible = !loading && !cargandoAuth && !cargandoSucursales && !!sucursalActiva && sucursalCargada === sucursalActiva.id;
 const operandoCaja = abriendoCaja || cerrandoCaja;
@@ -266,8 +181,8 @@ const { data, error } = await supabase.rpc(
     setSesionCaja(data);
     setMovimientosCaja([]);
     setFondoInicial("");
-    setVentas([]);
-setItems([]);
+    setSucursalCargada(null);
+    setRevision(n => n + 1);
   } catch (error: any) {
     console.error("ERROR AL ABRIR CAJA:", error);
 
@@ -328,21 +243,8 @@ const { data, error } = await supabase.rpc(
 
     if (error) throw error;
 
-const { data: movimientosActualizados, error: movimientosError } =
-  await supabase.rpc("get_cash_movements", {
-    p_cash_session_id: sesionCaja.id,
-  });
-
-if (movimientosError) {
-  console.error(
-    "Error actualizando movimientos de caja:",
-    movimientosError
-  );
-} else {
-  setMovimientosCaja(
-    (movimientosActualizados as MovimientoCaja[]) ?? []
-  );
-}
+    setSucursalCargada(null);
+    setRevision(n => n + 1);
 
     setMontoMovimiento("");
     setConceptoMovimiento("");
@@ -396,8 +298,9 @@ async function cerrarCaja() {
     setSesionCaja(null);
     setMovimientosCaja([]);
     setEfectivoContado("");
-    setVentas([]);
-    setItems([]);
+    setSummary(null);
+    setSucursalCargada(null);
+    setRevision(n => n + 1);
   } catch (error: any) {
     console.error(
       "Error al cerrar caja:",
@@ -415,90 +318,25 @@ async function cerrarCaja() {
 
   }
 
-const ingresos = ventas.reduce(
-  (suma, venta) => suma + Number(venta.total),
-  0
-);
-
-const ventasEfectivo = ventas.filter(
-  (venta) => venta.payment_method === "cash"
-);
-
-const ventasTarjeta = ventas.filter(
-  (venta) => venta.payment_method === "card"
-);
-
-const ventasTransferencia = ventas.filter(
-  (venta) => venta.payment_method === "transfer"
-);
-
-const totalVentasEfectivo = ventasEfectivo.reduce(
-  (suma, venta) => suma + Number(venta.total),
-  0
-);
-
-const totalVentasTarjeta = ventasTarjeta.reduce(
-  (suma, venta) => suma + Number(venta.total),
-  0
-);
-
-const totalVentasTransferencia = ventasTransferencia.reduce(
-  (suma, venta) => suma + Number(venta.total),
-  0
-);
-
-const efectivoRecibido = ventasEfectivo.reduce(
-  (suma, venta) => suma + Number(venta.paid_amount),
-  0
-);
-
-const cambioEntregado = ventasEfectivo.reduce(
-  (suma, venta) => suma + Number(venta.change_due),
-  0
-);
-
-  const efectivoNeto = efectivoRecibido - cambioEntregado;
-
-const entradasCaja = movimientosCaja
-  .filter(
-    (movimiento) => movimiento.movement_type === "income"
-  )
-  .reduce(
-    (suma, movimiento) =>
-      suma + Number(movimiento.amount),
-    0
-  );
-
-const salidasCaja = movimientosCaja
-  .filter(
-    (movimiento) => movimiento.movement_type === "expense"
-  )
-  .reduce(
-    (suma, movimiento) =>
-      suma + Number(movimiento.amount),
-    0
-  );
-
-const efectivoEsperado =
-  Number(sesionCaja?.opening_amount ?? 0) +
-  efectivoNeto +
-  entradasCaja -
-  salidasCaja;
-
+const ingresos = Number(summary?.income ?? 0);
+const totalVentasEfectivo = Number(summary?.cash_total ?? 0);
+const totalVentasTarjeta = Number(summary?.card_total ?? 0);
+const totalVentasTransferencia = Number(summary?.transfer_total ?? 0);
+const efectivoRecibido = Number(summary?.received ?? 0);
+const cambioEntregado = Number(summary?.change ?? 0);
+const efectivoNeto = Number(summary?.cash_net ?? 0);
+const entradasCaja = Number(summary?.entries ?? 0);
+const salidasCaja = Number(summary?.expenses ?? 0);
+const efectivoEsperado = Number(summary?.expected ?? 0);
 const contado = Number(efectivoContado) || 0;
-
 const diferencia = contado - efectivoEsperado;
-
-  const costoProductos = items.reduce(
-    (suma, item) =>
-      suma + Number(item.unit_cost) * Number(item.quantity),
-    0
-  );
-
-  const utilidadBruta = ingresos - costoProductos;
-
-  const ticketPromedio =
-    ventas.length > 0 ? ingresos / ventas.length : 0;
+const costoProductos = Number(summary?.cost ?? 0);
+const utilidadBruta = Number(summary?.gross_profit ?? 0);
+const ticketPromedio = Number(summary?.average_ticket ?? 0);
+const ventasCount = Number(summary?.count ?? 0);
+const cashCount = Number(summary?.cash_count ?? 0);
+const cardCount = Number(summary?.card_count ?? 0);
+const transferCount = Number(summary?.transfer_count ?? 0);
 
   const formatoDinero = (cantidad: number) =>
     new Intl.NumberFormat("es-MX", {
@@ -515,6 +353,8 @@ const diferencia = contado - efectivoEsperado;
       </main>
     );
   }
+
+  if (sucursalActiva && !cajaDisponible) return <main className="p-8"><p role="alert">{error || "Cargando información de caja..."}</p><button onClick={() => setRevision(n => n + 1)} className="mt-3 underline">Reintentar</button></main>;
 
   return (
     <main className="min-h-screen bg-slate-50 p-5 text-slate-900 md:p-10">
@@ -656,7 +496,7 @@ const diferencia = contado - efectivoEsperado;
             </p>
 
             <p className="mt-2 text-3xl font-bold">
-              {ventas.length}
+              {ventasCount}
             </p>
           </div>
 
@@ -740,8 +580,8 @@ const diferencia = contado - efectivoEsperado;
       </div>
 
       <p className="mt-3 text-sm text-slate-500">
-        {ventasEfectivo.length}{" "}
-        {ventasEfectivo.length === 1 ? "venta" : "ventas"}
+        {cashCount}{" "}
+        {cashCount === 1 ? "venta" : "ventas"}
       </p>
     </div>
 
@@ -764,8 +604,8 @@ const diferencia = contado - efectivoEsperado;
       </div>
 
       <p className="mt-3 text-sm text-slate-500">
-        {ventasTarjeta.length}{" "}
-        {ventasTarjeta.length === 1 ? "venta" : "ventas"}
+        {cardCount}{" "}
+        {cardCount === 1 ? "venta" : "ventas"}
       </p>
     </div>
 
@@ -789,8 +629,8 @@ const diferencia = contado - efectivoEsperado;
   </div>
 
   <p className="mt-3 text-sm text-slate-500">
-    {ventasTransferencia.length}{" "}
-    {ventasTransferencia.length === 1
+    {transferCount}{" "}
+    {transferCount === 1
       ? "venta"
       : "ventas"}
   </p>

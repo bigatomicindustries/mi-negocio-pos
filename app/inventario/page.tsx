@@ -1,4 +1,5 @@
 "use client";
+import { fetchAllPages } from "@/lib/pagination";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
@@ -39,6 +40,7 @@ const {
 } = useAuth();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [summary, setSummary] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [productoSeleccionado, setProductoSeleccionado] =
@@ -108,10 +110,10 @@ useEffect(() => {
   setEliminados([]);
   async function cargarEliminados() {
     try {
-      const { data, error } = await supabase.from("products")
+      const { data, error } = await fetchAllPages((from, to) => supabase.from("products")
         .select("id,name,barcode,updated_at")
         .not("archived_at", "is", null)
-        .order("name").order("id").limit(100);
+        .order("name").order("id").range(from, to));
       if (!vigente) return;
       if (error) throw error;
       setEliminados(data ?? []);
@@ -156,6 +158,7 @@ async function cambiarEstadoProducto(producto: Pick<Producto, "id" | "name" | "u
 }
 
 async function cargarProductos() {
+  setSummary(null);
   setLoading(true);
   setError("");
 
@@ -167,7 +170,7 @@ if (!sucursalActiva) {
 }
 
 const { data: inventarioData, error: inventarioError } =
-  await supabase
+  await fetchAllPages((from, to) => supabase
     .from("branch_inventory")
     .select(`
       stock,
@@ -183,9 +186,12 @@ product:products!inner (
 )
     `)
     .eq("branch_id", sucursalActiva.id)
-    .order("product_id");
+    .order("product_id").range(from, to));
 
 if (inventarioError) throw inventarioError;
+const { data: resumen, error: resumenError } = await supabase.rpc("get_pos_inventory_summary", { p_branch_id: sucursalActiva.id });
+if (resumenError) throw resumenError;
+if (!resumen || typeof resumen !== "object") throw new Error("Resumen de inventario inválido");
 
 const productosData = (inventarioData ?? []).map(
   (item: any) => ({
@@ -209,12 +215,12 @@ if (puedeAdministrar) {
   const {
     data: costosData,
     error: costosError,
-  } = await supabase.rpc("get_product_costs");
+  } = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
 
   if (costosError) throw costosError;
 
   const costosPorProducto = new Map<string, number>(
-    (costosData ?? []).map(
+    ((costosData ?? []) as { id: string; cost_price: number }[]).map(
       (item: {
         id: string;
         cost_price: number;
@@ -242,6 +248,7 @@ if (puedeAdministrar) {
 
   setProductos(productosSinCosto);
 }
+setSummary(resumen);
 
 } catch (error: any) {
   console.error(
@@ -271,21 +278,9 @@ if (puedeAdministrar) {
     });
   }, [productos, busqueda]);
 
-  const totalProductos = productos.length;
-
-const piezasInventario = productos
-  .filter((producto) => producto.sale_unit !== "kg")
-  .reduce(
-    (total, producto) => total + Number(producto.stock),
-    0
-  );
-
-const kilosInventario = productos
-  .filter((producto) => producto.sale_unit === "kg")
-  .reduce(
-    (total, producto) => total + Number(producto.stock),
-    0
-  );
+  const totalProductos = Number(summary?.count ?? 0);
+const piezasInventario = Number(summary?.pieces ?? 0);
+const kilosInventario = Number(summary?.kg ?? 0);
 
 const formatoCantidadKg = (cantidad: number) =>
   new Intl.NumberFormat("es-MX", {
@@ -293,16 +288,8 @@ const formatoCantidadKg = (cantidad: number) =>
     maximumFractionDigits: 3,
   }).format(cantidad);
 
-  const valorInventario = productos.reduce(
-    (total, producto) =>
-      total + Number(producto.stock) * Number(producto.cost_price),
-    0
-  );
-
-  const productosStockBajo = productos.filter(
-    (producto) =>
-      producto.stock <= producto.minimum_stock
-  ).length;
+  const valorInventario = Number(summary?.value ?? 0);
+  const productosStockBajo = Number(summary?.low_stock ?? 0);
 
 function hayCambiosNuevoProducto() {
   return nuevoProducto.name !== "" ||
@@ -600,6 +587,7 @@ async function registrarMovimiento() {
     setCantidadAgregar("");
     setMotivoMovimiento("");
     setAviso(etiqueta + " registrada. Existencias actuales: " + formatoCantidadKg(stock) + " " + unidad + ".");
+    await cargarProductos();
   } catch (error: unknown) {
     const mensaje = error && typeof error === "object" && "message" in error ? String(error.message) : "";
     const codigo = error && typeof error === "object" && "code" in error ? String(error.code) : "";
@@ -636,6 +624,8 @@ async function registrarMovimiento() {
       </main>
     );
   }
+
+  if (sucursalActiva && !summary) return <main className="p-8"><p role="alert">{error || "No se pudo cargar el resumen del inventario."}</p><button onClick={cargarProductos} className="mt-3 underline">Reintentar</button></main>;
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12">
@@ -779,7 +769,6 @@ async function registrarMovimiento() {
                       <button type="button" disabled={cambiandoEstado !== null} onClick={() => void cambiarEstadoProducto(p, false)}
                         className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50">{cambiandoEstado === p.id ? "Restaurando..." : "Restaurar"}</button>
                     </div>)}
-                    {eliminados.length === 100 && <p className="pt-3 text-xs text-slate-500">Mostrando los primeros 100 productos eliminados.</p>}
                   </div>}
               </section>
             )}
