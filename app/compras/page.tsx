@@ -1147,9 +1147,10 @@ return (
     onClick={() => setMostrarNuevaCompra(false)}
   >
     <div
-      className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl bg-white p-7 shadow-2xl"
+      className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl bg-white p-2 shadow-2xl"
       onClick={(e) => e.stopPropagation()}
     >
+      <div className="min-h-0 overflow-y-auto rounded-2xl p-5">
       {/* ENCABEZADO */}
 
       <div className="flex items-start justify-between gap-6">
@@ -1508,6 +1509,7 @@ return (
     ? "Registrando..."
     : "Registrar compra"}
 </button>
+      </div>
       </div>
     </div>
   </div>
