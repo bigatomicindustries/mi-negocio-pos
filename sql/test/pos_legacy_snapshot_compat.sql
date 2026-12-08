@@ -953,3 +953,6 @@ begin
 end;
 
 $function$;
+
+-- The historical dump omitted ACLs; mirror the real authenticated grant before revoking PUBLIC.
+GRANT EXECUTE ON FUNCTION public.register_purchase(text,uuid,text,jsonb,uuid,uuid) TO authenticated,service_role;
