@@ -11,6 +11,7 @@ type Venta = {
   id: string;
   number: string;
   total: number;
+  discount?: number;
   paid_amount: number;
   change_due: number;
   payment_method: "cash" | "card" | "transfer";
