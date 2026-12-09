@@ -524,7 +524,7 @@ const efectivoEsperadoCaja =
         <header className="space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
-              <h1 className="text-3xl font-bold text-slate-900">Panel de ventas</h1>
+              <h1 className="text-3xl font-semibold text-slate-900">Panel de ventas</h1>
               <p className="mt-2 text-slate-500">Consulta y administra la operación diaria de tu negocio.</p>
             </div>
             <Link
@@ -592,7 +592,7 @@ const efectivoEsperadoCaja =
               Ventas de hoy
             </p>
 
-            <p className="mt-2 text-3xl font-bold text-slate-900">
+            <p className="mt-2 text-3xl font-semibold text-slate-900">
               {ventas.length}
             </p>
           </div>
@@ -602,7 +602,7 @@ const efectivoEsperadoCaja =
               Ingresos
             </p>
 
-            <p className="mt-2 text-3xl font-bold text-slate-900">
+            <p className="mt-2 text-3xl font-semibold text-slate-900">
               {formatoDinero(ingresos)}
             </p>
           </div>
@@ -615,7 +615,7 @@ const efectivoEsperadoCaja =
 
             <p
               data-amount-sign={Math.sign(utilidadBruta)}
-              className={`mt-2 text-3xl font-bold ${
+              className={`mt-2 text-3xl font-semibold ${
                 utilidadBruta >= 0
                   ? "text-green-600"
                   : "text-red-600"
@@ -631,7 +631,7 @@ const efectivoEsperadoCaja =
               Ticket promedio
             </p>
 
-            <p className="mt-2 text-3xl font-bold text-slate-900">
+            <p className="mt-2 text-3xl font-semibold text-slate-900">
               {formatoDinero(ticketPromedio)}
             </p>
           </div>
@@ -657,7 +657,7 @@ const efectivoEsperadoCaja =
         </div>
 
         <div>
-          <p className="font-bold text-slate-900">
+          <p className="font-semibold text-slate-900">
             Nueva venta
           </p>
 
@@ -679,7 +679,7 @@ const efectivoEsperadoCaja =
       </div>
 
       <div>
-        <p className="font-bold text-slate-900">
+        <p className="font-semibold text-slate-900">
           Agregar existencias
         </p>
 
@@ -701,7 +701,7 @@ const efectivoEsperadoCaja =
     </div>
 
     <div>
-      <p className="font-bold text-slate-900">
+      <p className="font-semibold text-slate-900">
         Historial
       </p>
 
@@ -728,7 +728,7 @@ const efectivoEsperadoCaja =
         </div>
 
         <div>
-          <p className="font-bold text-slate-900">
+          <p className="font-semibold text-slate-900">
             {caja ? "Ver caja" : "Abrir caja"}
           </p>
 
@@ -760,7 +760,7 @@ const efectivoEsperadoCaja =
             Estado de cajas
           </p>
 
-          <p className="mt-3 text-2xl font-bold text-slate-900">
+          <p className="mt-3 text-2xl font-semibold text-slate-900">
             {cajasAbiertas}{" "}
             {cajasAbiertas === 1 ? "abierta" : "abiertas"}
             {" · "}
@@ -837,7 +837,7 @@ const efectivoEsperadoCaja =
             }`}
           />
 
-          <p className="text-2xl font-bold">
+          <p className="text-2xl font-semibold">
             {caja ? "Caja abierta" : "Caja cerrada"}
           </p>
         </div>
@@ -859,7 +859,7 @@ const efectivoEsperadoCaja =
               Efectivo esperado
             </p>
 
-            <p className="mt-1 text-2xl font-bold text-slate-900">
+            <p className="mt-1 text-2xl font-semibold text-slate-900">
               {formatoDinero(efectivoEsperadoCaja)}
             </p>
           </div>
@@ -889,7 +889,7 @@ const efectivoEsperadoCaja =
   </p>
 
   <p
-    className={`mt-2 text-3xl font-bold ${
+    className={`mt-2 text-3xl font-semibold ${
       productosStockBajo.length > 0
         ? "text-red-600"
         : "text-green-600"

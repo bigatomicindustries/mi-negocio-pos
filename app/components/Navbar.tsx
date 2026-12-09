@@ -174,9 +174,9 @@ export default function Navbar() {
       .pos-brand { display:flex; align-items:center; justify-content:center; text-align:center; gap:10px; min-width:0; flex:1; color:#22C55E; font-weight:800; font-size:15px; letter-spacing:.09em; text-transform:uppercase; }
       .pos-brand-mark { display:none; background:#123A25; border-radius:10px; color:var(--pos-success, #BBF7D0); width:38px; height:38px; align-items:center; justify-content:center; flex:none; letter-spacing:0; }
       .pos-brand .pos-side-text { overflow-wrap:anywhere; }
-      .pos-side-link { display:flex; align-items:center; gap:10px; min-height:40px; border-radius:9px; padding:9px 10px; color:var(--foreground-dark, #dbe5ef); font-weight:550; line-height:1.3; text-decoration:none; }
+      .pos-side-link { display:flex; align-items:center; gap:10px; min-height:40px; border-radius:9px; padding:9px 10px; color:var(--foreground-dark, #dbe5ef); font-weight:500; line-height:1.3; text-decoration:none; }
       .pos-side-link:hover,.pos-side-link:focus-visible { background:var(--pos-secondary, #243247); color:white; }
-      .pos-side-link[aria-current="page"] { background:var(--pos-primary, #15803D); color:var(--pos-primary-text, white); font-weight:700; }
+      .pos-side-link[aria-current="page"] { background:var(--pos-primary, #15803D); color:var(--pos-primary-text, white); font-weight:500; }
       .pos-platform { margin-bottom:10px; }
       .pos-platform .pos-side-link { border:1px solid var(--pos-border, #335b4b); background:#123A25; color:var(--pos-success, #BBF7D0); }
       .pos-platform .pos-side-link[aria-current="page"] { background:var(--pos-primary, #15803D); color:var(--pos-primary-text, white); }
@@ -199,10 +199,10 @@ export default function Navbar() {
       .pos-toggle,.pos-mobile-close { display:grid; place-items:center; width:40px; height:40px; border:1px solid var(--pos-border, #dbe3ed); border-radius:9px; cursor:pointer; background:var(--pos-secondary, #f8fafc); }
       .pos-toggle:hover { background:var(--pos-secondary, #e9eef4); }
       .pos-mobile-close { border-color:var(--pos-border, #354257); background:var(--pos-secondary, #202e41); color:var(--foreground-dark, #e2e8f0); flex:none; }
-      .pos-topbar-name { font-size:14px; font-weight:650; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .pos-topbar-name { font-size:14px; font-weight:500; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
       .pos-toggle { flex-shrink:0; }
       .pos-top-links { margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0; }
-      .pos-top-link { display:flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:8px 13px; border-radius:9px; border:1px solid var(--pos-border, #D9E5DD); background:var(--pos-secondary, #F1F7F3); color:var(--pos-success, #123A25); font-size:13px; font-weight:650; white-space:nowrap; text-decoration:none; }
+      .pos-top-link { display:flex; align-items:center; justify-content:center; gap:7px; min-height:40px; padding:8px 13px; border-radius:9px; border:1px solid var(--pos-border, #D9E5DD); background:var(--pos-secondary, #F1F7F3); color:var(--pos-success, #123A25); font-size:14px; font-weight:500; white-space:nowrap; text-decoration:none; }
       .pos-top-link:hover { background:var(--pos-secondary, #E2F1E7); border-color:var(--pos-border, #A9C9B4); }
       .pos-top-link[aria-current="page"] { background:#123A25; color:#25D366; border-color:var(--pos-success, #123A25); }
       .pos-top-link[aria-current="page"]:hover { background:var(--pos-primary-text, #0B2117); border-color:var(--pos-primary-text, #0B2117); }
