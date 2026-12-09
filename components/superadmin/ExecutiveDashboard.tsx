@@ -78,7 +78,7 @@ export default function ExecutiveDashboard({businesses,active,revision}: {busine
       </div>
     </header>
     {failed && <p role="alert" className={styles.error}>No se pudieron cargar las métricas ejecutivas. Los negocios registrados siguen disponibles. Usa Actualizar para reintentar.</p>}
-    <div className={styles.metrics}>
+    <div className={styles.metrics+" "+styles.primaryMetrics}>
       <Kpi label="Negocios registrados" value={fmt(businesses)} detail="Total actual de la plataforma" href="#negocios-registrados"/>
       <Kpi label="Negocios activos" value={fmt(active)} detail={businesses?percent(active/businesses*100)+" de los registrados":"Sin registros"} tone="green" href="#negocios-registrados"/>
       <Kpi label="Ingresos recurrentes (MRR)" value={shown(d?.mrr,currency)} detail="MXN / mes · contratos autorizados" tone="green"/>
@@ -88,7 +88,7 @@ export default function ExecutiveDashboard({businesses,active,revision}: {busine
     </div>
     <div className={styles.metrics}>
       <Kpi label="ARR" value={shown(d?.arr,currency)} detail="MRR × 12 · MXN anualizados"/>
-      <Kpi label="Clientes de pago" value={shown(d?.paying)} detail="Suscripción v1 activa y autorizada"/>
+      <Kpi label="Clientes de pago" value={shown(d?.paying)} detail="Suscripción de pago v1 activa y autorizada"/>
       <Kpi label="Churn (30 días)" value={shown(d?.churn,percent)} detail={d?.churn==null?"Sin base histórica suficiente":"Estimación: bajas / clientes hace 30 días"}/>
       <Kpi label="ARPU" value={shown(d?.arpu,currency)} detail="MRR por cliente de pago"/>
       <Kpi label="Ventas procesadas" value={shown(d?.sales30)} detail={d?currency(d.salesVolume30)+" MXN bruto · 30 días":"Ventas registradas · 30 días"}/>
@@ -131,7 +131,7 @@ export default function ExecutiveDashboard({businesses,active,revision}: {busine
     <div className={styles.charts}>
       <Bars title="Nuevos negocios" subtitle={"Altas registradas; antes del "+tracked+" solo negocios conservados"} points={monthlyPoints("registrations")}/>
       <Bars title="Bajas de suscripción" subtitle={"Cancelaciones externas registradas desde "+tracked} points={monthlyPoints("cancellations")} variant="amber"/>
-      <Bars title="Ingresos por cuotas" subtitle="Pagos aprobados conservados · MXN, por fecha de actualización" points={monthlyPoints("income")} format={currency}/>
+      <Bars title="Cuotas aprobadas" subtitle="Pagos aprobados conservados · MXN, por fecha de actualización" points={monthlyPoints("income")} format={currency}/>
       <Bars title="Actividad de ventas" subtitle="Número de ventas conservadas por mes" points={monthlyPoints("sales")} variant="blue"/>
       <Bars title="Crecimiento de negocios" subtitle="Últimas 7 observaciones diarias al consultar el tablero" points={snapshots.map(s=>({label:dayLabel(s.day),value:s.businesses}))} variant="blue"/>
       <Bars title="Evolución del MRR" subtitle="Últimas 7 observaciones diarias · MXN" points={snapshots.map(s=>({label:dayLabel(s.day),value:s.mrr}))} format={currency}/>
