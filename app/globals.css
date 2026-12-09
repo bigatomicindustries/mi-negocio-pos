@@ -12,7 +12,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-inter);
+  --font-sans: var(--font-source-sans-3);
   --font-mono: var(--font-geist-mono);
   --text-base: 0.875rem;
   --text-xs: 0.8125rem;
@@ -33,7 +33,7 @@ body {
   overflow-x: hidden;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
+  font-family: var(--font-source-sans-3), Arial, Helvetica, sans-serif;
   font-size: 0.875rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
@@ -309,7 +309,7 @@ html:has(#comparador-planes[open]) {
   :root :where(button, a) { transition-duration: 0s; }
 }
 
-/* Shared Inter hierarchy. Keep explicit compact and icon-only control sizes. */
+/* Shared typography hierarchy. Keep explicit compact and icon-only control sizes. */
 :root :where(main, dialog) h1 { font-size: 1.75rem; line-height: 1.25; font-weight: 600; }
 :root :where(main, dialog) :is(h2, h3) { font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
 :root :where(button, a[class*="bg-"], a[class*="border-"]):is(.font-medium, .font-semibold, .font-bold) { font-weight: 500; }
