@@ -188,16 +188,20 @@ console.error(
     setEliminando(true);
     setErrorEliminar("");
     try {
-      const { data, error: rpcError } = await supabase.rpc("delete_platform_business", {
-        target_business_id: objetivo.id,
-        confirmation_name: confirmacionNombre,
+      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !session) throw new Error("Tu sesión expiró. Inicia sesión nuevamente.");
+      const response = await fetch("/api/superadmin/delete-business", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + session.access_token, "Content-Type": "application/json" },
+        body: JSON.stringify({ businessId: objetivo.id, confirmationName: confirmacionNombre }),
       });
-      if (rpcError) throw rpcError;
-      if (data !== objetivo.id) throw new Error("No se pudo verificar la eliminación. Recarga antes de volver a intentar.");
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || "No se confirmó la eliminación. Recarga o reintenta desde este modal.");
+      if (result?.id !== objetivo.id) throw new Error("No se pudo verificar la eliminación. Recarga antes de volver a intentar.");
       setNegocios(actuales => actuales.filter(n => n.id !== objetivo.id));
       setParaEliminar(null);
       setConfirmacionNombre("");
-      setAviso(`Se eliminó el negocio "${objetivo.name}" y sus datos asociados.`);
+      setAviso(`Se eliminó el negocio "${objetivo.name}", sus usuarios y datos asociados.`);
     } catch (err: unknown) {
       const mensaje = err && typeof err === "object" && "message" in err ? String(err.message) : "";
       setErrorEliminar(mensaje || "No se pudo eliminar el negocio. No se confirmó la eliminación.");
@@ -461,15 +465,15 @@ console.error(
         <form onSubmit={eliminarNegocio} className="space-y-4">
           <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
             <p className="font-bold">Esta acción es irreversible.</p>
-            <p className="mt-2 text-sm">Se eliminarán las sucursales, productos, ventas, inventario, cajas, CRM del negocio, accesos y demás datos operativos asociados a <strong>{paraEliminar.name}</strong>. No se eliminarán las cuentas de autenticación ni sus presupuestos personales.</p>
-            <p className="mt-2 text-sm">Si existen archivos almacenados o registros de facturación o suscripciones externas pendientes de resolver, el sistema bloqueará la eliminación.</p>
+            <p className="mt-2 text-sm">Se eliminarán las sucursales, productos, ventas, inventario, cajas, CRM del negocio, accesos y demás datos operativos asociados a <strong>{paraEliminar.name}</strong>. También se eliminarán permanentemente las cuentas de autenticación, presupuestos personales, tarjetas, movimientos y metas de los usuarios vinculados, además de los archivos del catálogo.</p>
+            <p className="mt-2 text-sm">Las suscripciones externas verificables se cancelarán antes del borrado. Si una referencia no se puede verificar o un usuario tiene datos compartidos con otro negocio, el proceso se detendrá. Las copias de seguridad y los registros externos conservan su propia política de retención.</p>
           </div>
           {errorEliminar && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{errorEliminar}</p>}
           <label className="block text-sm font-semibold text-slate-700" htmlFor="confirmar-negocio">Escribe exactamente <strong>{paraEliminar.name}</strong> para confirmar.</label>
           <input id="confirmar-negocio" type="text" autoComplete="off" spellCheck={false} value={confirmacionNombre} disabled={eliminando} onChange={event => { setConfirmacionNombre(event.target.value); setErrorEliminar(""); }} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100" required />
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={cerrarEliminar} disabled={eliminando} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
-            <button type="submit" disabled={eliminando || confirmacionNombre !== paraEliminar.name} className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{eliminando ? "Eliminando…" : "Eliminar definitivamente"}</button>
+            <button type="submit" disabled={eliminando || confirmacionNombre !== paraEliminar.name} className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{eliminando ? "Eliminando…" : "Eliminar todo definitivamente"}</button>
           </div>
         </form>
       </CrmModal>}
