@@ -176,28 +176,29 @@ export default function CentroTrabajoPage() {
 
   if (authLoading || !esPlatformAdmin) return <main aria-label="Centro de trabajo" className="mx-auto max-w-6xl p-8 text-slate-600">Verificando acceso…</main>;
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-8">
-      <div className="mx-auto max-w-6xl space-y-7">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4">
+        <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">Centro de trabajo</h1><p className="text-sm text-slate-500">Tu jornada comercial · tareas y seguimientos</p></div><Link href="/superadmin/prospectos" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Gestionar prospectos</Link></header>
         <section aria-label="Prioridades del día" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
           {([
             ["todos", "Pendientes"], ["vencidos", "Vencidos"], ["hoy", "Para hoy"],
             ["proximos", "Próximos 7 días"], ["sin_fecha", "Sin fecha"],
           ] as [Filtro, string][]).map(([key, label]) => (
             <button key={key} type="button" onClick={() => setFiltro(key)} aria-pressed={filtro === key}
-              className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition hover:border-emerald-400 ${filtro === key ? "border-emerald-500 ring-2 ring-emerald-100" : "border-slate-200"}`}>
+              className={`rounded-2xl border bg-white p-3 text-left shadow-sm transition hover:border-emerald-400 ${filtro === key ? "border-emerald-500 ring-2 ring-emerald-100" : "border-slate-200"}`}>
               <span className="block text-xs font-semibold text-slate-600">{label}</span>
-              <strong className="mt-2 block text-3xl">{cargando || tareasCargando ? "…" : conteos[key]}</strong>
+              <strong className="mt-1 block text-2xl">{cargando || tareasCargando ? "…" : conteos[key]}</strong>
             </button>
           ))}
         </section>
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold">Tareas de oportunidades</h2><p className="mt-1 text-sm text-slate-500">Seguimientos programados · {tareasFiltradas.length} pendientes en el filtro actual · {completadas.length} completadas</p></div><button type="button" onClick={actualizar} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Actualizar</button></div>
           {tareasError&&<p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{tareasError}</p>}
           {tareasCargando?<p className="text-sm text-slate-500">Cargando tareas…</p>:!tareasError&&tareasFiltradas.length===0?<p className="text-sm text-slate-500">No hay tareas de oportunidades para este filtro.</p>:<ul className="divide-y divide-slate-100">{tareasFiltradas.map(t=><li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><div className="flex min-w-0 items-start gap-3"><input type="checkbox" aria-label={"Completar "+t.titulo} disabled={!!actualizandoTarea} checked={!!t.completada_at} onChange={()=>void completarTarea(t)} className="mt-1 h-4 w-4 accent-emerald-700"/><div><p className="font-semibold">{t.titulo}</p><p className="text-sm text-slate-500">{oportunidades[t.oportunidad_id]?.titulo||"Oportunidad"} · {fechaLocal(t.vence_at)} · {new Date(t.vence_at).toLocaleTimeString("es-MX",{hour:"2-digit",minute:"2-digit",timeZone:zona})}</p></div></div><Link href={"/superadmin/oportunidades?ver_contacto="+encodeURIComponent(oportunidades[t.oportunidad_id]?.contacto_id||"")} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Ver pipeline</Link></li>)}</ul>}
           {completadas.length>0&&<details className="mt-4 border-t border-slate-100 pt-3"><summary className="cursor-pointer text-sm font-semibold">Ver tareas completadas ({completadas.length})</summary><ul className="mt-2 space-y-2">{completadas.map(t=><li key={t.id} className="flex items-center gap-3 text-sm"><input type="checkbox" aria-label={"Reabrir "+t.titulo} checked disabled={!!actualizandoTarea} onChange={()=>void completarTarea(t)}/><span className="text-slate-500 line-through">{t.titulo}</span></li>)}</ul></details>}
         </section>
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 p-5">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 p-4">
             <div>
               <h2 className="text-xl font-bold">Contactos por atender</h2>
               <p className="mt-1 text-sm text-slate-500">Ordenados por fecha y prioridad · {visibles.length} resultados</p>

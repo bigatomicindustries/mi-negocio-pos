@@ -89,7 +89,8 @@ export default function Navbar() {
     toggleSidebar();
   }
   const closeMobile = () => setMobileOpen(false);
-  const businessName = negocio?.name || "Mi Negocio";
+  const inPlatform = esPlatformAdmin && isCurrent(pathname, "/superadmin");
+  const businessName = inPlatform ? "MyBusiness · Superadmin" : negocio?.name || "Mi Negocio";
   const accountName = esPlatformAdmin ? "SUPERADMIN" : perfil?.full_name || "Mi cuenta";
 
   useEffect(() => {
@@ -132,12 +133,21 @@ export default function Navbar() {
   }
 
   const inSalesModule = !["/crm", "/mi-presupuesto", "/superadmin"].some(route => isCurrent(pathname, route));
-  const topLinks: NavItem[] = [
+  const topLinks: NavItem[] = inPlatform ? [{ href: "/", name: "Volver al POS", icon: "store" }] : [
     { href: "/", name: "Ventas", icon: "home" },
     { href: "/crm", name: "CRM", icon: "users" },
     { href: "/mi-presupuesto", name: "Mi Presupuesto", icon: "budget" },
   ];
-  const groups: { name: string; items: NavItem[] }[] = [
+  const groups: { name: string; items: NavItem[] }[] = inPlatform ? [
+    { name: "Plataforma", items: [{ href: "/superadmin", name: "Inicio y negocios", icon: "home" }] },
+    { name: "Comercial", items: [
+      { href: "/superadmin/tablero", name: "Tablero CRM", icon: "budget" },
+      { href: "/superadmin/prospectos", name: "Prospectos", icon: "users" },
+      { href: "/superadmin/oportunidades", name: "Oportunidades", icon: "arrows" },
+      { href: "/superadmin/centro-trabajo", name: "Centro de trabajo", icon: "history" },
+      { href: "/superadmin/contactos", name: "Contactos", icon: "badge" },
+    ] },
+  ] : [
     { name: "General", items: [
       { href: "/ventas", name: "Nueva venta", icon: "cart" },
       { href: "/caja", name: "Caja", icon: "wallet" },
@@ -159,7 +169,7 @@ export default function Navbar() {
   const platformItem: NavItem = { href: "/superadmin", name: "Administración SaaS", icon: "shield" };
   function navLink(item: NavItem) {
     return <Link key={item.href} href={item.href} onClick={closeMobile} title={item.name} aria-label={item.name}
-      aria-current={isCurrent(pathname, item.href) ? "page" : undefined} className="pos-side-link">
+      aria-current={(inPlatform && item.href === "/superadmin" ? pathname === "/superadmin" || pathname.startsWith("/superadmin/negocios/") : isCurrent(pathname, item.href)) ? "page" : undefined} className="pos-side-link">
       <Icon name={item.icon} /><span className="pos-side-text">{item.name}</span>
     </Link>;
   }
@@ -272,20 +282,20 @@ export default function Navbar() {
       onPointerLeave={() => { backgroundPress.current = null; }}
       onClick={clickSidebarBackground}>
       <div className="pos-brand-row">
-        <Link href="/" className="pos-brand" onClick={closeMobile} title={businessName} aria-label={businessName}>
+        <Link href={inPlatform ? "/superadmin" : "/"} className="pos-brand" onClick={closeMobile} title={businessName} aria-label={businessName}>
           <span className="pos-brand-mark" aria-hidden="true">{businessName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{businessName}</span>
         </Link>
         <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }}><Icon name="close" /></button>
       </div>
-      {esPlatformAdmin && <div className="pos-platform">{navLink(platformItem)}</div>}
-      <div className="pos-branch">
+      {esPlatformAdmin && !inPlatform && <div className="pos-platform">{navLink(platformItem)}</div>}
+      {!inPlatform && <><div className="pos-branch">
         <span className="pos-branch-label">Sucursal actual</span>
         {cargandoSucursales ? <span className="pos-branch-name">Cargando…</span> : sucursalActiva && sucursales.length > 1 ?
           <select aria-label="Sucursal activa" value={sucursalActiva.id} onChange={event => cambiarSucursal(event.target.value)}>
             {sucursales.map(sucursal => <option key={sucursal.id} value={sucursal.id}>{sucursal.name}</option>)}
           </select> : <span className="pos-branch-name">{sucursalActiva?.name || "Sin sucursal activa"}</span>}
       </div>
-      <button type="button" className="pos-branch-compact" onClick={() => setCollapsed(false)} title={sucursalActiva?.name || "Sucursal actual"} aria-label="Expandir selector de sucursal"><Icon name="store" /></button>
+      <button type="button" className="pos-branch-compact" onClick={() => setCollapsed(false)} title={sucursalActiva?.name || "Sucursal actual"} aria-label="Expandir selector de sucursal"><Icon name="store" /></button></>}
       <nav className="pos-side-scroll" aria-label="Navegación principal">
         {visibleGroups.map(group => <div className="pos-group" key={group.name}>
           <p className="pos-group-title">{group.name}</p><div className="pos-group-links">{group.items.map(navLink)}</div>

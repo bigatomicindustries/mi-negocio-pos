@@ -15,7 +15,7 @@ type CrmModalProps = {
   afterCloseActions?: ReactNode;
   alert?: ReactNode;
   busy?: boolean;
-  size?: "md" | "lg";
+  size?: "md" | "lg" | "drawer";
   backdropDismiss?: { dirty: boolean };
 };
 
@@ -97,7 +97,7 @@ export default function CrmModal({
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-(--pos-overlay-color)/65 px-3 py-4 sm:px-6"
+    <div className={"fixed inset-0 z-[100] flex bg-(--pos-overlay-color)/65 " + (size === "drawer" ? "items-stretch justify-end" : "items-center justify-center px-3 py-4 sm:px-6")}
       onPointerDown={event => {
         backdropPressed.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget;
       }}
@@ -118,8 +118,8 @@ export default function CrmModal({
         aria-labelledby={titleId}
         tabIndex={-1}
         className={
-          "flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-3xl bg-white text-slate-900 shadow-2xl ring-1 ring-slate-200 " +
-          (size === "lg" ? "max-w-4xl" : "max-w-3xl")
+          "flex w-full flex-col overflow-hidden bg-white text-slate-900 shadow-2xl ring-1 ring-slate-200 " +
+          (size === "drawer" ? "h-[100dvh] max-w-3xl sm:rounded-l-2xl" : "max-h-[90dvh] rounded-3xl " + (size === "lg" ? "max-w-4xl" : "max-w-3xl"))
         }
       >
         <header className="flex shrink-0 flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-7 sm:py-5">

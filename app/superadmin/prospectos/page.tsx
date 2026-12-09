@@ -496,11 +496,11 @@ export default function ProspectosPage() {
   ];
 
   return (
-    <main className="min-h-screen bg-slate-50 px-4 py-10 sm:px-6">
-      <div className="mx-auto max-w-6xl space-y-6">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">Seguimiento comercial</h1>
+            <h1 className="text-2xl font-bold text-slate-900">Seguimiento comercial</h1>
             <p className="mt-2 text-slate-500">Prioriza contactos, organiza tu agenda y registra cada interacción.</p>
           </div>
           <button type="button" onClick={reload} className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100">Actualizar</button>
@@ -510,10 +510,10 @@ export default function ProspectosPage() {
           {resumenCards.map(card => (
             <button key={card.filtro} type="button" onClick={() => changeAgenda(card.filtro)}
               aria-pressed={agendaFilter === card.filtro}
-              className={"rounded-2xl border bg-white p-5 text-left transition hover:border-green-500 " +
+              className={"rounded-2xl border bg-white p-3 text-left transition hover:border-green-500 " +
                 (agendaFilter === card.filtro ? "border-green-600 ring-1 ring-green-600" : "border-slate-200")}>
               <p className="text-sm text-slate-500">{card.label}</p>
-              <p className={"mt-2 text-3xl font-bold " + card.tone}>{card.count}</p>
+              <p className={"mt-1 text-2xl font-bold " + card.tone}>{card.count}</p>
             </button>
           ))}
         </section>
@@ -554,7 +554,7 @@ export default function ProspectosPage() {
         {notice && <p role="status" className="rounded-xl bg-green-50 p-4 text-green-800">{notice}</p>}
         {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="Lista de prospectos">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-2 py-2.5">
             <h2 className="font-bold text-slate-900">Prospectos</h2>
             <p className="text-sm text-slate-500">{loading ? "Cargando…" : total + " resultados"}</p>
           </div>
@@ -564,7 +564,7 @@ export default function ProspectosPage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                    <tr>{["Prospecto", "Contacto", "Estado", "Prioridad", "Fecha de registro", "Próximo contacto", "Fuente", "Acciones"].map(h => <th key={h} scope="col" className="whitespace-nowrap px-4 py-4">{h}</th>)}</tr>
+                    <tr>{["Prospecto", "Contacto", "Estado", "Prioridad", "Fecha de registro", "Próximo contacto", "Fuente", "Acciones"].map(h => <th key={h} scope="col" className={"whitespace-nowrap px-2 py-2.5 " + (h === "Acciones" ? "sticky right-0 z-10 bg-slate-50" : "")}>{h}</th>)}</tr>
                   </thead>
                   <tbody>{rows.map(p => {
                     const agendaLabel = etiquetaAgenda(p.crm_proximo_contacto, hoy);
@@ -573,16 +573,16 @@ export default function ProspectosPage() {
                       if(event.defaultPrevented||(event.target instanceof Element&&event.target.closest("a,button,input,select,textarea,label")))return;
                       open(p);
                     }}>
-                      <td className="px-4 py-4"><button type="button" onClick={()=>open(p)} aria-label={"Ver ficha de "+(p.negocio||p.nombre||"solicitud de demo")} className="text-left font-semibold text-slate-900 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600">{p.negocio || p.nombre || "Solicitud de demo"}</button><p className="text-xs text-slate-500">{p.nombre || "Sin nombre"}</p></td>
-                      <td className="px-4 py-4 text-slate-600"><p>{p.whatsapp || "—"}</p><p>{p.email || ""}</p>
+                      <td className="px-2 py-2.5"><button type="button" onClick={()=>open(p)} aria-label={"Ver ficha de "+(p.negocio||p.nombre||"solicitud de demo")} className="text-left font-semibold text-slate-900 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-emerald-600">{p.negocio || p.nombre || "Solicitud de demo"}</button><p className="text-xs text-slate-500">{p.nombre || "Sin nombre"}</p></td>
+                      <td className="max-w-[180px] px-2 py-2.5 text-slate-600"><p>{p.whatsapp || "—"}</p><p className="break-all">{p.email || ""}</p>
                         {linkedKeys.has(p.fuente + ":" + p.id) && <span className="mt-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">Contacto vinculado</span>}
                       </td>
-                      <td className="px-4 py-4"><span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{etiquetaEstado(p.estado)}</span></td>
-                      <td className="px-4 py-4"><span className={"whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold " + (p.crm_prioridad === "alta" ? "bg-red-50 text-red-700" : p.crm_prioridad === "media" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600")}>{etiquetaPrioridad(p.crm_prioridad)}</span></td>
-                      <td className="whitespace-nowrap px-4 py-4 text-slate-600">{fechaRegistro(p.primer_registro)}</td>
-                      <td className={"whitespace-nowrap px-4 py-4 font-medium " + (overdue ? "text-red-700" : "text-slate-600")}>{agendaLabel}</td>
-                      <td className="px-4 py-4 text-slate-600">{p.fuente === "demo" ? "Landing" : p.origen}</td>
-                      <td className="px-4 py-4"><div className="flex gap-2">
+                      <td className="px-2 py-2.5"><span className="whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 font-medium text-slate-700">{etiquetaEstado(p.estado)}</span></td>
+                      <td className="px-2 py-2.5"><span className={"whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold " + (p.crm_prioridad === "alta" ? "bg-red-50 text-red-700" : p.crm_prioridad === "media" ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600")}>{etiquetaPrioridad(p.crm_prioridad)}</span></td>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-slate-600">{fechaRegistro(p.primer_registro)}</td>
+                      <td className={"whitespace-nowrap px-2 py-2.5 font-medium " + (overdue ? "text-red-700" : "text-slate-600")}>{agendaLabel}</td>
+                      <td className="px-2 py-2.5 text-slate-600">{p.fuente === "demo" ? "Landing" : p.origen}</td>
+                      <td className="sticky right-0 bg-white px-2 py-2.5 shadow-[-2px_0_6px_rgba(15,23,42,0.06)]"><div className="flex gap-2">
                         <button type="button" disabled={Boolean(openingOpportunity)} onClick={() => void openOpportunity(p)} className="whitespace-nowrap rounded-lg bg-emerald-50 px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-50">{openingOpportunity === p.fuente + ":" + p.id ? "Abriendo…" : "+ Oportunidad"}</button>
                       </div></td>
                     </tr>;
@@ -612,7 +612,7 @@ export default function ProspectosPage() {
               Guardar
             </button>
           }
-          size="lg"
+          size="drawer"
         >
           {selected.comentarios && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm text-slate-700">{selected.comentarios}</p>}
           <div className="space-y-3">

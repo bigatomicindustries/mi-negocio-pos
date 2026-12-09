@@ -27,6 +27,8 @@ export default function SuperAdminPage() {
   >([]);
 
   const [cargando, setCargando] = useState(true);
+  const [busqueda, setBusqueda] = useState("");
+  const [estadoFiltro, setEstadoFiltro] = useState("todos");
   const [prospectosCaptados, setProspectosCaptados] = useState<number | null>(null);
   const [errorProspectos, setErrorProspectos] = useState(false);
 
@@ -157,16 +159,19 @@ console.error(
   }
 }
 
+  const activos = negocios.filter(n => n.active).length;
+  const visibles = negocios.filter(n => (estadoFiltro === "todos" || n.active === (estadoFiltro === "activos")) && [n.name, n.slug, n.id].some(v => v.toLocaleLowerCase("es-MX").includes(busqueda.trim().toLocaleLowerCase("es-MX"))));
+  if (cargandoAuth || !esPlatformAdmin) return null;
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-12">
-      <div className="mx-auto max-w-6xl">
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-7xl">
         <div className="flex flex-wrap items-center justify-between gap-5">
           <div>
             <p className="text-sm font-bold uppercase tracking-[0.2em] text-green-600">
               Administración SaaS
             </p>
             <h1 className="mt-2 text-3xl font-bold text-slate-900">
-              Negocios
+              Centro de control
             </h1>
           </div>
           {esPlatformAdmin && (
@@ -176,11 +181,11 @@ console.error(
           )}
         </div>
         <p className="mt-2 text-slate-500">
-          Administra los negocios registrados en la plataforma.
+          Administra los negocios y supervisa la operación comercial.
         </p>
 
         {cargando && (
-          <div className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-slate-500">
               Cargando negocios...
             </p>
@@ -188,7 +193,7 @@ console.error(
         )}
 
         {error && (
-          <div className="mt-10 rounded-2xl border border-red-200 bg-red-50 p-6">
+          <div className="mt-5 rounded-2xl border border-red-200 bg-red-50 p-6">
             <p className="font-semibold text-red-700">
               Acceso no disponible
             </p>
@@ -201,8 +206,8 @@ console.error(
 
         {!cargando && !error && (
           <>
-            <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-sm text-slate-500">
                   Negocios
                 </p>
@@ -212,7 +217,7 @@ console.error(
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-sm text-slate-500">
                   Activos
                 </p>
@@ -226,7 +231,7 @@ console.error(
                 </p>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <p className="text-sm text-slate-500">
                   Suspendidos
                 </p>
@@ -242,7 +247,7 @@ console.error(
               {esPlatformAdmin && (
                 <Link href="/superadmin/prospectos"
                   aria-label="Ver prospectos captados en el CRM"
-                  className="block min-w-0 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-[box-shadow,border-color] hover:border-emerald-400 hover:shadow-[0_0_18px_rgba(16,185,129,0.25)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+                  className="block min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-[box-shadow,border-color] hover:border-emerald-400 hover:shadow-[0_0_18px_rgba(16,185,129,0.25)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
                   <p className="text-sm text-slate-500">Prospectos captados</p>
                   <p className="mt-2 text-3xl font-bold text-slate-900" aria-live="polite">
                     {prospectosCaptados !== null ? prospectosCaptados.toLocaleString("es-MX") : errorProspectos ? "—" : "…"}
@@ -252,39 +257,54 @@ console.error(
               )}
             </div>
 
-            <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="border-b border-slate-100 px-6 py-5">
+            <section aria-label="Resumen operativo" className="mt-4 grid gap-3 lg:grid-cols-2">
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <h2 className="text-sm font-semibold">Disponibilidad de negocios</h2>
+                <p className="mt-2 text-2xl font-bold tabular-nums text-emerald-700">{negocios.length ? Math.round(activos / negocios.length * 100) + "%" : "Sin registros"}</p>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100"><div className="h-full bg-emerald-600" style={{width: (negocios.length ? activos / negocios.length * 100 : 0) + "%"}} /></div>
+                <p className="mt-2 text-xs text-slate-500">{activos} activos · {negocios.length - activos} suspendidos. Estado de acceso, no de pago.</p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <h2 className="text-sm font-semibold">Operación comercial</h2>
+                <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold text-emerald-700">
+                  <Link className="rounded-lg bg-emerald-50 px-3 py-2 hover:bg-emerald-100" href="/superadmin/tablero">Indicadores CRM</Link>
+                  <Link className="rounded-lg bg-emerald-50 px-3 py-2 hover:bg-emerald-100" href="/superadmin/centro-trabajo">Agenda de hoy</Link>
+                  <Link className="rounded-lg bg-emerald-50 px-3 py-2 hover:bg-emerald-100" href="/superadmin/oportunidades">Pipeline</Link>
+                </div>
+              </div>
+            </section>
+            <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+              <div className="border-b border-slate-100 px-4 py-3">
                 <h2 className="font-bold text-slate-900">
-                  Negocios registrados
+                  Negocios registrados <span className="ml-2 text-xs font-medium text-slate-500">{visibles.length} de {negocios.length}</span>
                 </h2>
+                <div className="mt-3 flex flex-wrap gap-2"><input type="search" aria-label="Buscar negocio" placeholder="Buscar nombre, slug o ID" value={busqueda} onChange={e => setBusqueda(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm" /><select aria-label="Filtrar estado de negocio" value={estadoFiltro} onChange={e => setEstadoFiltro(e.target.value)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm"><option value="todos">Todos los estados</option><option value="activos">Activos</option><option value="suspendidos">Suspendidos</option></select></div>
               </div>
 
-              {negocios.length === 0 ? (
+              {visibles.length === 0 ? (
                 <div className="px-6 py-12 text-center text-slate-500">
-                  No hay negocios registrados.
+                  No hay negocios con estos criterios.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left">
                     <thead className="bg-slate-50 text-xs uppercase text-slate-500">
                       <tr>
-                        <th className="px-6 py-4">
+                        <th className="px-4 py-3">
                           Negocio
                         </th>
 
-                        <th className="px-6 py-4">
-                          Slug
-                        </th>
 
-                        <th className="px-6 py-4">
+
+                        <th className="px-4 py-3">
                           Estado
                         </th>
 
-                        <th className="px-6 py-4">
+                        <th className="px-4 py-3">
                           Registro
                         </th>
 
-                        <th className="px-6 py-4 text-right">
+                        <th className="px-4 py-3 text-right">
   Acciones
 </th>
 
@@ -292,7 +312,7 @@ console.error(
                     </thead>
 
                     <tbody>
-                      {negocios.map((negocio) => (
+                      {visibles.map((negocio) => (
                         <tr
                           key={negocio.id}
                           className="cursor-pointer border-t border-slate-100 transition-colors hover:bg-slate-50 focus-within:bg-slate-50"
@@ -303,22 +323,18 @@ console.error(
                             router.push(`/superadmin/negocios/${negocio.id}`);
                           }}
                         >
-                          <td className="px-6 py-4">
+                          <td className="px-4 py-3">
                             <Link href={`/superadmin/negocios/${negocio.id}`}
                               className="font-semibold text-slate-900 hover:text-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
                               {negocio.name}
                             </Link>
 
-                            <p className="mt-1 text-xs text-slate-400">
-                              {negocio.id}
-                            </p>
+
                           </td>
 
-                          <td className="px-6 py-4 text-sm text-slate-600">
-                            {negocio.slug}
-                          </td>
 
-                          <td className="px-6 py-4">
+
+                          <td className="px-4 py-3">
                             <span
                               className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold ${
                                 negocio.active
@@ -332,7 +348,7 @@ console.error(
                             </span>
                           </td>
 
-<td className="px-6 py-4 text-sm text-slate-500">
+<td className="px-4 py-3 text-sm text-slate-500">
   {new Date(
     negocio.created_at
   ).toLocaleDateString(
@@ -340,7 +356,7 @@ console.error(
   )}
 </td>
 
-<td className="px-6 py-4">
+<td className="px-4 py-3">
   <div className="flex justify-end gap-2">
     <Link
       href={`/superadmin/negocios/${negocio.id}`}

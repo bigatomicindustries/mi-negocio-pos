@@ -34,6 +34,7 @@ export default function OportunidadesPage(){
  const [closeDate,setCloseDate]=useState("");
  const [notes,setNotes]=useState("");
  const [search,setSearch]=useState("");
+ const [showClosed,setShowClosed]=useState(true);
  const [filterContactId,setFilterContactId]=useState("");
  const [showCreate,setShowCreate]=useState(false);
  const [editingId,setEditingId]=useState<string|null>(null);
@@ -100,8 +101,12 @@ export default function OportunidadesPage(){
   if(row&&row.etapa!==stage)void changeStage(row,stage);
  }
  if(cargando||!esPlatformAdmin)return <main className="p-8 text-slate-600">Verificando acceso…</main>;
- return <main className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-8">
-  <div className="mx-auto max-w-7xl space-y-8">
+ const filtered=rows.filter(x=>(!filterContactId||x.contacto_id===filterContactId)&&(!search.trim()||normalize([x.titulo,contactName(x.contacto_id),contacts.find(c=>c.id===x.contacto_id)?.empresa||""].join(" ")).includes(normalize(search.trim()))));
+ const openRows=filtered.filter(x=>x.etapa!=="ganado"&&x.etapa!=="perdido");
+ return <main className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6">
+  <div className="mx-auto max-w-7xl space-y-4">
+   <header><h1 className="text-2xl font-bold">Oportunidades</h1><p className="text-sm text-slate-500">Pipeline comercial · importes estimados en MXN</p></header>
+   <section aria-label="Resumen de oportunidades filtradas" className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Abiertas",openRows.length.toString()],["Valor abierto",money(openRows.reduce((sum,x)=>sum+Number(x.valor_estimado),0))],["Ganadas",filtered.filter(x=>x.etapa==="ganado").length.toString()],["Perdidas",filtered.filter(x=>x.etapa==="perdido").length.toString()]].map(([label,value])=><div key={label} className="rounded-xl border border-slate-200 bg-white p-3"><p className="text-xs font-semibold text-slate-500">{label}</p><p className="mt-1 text-xl font-bold tabular-nums">{loading?"…":error?"—":value}</p></div>)}</section>
    {error&&<div role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">{error}</div>}
    {notice&&<div role="status" className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-800">{notice}</div>}
    {filterContactId&&<div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900"><p><strong>Filtro por contacto:</strong> {contactName(filterContactId)} · {rows.filter(x=>x.contacto_id===filterContactId).length} oportunidades</p><button type="button" className="rounded-lg border border-emerald-300 bg-white px-3 py-2 font-semibold hover:bg-emerald-100" onClick={()=>{setFilterContactId("");window.history.replaceState(null,"",window.location.pathname);}}>Ver todas las oportunidades</button></div>}
@@ -133,16 +138,16 @@ export default function OportunidadesPage(){
    </div>}
    <section aria-label="Etapas del pipeline" className="space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-     <h2 className="text-xl font-bold">Tablero comercial</h2>
+     <h2 className="text-lg font-bold">Tablero comercial</h2><label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" className="accent-emerald-700" checked={showClosed} onChange={e=>setShowClosed(e.target.checked)}/> Mostrar ganadas y perdidas</label>
      <p className="text-sm text-slate-500">Arrastra una tarjeta a otra columna o utiliza «Mover a etapa». Desplázate horizontalmente para ver todas las etapas.</p>
     </div>
     <div className="overflow-x-auto pb-4" tabIndex={0} aria-label="Desplazamiento horizontal del pipeline">
-     <div className="flex min-w-max items-start gap-4">
-      {stages.map(stage=>{const items=rows.filter(x=>x.etapa===stage&&(!filterContactId||x.contacto_id===filterContactId)&&(!search.trim()||normalize([x.titulo,contactName(x.contacto_id),contacts.find(c=>c.id===x.contacto_id)?.empresa||""].join(" ")).includes(normalize(search.trim()))));return <div key={stage}
+     <div className="flex min-w-max items-start gap-2">
+      {stages.filter(stage=>showClosed||!(["ganado","perdido"] as Stage[]).includes(stage)).map(stage=>{const items=filtered.filter(x=>x.etapa===stage);return <div key={stage}
        onDragOver={e=>{if(dragId){e.preventDefault();e.dataTransfer.dropEffect="move";setOverStage(stage);}}}
        onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOverStage(null);}}
        onDrop={e=>{e.preventDefault();dropOn(stage);}}
-       className={`flex h-[min(70vh,720px)] w-[300px] shrink-0 flex-col rounded-2xl border p-3 transition-colors sm:w-[330px] ${overStage===stage?"border-emerald-500 bg-emerald-50":"border-slate-200 bg-slate-100"}`}>
+       className={`flex h-[min(62vh,620px)] w-[220px] shrink-0 flex-col rounded-2xl border p-3 transition-colors sm:w-[230px] ${overStage===stage?"border-emerald-500 bg-emerald-50":"border-slate-200 bg-slate-100"}`}>
        <div className="mb-3 shrink-0 border-b border-slate-200 pb-3">
         <div className="flex items-center justify-between"><h3 className="font-bold">{names[stage]}</h3><span className="rounded-full bg-white px-3 py-1 text-sm">{items.length}</span></div>
         <p className="mt-2 text-sm font-semibold text-slate-600">{money(items.reduce((s,x)=>s+Number(x.valor_estimado),0))}</p>
@@ -154,8 +159,8 @@ export default function OportunidadesPage(){
          onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();openEdit(row);}}}
          onDragStart={e=>{setDragId(row.id);e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",row.id);}}
          onDragEnd={()=>{setDragId(null);setOverStage(null);}}
-         className={`cursor-grab rounded-xl border border-slate-200 bg-white p-4 shadow-sm active:cursor-grabbing ${dragId===row.id?"opacity-40":""} ${movingId===row.id?"opacity-60":""}`}>
-         <div className="flex items-start justify-between gap-2"><h4 className="font-semibold">{row.titulo}</h4><button type="button" draggable={false} onClick={e=>{e.stopPropagation();openEdit(row);}} className="shrink-0 rounded-lg border border-emerald-200 px-3 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-50">Editar</button></div><p className="mt-1 text-sm"><Link href={`/superadmin/contactos?contacto=${encodeURIComponent(row.contacto_id)}`} className="font-medium text-emerald-700 underline-offset-2 hover:underline" onClick={e=>e.stopPropagation()} draggable={false} onDragStart={e=>e.stopPropagation()}>{contactName(row.contacto_id)} <ActionIcon name="arrow-up-right" /></Link></p>
+         className={`cursor-grab rounded-xl border border-slate-200 bg-white p-3 shadow-sm active:cursor-grabbing ${dragId===row.id?"opacity-40":""} ${movingId===row.id?"opacity-60":""}`}>
+         <div className="flex items-start justify-between gap-2"><h4 className="min-w-0 break-words text-sm font-semibold">{row.titulo}</h4><button type="button" draggable={false} onClick={e=>{e.stopPropagation();openEdit(row);}} className="shrink-0 rounded-lg border border-emerald-200 px-3 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-50">Editar</button></div><p className="mt-1 text-sm"><Link href={`/superadmin/contactos?contacto=${encodeURIComponent(row.contacto_id)}`} className="font-medium text-emerald-700 underline-offset-2 hover:underline" onClick={e=>e.stopPropagation()} draggable={false} onDragStart={e=>e.stopPropagation()}>{contactName(row.contacto_id)} <ActionIcon name="arrow-up-right" /></Link></p>
          <p className="mt-2 font-semibold text-emerald-700">{money(Number(row.valor_estimado))}</p>
          {row.fecha_cierre_estimada&&<p className="mt-1 text-xs text-slate-500">Cierre estimado: {row.fecha_cierre_estimada}</p>}
          {row.notas&&<p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{row.notas}</p>}

@@ -398,6 +398,7 @@ export default function TableroComercialPage() {
   const hayDatos = !cargandoResumen && resumen !== null;
   const kpis = [
     { label: "Prospectos captados", value: total.toLocaleString("es-MX"), detail: "En el periodo seleccionado", accent: "bg-slate-800", color: "text-slate-900" },
+    { label: "Abiertos", value: (resumen ? estadosAbiertos.reduce((sum, estado) => sum + resumen.etapas[estado as Estado], 0) : 0).toLocaleString("es-MX"), detail: "Captados en el periodo · abiertos", accent: "bg-sky-500", color: "text-sky-700" },
     { label: "Convertidos", value: convertidos.toLocaleString("es-MX"), detail: "Estado comercial actual", accent: "bg-emerald-500", color: "text-emerald-700" },
     { label: "Conversión actual", value: tasa, detail: "Convertidos / captados", accent: "bg-teal-500", color: "text-teal-700" },
     { label: "Seguimientos pendientes", value: pendientes.toLocaleString("es-MX"), detail: "Vencidos + para hoy · agenda global", accent: "bg-amber-400", color: "text-amber-700" },
@@ -420,18 +421,19 @@ export default function TableroComercialPage() {
           : null;
 
   return (
-    <main aria-label="Tablero CRM" className="min-h-screen bg-(--dashboard-background) px-4 py-8 text-slate-900 sm:px-6 lg:py-10">
-      <div className="mx-auto max-w-7xl space-y-7">
+    <main aria-label="Tablero CRM" className="min-h-screen bg-(--dashboard-background) px-4 py-6 text-slate-900 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4">
 
 
+        <header className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">Gestión comercial</p><h1 className="text-2xl font-bold">Tablero CRM</h1><p className="text-sm text-slate-500">Captación, conversión y seguimiento</p></div><Link href="/superadmin/centro-trabajo" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Abrir centro de trabajo</Link></header>
         {errorResumen && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-medium text-rose-800">{errorResumen}</div>}
-        <section aria-label="Indicadores clave" className="grid auto-rows-fr items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <section aria-label="Indicadores clave" className="grid auto-rows-fr items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {kpis.map(kpi => (
-            <article key={kpi.label} className={"relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md" + (kpi.label === "Prospectos captados" ? " focus-within:ring-2 focus-within:ring-emerald-600 focus-within:ring-offset-2" : "")}>
+            <article key={kpi.label} className={"relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition-shadow hover:shadow-md" + (kpi.label === "Prospectos captados" ? " focus-within:ring-2 focus-within:ring-emerald-600 focus-within:ring-offset-2" : "")}>
               <span aria-hidden="true" className={"absolute left-0 top-0 h-1 w-full " + kpi.accent} />
               <p className="min-h-8 text-xs font-bold uppercase leading-4 tracking-wide text-slate-500">{kpi.label}</p>
-              <p className={"mt-4 text-3xl font-extrabold tabular-nums tracking-tight " + kpi.color}>{hayDatos ? kpi.value : "—"}</p>
-              <p className="mt-2 text-xs leading-5 text-slate-500">{kpi.detail}</p>
+              <p className={"mt-1 text-2xl font-extrabold tabular-nums tracking-tight " + kpi.color}>{cargandoResumen ? "…" : hayDatos ? kpi.value : "No disponible"}</p>
+              <p className="mt-1 text-xs leading-4 text-slate-500">{kpi.detail}</p>
               {kpi.label === "Prospectos captados" && (
                 <Link href="/superadmin/prospectos" aria-label="Ver prospectos captados" className="absolute inset-0 z-10 rounded-2xl cursor-pointer" />
               )}
@@ -490,8 +492,8 @@ export default function TableroComercialPage() {
           <Link href="/superadmin/prospectos" className="shrink-0 text-sm font-bold text-emerald-800 hover:underline">Ir a seguimiento →</Link>
         </section>}
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <section aria-labelledby="embudo-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
+        <div className="grid gap-4 lg:grid-cols-12">
+          <section aria-labelledby="embudo-titulo" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Pipeline</p>
@@ -507,7 +509,7 @@ export default function TableroComercialPage() {
                   title={etapa.label + ": " + (resumen?.etapas[etapa.key] ?? 0)} />
               ))}
             </div>
-            <div className="mt-7 space-y-4">
+            <div className="mt-4 space-y-3">
               {etapas.map(etapa => {
                 const cantidad = resumen?.etapas[etapa.key] ?? 0;
                 const valor = total > 0 ? cantidad / total * 100 : 0;
@@ -525,24 +527,24 @@ export default function TableroComercialPage() {
                 );
               })}
             </div>
-            <p className="mt-7 rounded-xl bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-500">
+            <p className="mt-4 rounded-xl bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-500">
               La conversión se calcula con el estado <strong>Convertido</strong> al momento de consultar.
               Este gráfico no muestra transiciones históricas entre etapas ni ingresos.
             </p>
           </section>
 
-          <section aria-labelledby="tendencia-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
+          <section aria-labelledby="tendencia-titulo" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-5">
             <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Captación</p>
             <h2 id="tendencia-titulo" className="mt-2 text-xl font-bold text-slate-900">Evolución de registros</h2>
             <p className="mt-1 text-sm text-slate-500">
               {periodo === "all" ? "Últimos 6 meses (aunque el resumen sea histórico)." : "Registros nuevos durante el periodo seleccionado."}
             </p>
-            <div className="mt-7 flex h-56 items-end gap-2 border-b border-slate-200 pb-1 sm:gap-3" role="img"
+            <div className="mt-4 flex h-48 items-end gap-2 border-b border-slate-200 pb-1 sm:gap-3" role="img"
               aria-label={"Gráfica de registros nuevos. " + serie.map(p => p.etiqueta + ": " + p.cantidad).join(", ")}>
               {serie.map(p => (
                 <div key={p.desde} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
                   <span className="text-xs font-bold tabular-nums text-slate-600">{hayDatos ? p.cantidad : "—"}</span>
-                  <div className="flex h-[174px] w-full items-end justify-center">
+                  <div className="flex h-[142px] w-full items-end justify-center">
                     <div className={"w-full max-w-12 rounded-t-lg transition-all " + (p.cantidad > 0 ? "bg-gradient-to-t from-emerald-700 to-emerald-400" : "bg-slate-100")}
                       style={{ height: p.cantidad > 0 ? Math.max(5, p.cantidad / maximoTendencia * 100) + "%" : "3px" }}
                       title={fechaMini(p.desde) + " – " + fechaMini(p.hasta) + ": " + p.cantidad + " registros"} />
@@ -560,8 +562,8 @@ export default function TableroComercialPage() {
           </section>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          <section aria-labelledby="origen-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-5">
+        <div className="grid gap-4 lg:grid-cols-12">
+          <section aria-labelledby="origen-titulo" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-5">
             <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Origen</p>
             <h2 id="origen-titulo" className="mt-2 text-xl font-bold text-slate-900">Rendimiento por fuente</h2>
             <p className="mt-1 text-sm text-slate-500">Comparación de ambos formularios para {periodoTexto.toLowerCase()}.</p>
@@ -586,13 +588,13 @@ export default function TableroComercialPage() {
               })}
               {fuentesResumen.length === 0 && <p className="text-sm text-slate-500">Calculando fuentes…</p>}
             </div>
-            <p className="mt-7 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">
+            <p className="mt-4 rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-500">
               Esta comparación siempre incluye ambas fuentes dentro del periodo seleccionado,
               aunque arriba filtres una sola fuente.
             </p>
           </section>
 
-          <section aria-labelledby="agenda-titulo" className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 lg:col-span-7">
+          <section aria-labelledby="agenda-titulo" className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-emerald-700">Prioridades</p>

@@ -301,9 +301,10 @@ export default function ContactosPage() {
 
   if (cargando || !esPlatformAdmin) return null;
   return (
-    <main aria-label="Contactos" className="min-h-screen bg-slate-50 px-4 py-8 text-slate-900 sm:px-6 lg:py-10">
-      <div className="mx-auto max-w-7xl space-y-7">
-        <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+    <main aria-label="Contactos" className="min-h-screen bg-slate-50 px-4 py-6 text-slate-900 sm:px-6">
+      <div className="mx-auto max-w-7xl space-y-4">
+        <header><h1 className="text-2xl font-bold">Contactos</h1><p className="text-sm text-slate-500">Directorio e historial comercial</p></header>
+        <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <label className="w-full max-w-md text-xs font-bold text-slate-600">Buscar en todos los contactos
             <input value={query} maxLength={120} onChange={e => { setQuery(e.target.value); setPage(0); }} className={field} placeholder="Nombre, empresa, teléfono o correo" />
           </label>
@@ -311,14 +312,14 @@ export default function ContactosPage() {
             <button type="button" onClick={() => { setArchived(v => !v); setPage(0); }} className={btn}>{archived ? "Ver activos" : "Ver archivados"}</button>
             <button type="button" onClick={reload} className={btn}>Actualizar</button>
             <button type="button" disabled={loading || saving || exporting} onClick={() => void exportCsv()} className={btn}>{exporting ? "Exportando…" : "Exportar CSV"}</button>
-            <button type="button" onClick={() => open(null)} className="rounded-xl bg-emerald-400 px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-emerald-300">+ Nuevo contacto</button>
+            <button type="button" onClick={() => open(null)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">+ Nuevo contacto</button>
           </div>
           <p className="w-full text-xs text-slate-500">Búsqueda global por nombre, empresa, teléfono o correo. Resultados paginados de 25 en 25. Exporta los resultados filtrados (máximo 2,000).</p>
         </section>
         {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap justify-between gap-3 border-b p-5">
+          <div className="flex flex-wrap justify-between gap-3 border-b p-3">
             <h2 className="text-lg font-bold">Directorio {archived ? "archivado" : "activo"}</h2>
             <span className="text-sm text-slate-500">{loading ? "Cargando…" : total + " contactos"}</span>
           </div>
@@ -329,7 +330,7 @@ export default function ContactosPage() {
                 c.crm_contacto_medios.find(m => m.tipo === "correo");
               const phone = c.crm_contacto_medios.find(m => m.tipo === "telefono" && m.es_principal) ??
                 c.crm_contacto_medios.find(m => m.tipo === "telefono");
-              return <article key={c.id} onClick={() => open(c)} className="flex cursor-pointer flex-wrap items-center justify-between gap-4 p-5 transition-colors hover:bg-slate-50">
+              return <article key={c.id} onClick={() => open(c)} className="flex cursor-pointer flex-wrap items-center justify-between gap-3 p-3 transition-colors hover:bg-slate-50">
                 <button type="button" onClick={() => open(c)} aria-label={`Abrir ficha comercial de ${nombre(c)}`} className="flex min-w-0 items-center gap-3 text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 font-bold text-emerald-800">{nombre(c)[0].toUpperCase()}</div>
                   <div><h3 className="font-bold">{nombre(c)}</h3>
@@ -337,7 +338,7 @@ export default function ContactosPage() {
                     <p className="break-all text-xs text-slate-600">{phone?.valor || "Sin teléfono"} · {mail?.valor || "Sin correo"}</p>
                   </div>
                 </button>
-                <div className="flex gap-2" onClick={e => e.stopPropagation()}>
+                <div className="flex flex-wrap gap-2" onClick={e => e.stopPropagation()}>
                   <button type="button" onClick={() => open(c)} className={btn}>Ver / editar</button>
                   {!archived && <Link href={`/superadmin/oportunidades?contacto=${encodeURIComponent(c.id)}`} className={btn}>+ Oportunidad</Link>}
                   <button type="button" disabled={saving} onClick={() => void setArchive(c, !archived)} className={btn}>{archived ? "Recuperar" : "Archivar"}</button>
