@@ -426,15 +426,12 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   & :is(input:not([type=checkbox], [type=radio], [type=color], [type=range]), select) { border-color: var(--pos-input-border); }
   & .credit-debt dd { color: var(--foreground); }
   & .budget-home { --income: var(--pos-success); --expense: var(--pos-error); }
-  & .daily-bar, & .daily-legend i { background: var(--pos-error); }
   & .choices button[aria-pressed=true] { background: var(--pos-primary-soft); color: var(--pos-accent); }
   & .editor-actions button.danger { background: var(--pos-danger-surface); color: var(--pos-error); }
   & .goal-check { color: var(--pos-accent); background: var(--pos-primary-soft); }
   & .goal-icon-grid button[aria-pressed=true], & .goal-icon-badge {
     background: var(--pos-secondary); color: var(--pos-accent);
   }
-  & .daily-bar.daily-peak, & .daily-legend i.daily-peak-key { background: var(--pos-warning); }
-  & .daily-average-line, & .daily-legend i.daily-average-key { border-color: var(--pos-info); }
   & .card-editor::backdrop { background: var(--pos-overlay); }
 }
 
@@ -475,7 +472,6 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .category-track > span { display:block; height:100%; }
 .budget .flow-pair .expense-bar { background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.22) 4px 6px); }
 .budget .flow-legend .expense-bar { border-radius:2px; }
-:root .budget .daily-columns .daily-bar.daily-peak { background-image:repeating-linear-gradient(135deg,transparent 0 5px,rgba(255,255,255,.22) 5px 7px); }
 .budget .bank-face-bottom { border-top:1px solid color-mix(in srgb,var(--card-text) 25%,transparent); padding-top:.65rem; }
 .budget .credit-metrics dd.contents small { letter-spacing:normal; line-height:1.45; }
 @media (max-width:30rem) {
@@ -490,8 +486,6 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   & .budget-home .budget-metrics:not(.monthly-metrics) .metric-expense svg { background: #fee2e2; color: #b91c1c; }
   & .metric-available svg { background: #dbeafe; color: #1d4ed8; }
   & .budget-home { --expense: #b91c1c; }
-  & .daily-bar, & .daily-legend i { background: #b91c1c; }
-  & .daily-bar.daily-peak, & .daily-legend i.daily-peak-key { background: #d99a34; }
 }
 
 /* Personal finance refresh — inherits the POS theme and never changes accounting. */
@@ -558,4 +552,47 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .budget :is(.primary,.budget-nav button,.choices button,.movement-open) { transition:background-color .16s,color .16s; }
+}
+
+/* Daily spending: muted slate-blue palette, isolated from other financial charts. */
+.budget .daily-spending {
+  --daily-fill: #7893ac;
+  --daily-highlight: #334155;
+  --daily-average: #64748b;
+  --daily-today: #1e567b;
+  --daily-grid: color-mix(in srgb,var(--pos-border) 66%,transparent);
+  --daily-selection: color-mix(in srgb,var(--daily-fill) 10%,transparent);
+}
+:root[data-theme="dark"] .budget .daily-spending {
+  --daily-fill: #7893ac;
+  --daily-highlight: #c4d6e8;
+  --daily-average: #94a3b8;
+  --daily-today: #a4c8ea;
+  --daily-selection: color-mix(in srgb,var(--daily-fill) 14%,transparent);
+}
+.budget .daily-columns { border-bottom-color:var(--daily-grid); background-image:linear-gradient(to bottom,var(--daily-grid) 1px,transparent 1px); }
+.budget .daily-column { border:0; padding:0; background:transparent; border-radius:.5rem .5rem 0 0; color:inherit; font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.budget .daily-column[aria-pressed=true] { background:var(--daily-selection); }
+.budget .daily-column:focus-visible { outline:2px solid var(--daily-today); outline-offset:2px; }
+.budget .daily-bar { background:var(--daily-fill); border-radius:.6rem .6rem .12rem .12rem; transform-origin:bottom; pointer-events:none; }
+.budget .daily-bar.daily-peak { background:var(--daily-highlight); }
+.budget .daily-bar.daily-current { outline:1.5px solid var(--daily-today); outline-offset:2px; }
+.budget .daily-bar.daily-zero { outline:none; }
+.budget .daily-amount { pointer-events:none; background:var(--pos-surface); }
+.budget .daily-date { pointer-events:none; }
+.budget .daily-date-today { color:var(--daily-today); }
+.budget .daily-average-line { border-top:1.5px dashed var(--daily-average); }
+.budget .daily-legend i { background:var(--daily-fill); }
+.budget .daily-legend i.daily-peak-key { background:var(--daily-highlight); }
+.budget .daily-legend i.daily-average-key { border-top:1.5px dashed var(--daily-average); }
+.budget .daily-insight { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem 1rem; margin:.75rem 0 0; padding:.75rem 1rem; background:var(--pos-secondary); border:1px solid var(--budget-line); border-radius:.8rem; }
+.budget .daily-insight > div { display:flex; flex-wrap:wrap; align-items:baseline; gap:.25rem .7rem; min-width:0; }
+.budget .daily-insight-label { color:var(--muted); font-size:.8rem; }
+.budget .daily-insight strong { font-variant-numeric:tabular-nums; font-size:1.1rem; overflow-wrap:anywhere; }
+.budget .daily-insight p,.budget .daily-hint { color:var(--muted); font-size:.78rem; }
+.budget .daily-hint { margin:.45rem 0 0; text-align:center; }
+@keyframes budget-daily-grow { from { transform:scaleY(0); } to { transform:scaleY(1); } }
+@media (prefers-reduced-motion:no-preference) {
+  .budget .daily-bar { animation:budget-daily-grow .38s cubic-bezier(.2,.75,.25,1) both; }
+  .budget .daily-column { transition:background-color .15s ease; }
 }
