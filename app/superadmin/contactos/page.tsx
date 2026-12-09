@@ -319,7 +319,7 @@ export default function ContactosPage() {
         {notice && <p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</p>}
         {error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap justify-between gap-3 border-b p-3">
+          <div className="flex flex-wrap justify-between gap-3 p-3">
             <h2 className="text-lg font-bold">Directorio {archived ? "archivado" : "activo"}</h2>
             <span className="text-sm text-slate-500">{loading ? "Cargando…" : total + " contactos"}</span>
           </div>
@@ -345,7 +345,7 @@ export default function ContactosPage() {
                 </div>
               </article>;
             })}</div>}
-          <div className="flex items-center justify-between border-t p-4 text-sm text-slate-500">
+          <div className="flex items-center justify-between p-4 text-sm text-slate-500">
             <button type="button" disabled={loading || page === 0} onClick={() => setPage(p => p - 1)} className={btn}>Anterior</button>
             <span>Página {page + 1} de {Math.max(1, Math.ceil(total / 25))}</span>
             <button type="button" disabled={loading || (page + 1) * 25 >= total} onClick={() => setPage(p => p + 1)} className={btn}>Siguiente</button>
