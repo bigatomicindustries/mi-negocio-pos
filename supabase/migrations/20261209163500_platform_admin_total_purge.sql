@@ -132,7 +132,7 @@ begin
   delete from public.businesses where id=target_business_id;
   insert into platform_admin_private.business_deletions(business_id,actor_id) values(target_business_id,actor);
   return target_business_id;
-end $;
+end $$;
 
 revoke all on function platform_admin_private.purge_business(uuid,text,uuid,boolean,text[]) from public, anon, authenticated, service_role;
 
