@@ -90,7 +90,7 @@ export default function Navbar() {
   }
   const closeMobile = () => setMobileOpen(false);
   const inPlatform = esPlatformAdmin && isCurrent(pathname, "/superadmin");
-  const businessName = inPlatform ? "MyBusiness · Superadmin" : negocio?.name || "Mi Negocio";
+  const businessName = negocio?.name || "Mi Negocio";
   const sidebarName = inPlatform ? "SUPERADMIN" : businessName;
   const accountName = esPlatformAdmin ? "SUPERADMIN" : perfil?.full_name || "Mi cuenta";
 
@@ -267,7 +267,7 @@ export default function Navbar() {
         onClick={toggleSidebar}><Icon name="panel" /></button>
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
         aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button>
-      <span className="pos-topbar-name" title={businessName}>{businessName}</span>
+      {!inPlatform && <span className="pos-topbar-name" title={businessName}>{businessName}</span>}
       <nav className="pos-top-links" aria-label="Accesos principales">
         {topLinks.map(item => <Link key={item.href} href={item.href} onClick={closeMobile}
           aria-current={isCurrent(pathname, item.href) ? "page" : item.href === "/" && inSalesModule ? "location" : undefined}
