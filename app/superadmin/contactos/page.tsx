@@ -72,7 +72,7 @@ export default function ContactosPage() {
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState(false);
-  const [tab, setTab] = useState<"resumen" | "datos" | "actividad">("resumen");
+  const [tab, setTab] = useState<"resumen" | "datos" | "actividad">("datos");
   const [editMode, setEditMode] = useState(false);
   const [selected, setSelected] = useState<Contacto | null>(null);
   const [form, setForm] = useState<Form>(empty);
@@ -136,7 +136,7 @@ export default function ContactosPage() {
 
   function open(c: Contacto | null) {
     setSelected(c);
-    setTab(c ? "resumen" : "datos");
+    setTab("datos");
     setEditMode(!c);
     const correos = c?.crm_contacto_medios.filter(m => m.tipo === "correo")
       .sort((a, b) => Number(b.es_principal) - Number(a.es_principal)).map(m => m.valor) ?? [];
@@ -380,7 +380,7 @@ export default function ContactosPage() {
           ) : undefined}
         >
           {selected && <div role="tablist" aria-label="Secciones de la ficha" className="sticky top-0 z-10 flex flex-wrap gap-2 border-b border-slate-200 bg-white pb-3">
-            {([["resumen","Resumen"],["datos","Datos"],["actividad","Actividad"]] as const).map(([id,label]) =>
+            {([["datos","Datos"],["resumen","Resumen"],["actividad","Actividad"]] as const).map(([id,label]) =>
               <button key={id} type="button" role="tab" aria-selected={tab===id} onClick={()=>{if(editMode&&hasChanges&&!window.confirm("¿Descartar los cambios sin guardar?"))return;if(editMode&&hasChanges){setForm(originalForm);setMatches([]);setFormError("");}setEditMode(false);setTab(id);}}
                 className={"rounded-lg px-4 py-2 text-sm font-semibold transition "+(tab===id?"bg-emerald-700 text-white":"bg-slate-100 text-slate-700 hover:bg-slate-200")}>{label}</button>)}
           </div>}
