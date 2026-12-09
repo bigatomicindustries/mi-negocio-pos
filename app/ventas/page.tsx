@@ -1293,15 +1293,6 @@ ${formatoDinero(item.subtotal)}`;
 </p>
       </div>
 
-      {puedeAdministrar&&<div className="mb-4 rounded-xl border border-slate-200 p-3">
-        <p className="text-sm font-semibold">Descuento manual (opcional)</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <select aria-label="Tipo de descuento manual" disabled={procesandoCobro} value={manualKind} onChange={e=>setManualKind(e.target.value as "percent"|"fixed")} className="rounded-lg border border-slate-200 bg-white p-2"><option value="percent">Porcentaje (%)</option><option value="fixed">Monto ($)</option></select>
-          <input aria-label="Descuento manual" type="number" min="0" max={manualKind==="percent"?100:99999999} step="0.01" disabled={procesandoCobro} value={manualValue} onChange={e=>setManualValue(e.target.value)} placeholder="0" className="min-w-0 rounded-lg border border-slate-200 p-2"/>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">Solo productos por pieza. Se compara con las promociones existentes y se protege el costo.</p>
-      </div>}
-      <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
       {/* MÉTODO DE PAGO */}
 
 <div className="mb-6">
@@ -1551,6 +1542,16 @@ ${formatoDinero(item.subtotal)}`;
     </div>
   </div>
 )}
+
+      {puedeAdministrar&&<div className="mt-6 mb-4 rounded-xl border border-slate-200 p-3">
+        <p className="text-sm font-semibold">Descuento manual (opcional)</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <select aria-label="Tipo de descuento manual" disabled={procesandoCobro} value={manualKind} onChange={e=>setManualKind(e.target.value as "percent"|"fixed")} className="rounded-lg border border-slate-200 bg-white p-2"><option value="percent">Porcentaje (%)</option><option value="fixed">Monto ($)</option></select>
+          <input aria-label="Descuento manual" type="number" min="0" max={manualKind==="percent"?100:99999999} step="0.01" disabled={procesandoCobro} value={manualValue} onChange={e=>setManualValue(e.target.value)} placeholder="0" className="min-w-0 rounded-lg border border-slate-200 p-2"/>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Solo productos por pieza. Se compara con las promociones existentes y se protege el costo.</p>
+      </div>}
+      <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
 
 <button
   type="button"
