@@ -159,8 +159,9 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
    {(!selected||tab==="datos"&&editMode)&&<div className="mt-5">
 
     <form id="crm-contact-form" onSubmit={save} className="grid gap-3 sm:grid-cols-2">
-    {([["nombre","Nombre",120],["apellido","Apellido",120],["empresa","Empresa",180],["direccion","Dirección",2000]] as const).map(([key,label,max])=><label key={key} className="block text-sm font-medium">{label}<input disabled={!!selected&&!editMode} className={field+" disabled:bg-slate-50"} maxLength={max} value={form[key]} onChange={e=>setForm(v=>({...v,[key]:e.target.value}))}/></label>)}
+    {([["nombre","Nombre",120],["apellido","Apellido",120]] as const).map(([key,label,max])=><label key={key} className="block text-sm font-medium">{label}<input disabled={!!selected&&!editMode} className={field+" disabled:bg-slate-50"} maxLength={max} value={form[key]} onChange={e=>setForm(v=>({...v,[key]:e.target.value}))}/></label>)}
     {(["telefono","correo"] as const).map(kind=><ContactChannelFields key={kind} kind={kind} rows={form.medios} disabled={saving||readOnly||!!selected&&!editMode} onChange={medios=>setForm(v=>({...v,medios}))}/>)}
+    {([["empresa","Empresa",180],["direccion","Dirección",2000]] as const).map(([key,label,max])=><label key={key} className="block text-sm font-medium">{label}<input disabled={!!selected&&!editMode} className={field+" disabled:bg-slate-50"} maxLength={max} value={form[key]} onChange={e=>setForm(v=>({...v,[key]:e.target.value}))}/></label>)}
     <label className="block text-sm font-medium sm:col-span-2">Notas<textarea disabled={!!selected&&!editMode} className={field+" disabled:bg-slate-50"} rows={3} maxLength={4000} value={form.notas} onChange={e=>setForm(v=>({...v,notas:e.target.value}))}/></label>
     </form>
    </div>}
