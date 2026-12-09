@@ -136,7 +136,24 @@ try {
       await p.mouse.move(0,0);
     }
     const heroInk = await ink(hero);
-    assert.deepEqual(heroInk,theme === "light" ? ["rgb(16, 61, 45)","rgb(255, 255, 255)"] : ["rgb(19, 58, 45)","rgb(243, 255, 248)"]);
+    const palette = theme === "light" ? ["rgb(22, 59, 87)","rgb(255, 255, 255)"] : ["rgb(27, 49, 71)","rgb(245, 249, 252)"];
+    assert.deepEqual(heroInk,palette);
+    const expectedAccent = theme === "light" ? "rgb(30, 86, 123)" : "rgb(36, 71, 100)";
+    const expectedMuted = theme === "light" ? "rgb(215, 230, 242)" : "rgb(199, 215, 229)";
+    const checkHero = async locator => {
+      assert.deepEqual(await ink(locator),palette);
+      const visual = await locator.evaluate(el => ({
+        gradient: getComputedStyle(el).backgroundImage,
+        muted: getComputedStyle(el.querySelector("small")).color,
+      }));
+      assert.ok(visual.gradient.includes(expectedAccent), visual.gradient);
+      assert.equal(visual.muted,expectedMuted);
+    };
+    await checkHero(hero);
+    await budgetPage.getByRole("button",{name:"Metas",exact:true}).click();
+    await checkHero(budgetPage.locator(".goal-hero"));
+    await budgetPage.getByRole("button",{name:"Inicio",exact:true}).click();
+    await budgetPage.mouse.move(0,0);
     const normal = await ink(purchase);
     assert.equal(await budgetPage.locator(".budget .primary").count() >= 6,true);
     for (const button of await budgetPage.locator(".budget .primary").all()) {

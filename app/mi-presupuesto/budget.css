@@ -495,13 +495,13 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 }
 
 /* Personal finance refresh — inherits the POS theme and never changes accounting. */
-.budget { --budget-radius: 1rem; --hero-bg: #103d2d; --hero-text: #fff; --hero-muted: #c6e8d6; }
-:root[data-theme="dark"] .budget { --hero-bg: #133a2d; --hero-text: #f3fff8; --hero-muted: #c4e6d4; }
+.budget { --budget-radius: 1rem; --hero-bg: #163b57; --hero-accent: #1e567b; --hero-text: #ffffff; --hero-muted: #d7e6f2; --hero-border: #346183; }
+:root[data-theme="dark"] .budget { --hero-bg: #1b3147; --hero-accent: #244764; --hero-text: #f5f9fc; --hero-muted: #c7d7e5; --hero-border: #3a5874; }
 .budget :is(.panel,.metric) { border-radius:var(--budget-radius); }
 :root[data-theme="dark"] .budget :is(.panel,.metric) { border-radius:var(--budget-radius); }
 .budget .budget-nav button { display:inline-flex; align-items:center; justify-content:center; gap:.4rem; }
 .budget .budget-nav button svg { flex:none; }
-.budget .budget-hero { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); align-items:center; gap:1.25rem; margin:1rem 0; padding:clamp(1.2rem,3vw,2rem); border-radius:1.2rem; background:var(--hero-bg); color:var(--hero-text); border:1px solid #51816a66; background-image:radial-gradient(ellipse at 100% 0%,#ffffff12,transparent 65%); }
+.budget .budget-hero { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); align-items:center; gap:1.25rem; margin:1rem 0; padding:clamp(1.2rem,3vw,2rem); border-radius:1.2rem; background:var(--hero-bg); color:var(--hero-text); border:1px solid var(--hero-border); background-image:linear-gradient(115deg,var(--hero-bg) 25%,var(--hero-accent)); }
 .budget .budget-hero-main,.budget .budget-hero-side { min-width:0; display:grid; gap:.4rem; }
 .budget .budget-hero-main strong { font-size:clamp(2rem,4vw,3rem); letter-spacing:-.055em; line-height:1.1; font-weight:650; }
 .budget .budget-hero-side { border-left:1px solid #ffffff35; padding-left:1.5rem; }
