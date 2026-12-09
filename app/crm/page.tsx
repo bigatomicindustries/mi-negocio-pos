@@ -37,7 +37,7 @@ function OpportunityQualification({source,priority,onSource,onPriority,disabled=
   <fieldset className="min-w-0 text-center">
    <legend className="mx-auto px-1 text-center text-sm font-semibold">Prioridad</legend>
    <div className="mt-2 flex min-h-11 items-center justify-center gap-1">{levels.map((level,i)=><button type="button" key={level} disabled={disabled} aria-label={(i+1)+" de 5: "+level} aria-pressed={priority===i+1} title={level} onClick={()=>onPriority(priority===i+1?0:i+1)} className={"inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-50 "+(i<priority?"text-amber-500":"text-slate-400")}><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill={i<priority?"currentColor":"none"} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"><path d="m12 2.8 2.8 5.7 6.3.9-4.55 4.44 1.07 6.28L12 17.15l-5.62 2.97 1.07-6.28L2.9 9.4l6.3-.9L12 2.8Z"/></svg></button>)}</div>
-   <p className="mt-1 text-xs text-slate-500" aria-live="polite">{priority?priority+" de 5 · "+levels[priority-1]:"Sin calificar"}</p>
+   <p className="mt-1 text-xs text-slate-500" aria-live="polite">{priority?levels[priority-1]:"Sin calificar"}</p>
   </fieldset>
  </div>;
 }
