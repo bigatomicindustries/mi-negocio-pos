@@ -14,32 +14,53 @@ const metrics = [
   { key: "available", label: "Disponible del periodo", icon: "M3 7h17v13H3zM3 7V5l13-3v5m4 5h-5v4h5" },
 ] as const;
 
+function percentLabel(percent: number) {
+  return (percent > 0 && percent < .1 ? "<0.1" : Number(percent.toFixed(1))) + "%";
+}
+
 function SpendingChart({ ranking, expense }: Pick<ReturnType<typeof summarize>, "ranking" | "expense">) {
+  const [selectedName, setSelectedName] = useState<string | null>(null);
   let position = 0;
-  const slices = [];
-  for (const item of ranking) {
+  const slices = ranking.filter(item => Number.isFinite(item.percent) && item.percent > 0).map(item => {
     const start = position;
     position += item.percent;
-    const color = categoryColors[item.name] ?? categoryColors.Otros;
-    slices.push({ ...item, color, stop: `${color} ${start}% ${position}%` });
-  }
-
-  return <section className="panel chart-card">
-    <h3>¿En qué estoy gastando?</h3>
+    const gap = ranking.length > 1 ? Math.min(.65, item.percent * .18) : 0;
+    return { ...item, color: categoryColors[item.name] ?? categoryColors.Otros, start: start + gap / 2, length: Math.max(0, item.percent - gap) };
+  });
+  const selected = slices.find(slice => slice.name === selectedName);
+  return <section className="panel chart-card spending-card" aria-labelledby="spending-title">
+    <div className="chart-heading"><h3 id="spending-title">¿En qué estoy gastando?</h3></div>
     <div className="spending-chart">
-      <div className="spending-ring" style={slices.length ? {
-        background: `conic-gradient(${slices.map(slice => slice.stop).join(", ")})`,
-      } : undefined}>
-        <div className="ring-center"><span>Total gastado</span><strong>{money(expense)}</strong></div>
+      <div className="spending-ring">
+        <svg className="spending-ring-svg" viewBox="0 0 100 100" aria-hidden="true">
+          {!slices.length && <circle cx="50" cy="50" r="42" fill="none" stroke="var(--budget-well)" strokeWidth="12" />}
+          {slices.map(slice => <circle key={slice.name} className="ring-slice" data-selected={selected?.name === slice.name}
+            cx="50" cy="50" r="42" pathLength="100" fill="none" stroke={slice.color} strokeWidth="12"
+            strokeDasharray={slice.length + " " + (100 - slice.length)} strokeDashoffset={-slice.start}
+            transform="rotate(-90 50 50)" onPointerEnter={event => { if (event.pointerType === "mouse" || event.pointerType === "pen") setSelectedName(slice.name); }}
+            onClick={() => setSelectedName(slice.name)} />)}
+        </svg>
+        <div className="ring-center" aria-label="Detalle de categoría">
+          <span>{selected?.name ?? "Total gastado"}</span>
+          <strong>{money(selected?.amount ?? expense)}</strong>
+          <small>{selected ? percentLabel(selected.percent) + " del total" : slices.length + (slices.length === 1 ? " categoría" : " categorías")}</small>
+        </div>
       </div>
       {slices.length ? <ul className="spending-legend">{slices.map(slice =>
         <li key={slice.name}>
-          <i aria-hidden="true" style={{ backgroundColor: slice.color }} />
-          <div><span>{slice.name}</span><small>{money(slice.amount)}</small></div>
-          <b>{slice.percent < 0.1 ? "<0.1" : Number(slice.percent.toFixed(1))}%</b>
-          <span className="category-track" aria-hidden="true"><span style={{ width: `${slice.percent}%`, backgroundColor: slice.color }} /></span>
+          <button type="button" className="category-select" aria-pressed={selected?.name === slice.name}
+            aria-label={slice.name + ": " + money(slice.amount) + ", " + percentLabel(slice.percent)}
+            onPointerEnter={event => { if (event.pointerType === "mouse" || event.pointerType === "pen") setSelectedName(slice.name); }}
+            onFocus={() => setSelectedName(slice.name)} onClick={() => setSelectedName(slice.name)}>
+            <i aria-hidden="true" style={{ backgroundColor: slice.color }} />
+            <span className="category-name">{slice.name}<small>{money(slice.amount)}</small></span>
+            <b>{percentLabel(slice.percent)}</b>
+            <span className="category-track" aria-hidden="true"><span style={{ width: Math.min(100, slice.percent) + "%", backgroundColor: slice.color }} /></span>
+          </button>
         </li>)}</ul> : <p className="chart-empty">Aún no hay gastos en este periodo.</p>}
     </div>
+    {slices.length > 0 && <div className="chart-controls"><span>Selecciona una categoría para ver su detalle.</span>
+      <button type="button" className="chart-reset" onClick={() => setSelectedName(null)} disabled={!selected}>Ver total</button></div>}
   </section>;
 }
 
@@ -48,34 +69,52 @@ const axisAmount = new Intl.NumberFormat("es-MX", {
 });
 
 function ComparisonChart({ entries, period, day }: DashboardProps) {
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const groups = compareCashFlow(entries, day, period);
-  const peak = Math.max(...groups.map(group => Math.max(group.income, group.expense)));
-  const scale = 10 ** Math.floor(Math.log10(peak || 1));
-  const ceiling = Math.ceil(peak / scale) * scale;
-
-  return <section className="panel chart-card cash-flow">
-    <h3>Ingresos vs. gastos</h3>
-    <div className="flow-legend"><span><i className="income-bar" />Ingresos</span><span><i className="expense-bar" />Gastos</span></div>
+  const peak = Math.max(0, ...groups.map(group => Math.max(group.income, group.expense)));
+  const rawStep = (peak || 100) / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const step = ([1, 2, 2.5, 5, 10].find(n => n * magnitude >= rawStep) ?? 10) * magnitude;
+  const ceiling = step * 4;
+  const total = groups.reduce((sum, group) => ({income: sum.income + group.income, expense: sum.expense + group.expense}), {income:0,expense:0});
+  const selected = groups.find(group => group.label === selectedLabel);
+  const detail = selected ?? total;
+  const balance = Math.round((detail.income - detail.expense) * 100) / 100;
+  return <section className="panel chart-card cash-flow" aria-labelledby="cash-flow-title">
+    <div className="chart-heading"><h3 id="cash-flow-title">Ingresos vs. gastos</h3></div>
+    <dl className="flow-totals">
+      <div><dt><i className="income-bar" aria-hidden="true" />Ingresos</dt><dd>{money(total.income)}</dd></div>
+      <div><dt><i className="expense-bar" aria-hidden="true" />Gastos</dt><dd>{money(total.expense)}</dd></div>
+    </dl>
     {peak > 0 ? <>
-      <div className="flow-plot" aria-hidden="true">
-        <div className="flow-axis">{[ceiling, ceiling / 2, 0].map(value =>
+      <div className="flow-plot">
+        <div className="flow-axis" aria-hidden="true">{[ceiling, step * 3, step * 2, step, 0].map(value =>
           <span key={value}>{axisAmount.format(value)}</span>)}</div>
-        <div className="flow-columns">{groups.map(group => <div className="flow-pair" key={group.label}>
-          <i className="income-bar" style={{ height: `${group.income / ceiling * 100}%` }}
-            title={`Ingresos · ${money(group.income)}`} />
-          <i className="expense-bar" style={{ height: `${group.expense / ceiling * 100}%` }}
-            title={`Gastos · ${money(group.expense)}`} />
-          <span>{group.label}</span>
-        </div>)}</div>
+        <div className="flow-columns">{groups.map(group => <button type="button" className="flow-pair" key={group.label}
+          aria-label={group.label + ": ingresos " + money(group.income) + ", gastos " + money(group.expense)}
+          aria-pressed={selected?.label === group.label}
+          onPointerEnter={event => { if (event.pointerType === "mouse" || event.pointerType === "pen") setSelectedLabel(group.label); }}
+          onFocus={() => setSelectedLabel(group.label)} onClick={() => setSelectedLabel(group.label)}>
+          <i aria-hidden="true" className={"income-bar" + (group.income === 0 ? " flow-zero" : "")} style={{ height: group.income / ceiling * 100 + "%" }} />
+          <i aria-hidden="true" className={"expense-bar" + (group.expense === 0 ? " flow-zero" : "")} style={{ height: group.expense / ceiling * 100 + "%" }} />
+          <span aria-hidden="true">{group.label}</span>
+        </button>)}</div>
       </div>
-      <details className="flow-values"><summary>Ver importes</summary>
-        <table><caption className="sr-only">Comparación de ingresos y gastos en pesos mexicanos</caption>
-          <thead><tr><th scope="col">Periodo</th><th scope="col">Ingresos</th><th scope="col">Gastos</th></tr></thead>
-          <tbody>{groups.map(group => <tr key={group.label}><th scope="row">{group.label}</th>
-            <td>{money(group.income)}</td><td>{money(group.expense)}</td></tr>)}</tbody>
-        </table>
-      </details>
+      <table className="sr-only"><caption>Comparación de ingresos y gastos en pesos mexicanos</caption>
+        <thead><tr><th scope="col">Periodo</th><th scope="col">Ingresos</th><th scope="col">Gastos</th></tr></thead>
+        <tbody>{groups.map(group => <tr key={group.label}><th scope="row">{group.label}</th>
+          <td>{money(group.income)}</td><td>{money(group.expense)}</td></tr>)}</tbody>
+      </table>
     </> : <div className="flow-empty"><p className="chart-empty">Aún no hay ingresos ni gastos en este periodo.</p></div>}
+    <div className="flow-insight" aria-label="Detalle de ingresos y gastos">
+      <div className="flow-insight-heading"><span>{selected ? "Periodo · " + selected.label : "Balance del periodo"}</span>
+        <button type="button" className="chart-reset" onClick={() => setSelectedLabel(null)} disabled={!selected}>Ver total</button></div>
+      <dl><div><dt>Ingresos</dt><dd>{money(detail.income)}</dd></div>
+        <div><dt>Gastos</dt><dd>{money(detail.expense)}</dd></div>
+        <div className="flow-balance" data-negative={balance < 0}><dt>Balance</dt><dd>{money(balance)}</dd></div></dl>
+      <p>{balance < 0 ? "Los gastos superan a los ingresos." : balance > 0 ? "Los ingresos superan a los gastos." : "Ingresos y gastos equilibrados."}</p>
+    </div>
+    {peak > 0 && <p className="chart-hint">Selecciona un periodo para consultar sus importes.</p>}
   </section>;
 }
 
@@ -193,8 +232,8 @@ export default function BudgetDashboard({ entries, cards, period, day, monthlyEn
     </div>)}</dl>
     <MonthlyIndicators entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
     <div className="budget-charts">
-      <SpendingChart ranking={totals.ranking} expense={totals.expense} />
-      <ComparisonChart entries={entries} day={day} period={period} />
+      <SpendingChart key={period + day} ranking={totals.ranking} expense={totals.expense} />
+      <ComparisonChart key={period + day} entries={entries} day={day} period={period} />
     </div>
     <DailySpendingChart entries={dailyEntries} today={today} loading={dailyLoading} onRetry={onRetryMonth} />
   </>;

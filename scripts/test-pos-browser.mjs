@@ -20,8 +20,9 @@ const cancellations = [];
 const budgetEntries = [160,400,140].map((amount,i) => {
   const day = new Date(); day.setDate(day.getDate() + i - 2);
   const date = [day.getFullYear(),String(day.getMonth()+1).padStart(2,"0"),String(day.getDate()).padStart(2,"0")].join("-");
-  return {id:"qa-budget-"+i,kind:"Gasto",amount,category:"Alimentos",occurred_at:date+"T12:00:00Z",date_only:date,concept:"QA gasto",method:"Efectivo",card_id:null,goal_id:null};
+  return {id:"qa-budget-"+i,kind:"Gasto",amount,category:["Transporte","Alimentos","Otros"][i],occurred_at:date+"T12:00:00Z",date_only:date,concept:"QA gasto",method:"Efectivo",card_id:null,goal_id:null};
 });
+budgetEntries.push({...budgetEntries[2],id:"qa-income",kind:"Ingreso",amount:500,category:"",concept:"QA ingreso"});
 const browser = await chromium.launch({headless:true});
 try {
   const guest = await browser.newContext();
@@ -159,6 +160,40 @@ try {
     await checkHero(budgetPage.locator(".goal-hero"));
     await budgetPage.getByRole("button",{name:"Inicio",exact:true}).click();
     await budgetPage.mouse.move(0,0);
+    const spending = budgetPage.locator(".spending-card");
+    const flow = budgetPage.locator(".cash-flow");
+    const donut = spending.locator(".ring-center");
+    const category = spending.getByRole("button",{name:/Transporte: /});
+    await category.waitFor();
+    const firstRect = await spending.boundingBox();
+    const secondRect = await flow.boundingBox();
+    assert.ok(Math.abs(firstRect.height-secondRect.height)<1, "Charts must have the same height");
+    assert.ok(Math.abs(firstRect.y-secondRect.y)<1, "Charts must align at the top");
+    assert.equal(await flow.getByText("Ver importes",{exact:true}).count(),0);
+    assert.match(await donut.innerText(),/Total gastado/);
+    assert.match(await donut.innerText(),/\$700\.00/);
+    assert.equal(await spending.locator(".ring-slice").count(),3);
+    await category.hover();
+    assert.match(await donut.innerText(),/Transporte/);
+    assert.match(await donut.innerText(),/\$160\.00/);
+    assert.equal(await category.getAttribute("aria-pressed"),"true");
+    await spending.getByRole("button",{name:/Alimentos: /}).focus();
+    assert.match(await donut.innerText(),/\$400\.00/);
+    await spending.getByRole("button",{name:"Ver total",exact:true}).click();
+    assert.match(await donut.innerText(),/Total gastado/);
+    assert.equal(await spending.locator(".ring-slice").first().evaluate(el=>getComputedStyle(el).stroke),theme === "light" ? "rgb(82, 125, 165)" : "rgb(131, 169, 204)");
+    const pair = flow.getByRole("button",{name:/ingresos \$500\.00/});
+    await pair.hover();
+    assert.equal(await pair.getAttribute("aria-pressed"),"true");
+    assert.match(await flow.locator(".flow-insight").innerText(),/\$500\.00/);
+    assert.equal((await ink(pair.locator(".income-bar")))[0],theme === "light" ? "rgb(38, 139, 118)" : "rgb(109, 198, 172)");
+    assert.equal((await ink(pair.locator(".expense-bar")))[0],"rgb(120, 147, 172)");
+    assert.equal(await pair.locator(".expense-bar").evaluate(el=>getComputedStyle(el).backgroundImage),"none");
+    assert.notEqual(await pair.locator(".income-bar").evaluate(el=>getComputedStyle(el).boxShadow),"none");
+    assert.equal(await pair.locator(".income-bar").evaluate(el=>getComputedStyle(el).animationName),"none");
+    await flow.getByRole("button",{name:"Ver total",exact:true}).click();
+    assert.match(await flow.locator(".flow-insight").innerText(),/Balance del periodo/);
+    await budgetPage.mouse.move(0,0);
     const chart = budgetPage.locator(".daily-spending");
     const columns = chart.locator(".daily-column");
     await columns.last().waitFor();
@@ -199,6 +234,12 @@ try {
     assert.notEqual((await ink(movement))[0],normal[0]);
   }
   console.log("PASS: POS and budget primary buttons match in both themes and hover states");
+  await budgetPage.setViewportSize({width:390,height:844});
+  const mobileSpending = await budgetPage.locator(".spending-card").boundingBox();
+  const mobileFlow = await budgetPage.locator(".cash-flow").boundingBox();
+  assert.ok(mobileFlow.y >= mobileSpending.y + mobileSpending.height - 1, "Charts must stack on mobile");
+  assert.ok(Math.abs(mobileFlow.x-mobileSpending.x)<1);
+  console.log("PASS: matching desktop charts, interactive categories and periods in both themes, mobile stacking");
   await budgetPage.close();
   await context.close();
 } finally {
