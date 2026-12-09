@@ -33,7 +33,8 @@ export default function CrmModal({
   const dialogRef = useRef<HTMLElement>(null);
   const closeRef = useRef(onClose);
   const busyRef = useRef(busy);
-  const backdropPressed = useRef(false);
+  // null also supports a click delivered without a preceding pointer event.
+  const backdropGesture = useRef<{ id: number; outside: boolean; released: boolean } | null>(null);
 
   useEffect(() => {
     closeRef.current = onClose;
@@ -41,6 +42,7 @@ export default function CrmModal({
   }, [onClose, busy]);
 
   useEffect(() => {
+    backdropGesture.current = null;
     if (!open) return;
 
     const previousFocus = document.activeElement instanceof HTMLElement
@@ -99,14 +101,22 @@ export default function CrmModal({
   return createPortal(
     <div className={"fixed inset-0 z-[100] flex bg-(--pos-overlay-color)/65 " + (size === "drawer" ? "items-stretch justify-end" : "items-center justify-center px-3 py-4 sm:px-6")}
       onPointerDown={event => {
-        backdropPressed.current = event.isPrimary && event.button === 0 && event.target === event.currentTarget;
+        backdropGesture.current = { id: event.pointerId, outside: event.button === 0 && event.target === event.currentTarget, released: false };
       }}
-      onPointerCancel={() => { backdropPressed.current = false; }}
+      onPointerUp={event => {
+        const gesture = backdropGesture.current;
+        if (gesture) gesture.released = gesture.id === event.pointerId && event.target === event.currentTarget;
+      }}
+      onPointerCancel={() => { backdropGesture.current = null; }}
       onClick={event => {
-        const outside = backdropPressed.current && event.target === event.currentTarget;
-        backdropPressed.current = false;
-        if (!outside || !backdropDismiss || backdropDismiss.dirty || busy) return;
-        // A partially entered date/time can be invalid even with an empty controlled value.
+        const gesture = backdropGesture.current;
+        backdropGesture.current = null;
+        if (event.target !== event.currentTarget) return;
+        event.stopPropagation();
+        // Ignore drags from or into the dialog, but accept direct backdrop clicks
+        // even on browsers/input methods that do not dispatch a pointer sequence.
+        if (gesture && (!gesture.outside || !gesture.released)) return;
+        if (!backdropDismiss || backdropDismiss.dirty || busy) return;
         if (Array.from(dialogRef.current?.querySelectorAll("input") ?? []).some(input => input.validity.badInput)) return;
         onClose();
       }}
