@@ -91,6 +91,7 @@ export default function Navbar() {
   const closeMobile = () => setMobileOpen(false);
   const inPlatform = esPlatformAdmin && isCurrent(pathname, "/superadmin");
   const businessName = inPlatform ? "MyBusiness · Superadmin" : negocio?.name || "Mi Negocio";
+  const sidebarName = inPlatform ? "SUPERADMIN" : businessName;
   const accountName = esPlatformAdmin ? "SUPERADMIN" : perfil?.full_name || "Mi cuenta";
 
   useEffect(() => {
@@ -282,8 +283,8 @@ export default function Navbar() {
       onPointerLeave={() => { backgroundPress.current = null; }}
       onClick={clickSidebarBackground}>
       <div className="pos-brand-row">
-        <Link href={inPlatform ? "/superadmin" : "/"} className="pos-brand" onClick={closeMobile} title={businessName} aria-label={businessName}>
-          <span className="pos-brand-mark" aria-hidden="true">{businessName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{businessName}</span>
+        <Link href={inPlatform ? "/superadmin" : "/"} className="pos-brand" onClick={closeMobile} title={sidebarName} aria-label={sidebarName}>
+          <span className="pos-brand-mark" aria-hidden="true">{sidebarName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{sidebarName}</span>
         </Link>
         <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }}><Icon name="close" /></button>
       </div>
