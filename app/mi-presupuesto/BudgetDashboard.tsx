@@ -103,6 +103,7 @@ function MonthlyIndicators({ entries, day, period, loading, onRetry }: {
       <div className={`metric indicator-${card.tone}`} key={card.tone}>
         <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={card.icon} /></svg>{card.label}</dt>
         <dd>{card.value}<small>{card.detail}</small></dd>
+        {card.label === "Ingresos consumidos" && info.consumed !== null && <div className="ratio-track" aria-hidden="true"><span style={{width: Math.min(100, Math.max(0, info.consumed)) + "%"}} /></div>}
       </div>)}</dl> : loading ? <p role="status">Cargando indicadores del mes…</p> : <p role="alert">No se pudieron cargar los indicadores. <button type="button" onClick={onRetry}>Reintentar</button></p>}
   </section>;
 }
@@ -162,7 +163,11 @@ export default function BudgetDashboard({ entries, cards, period, day, monthlyEn
 }) {
   const totals = summarize(entries, cards);
   return <>
-    <dl className="budget-metrics">{metrics.map(metric => <div className={`metric metric-${metric.key}`} key={metric.key}>
+    <section className="budget-hero" aria-label="Disponibilidad del periodo">
+      <div className="budget-hero-main"><span className="budget-hero-label">Disponible del periodo</span><strong>{money(totals.available)}</strong><small>Solo efectivo y tarjetas de débito identificadas.</small></div>
+      <div className="budget-hero-side"><span>Balance de ingresos y gastos</span><strong>{money(totals.income - totals.expense)}</strong><small>Ingresos menos gastos, incluidas compras a crédito.</small></div>
+    </section>
+    <dl className="budget-metrics overview-metrics">{metrics.filter(metric => metric.key !== "available").map(metric => <div className={`metric metric-${metric.key}`} key={metric.key}>
       <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={metric.icon} /></svg>
         {metric.label}</dt>

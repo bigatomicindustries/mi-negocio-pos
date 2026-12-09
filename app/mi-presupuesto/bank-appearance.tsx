@@ -57,7 +57,7 @@ export function CardFace({name,bank,color,type,available,cutoff,children,availab
     <div className="bank-face-top"><strong>{name || bankFor("",bank).name}</strong><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/></svg></div>
     <span className="bank-chip" aria-hidden="true" />
     <div className="bank-face-balance"><small>{showUsed ? "Crédito utilizado" : type === "Crédito" ? "Crédito disponible" : "Saldo disponible"}</small><strong>{money(showUsed ? usedAmount! : available)}</strong></div>
-    {availabilityPercent !== undefined && <div className="bank-face-availability"><progress className="bank-face-progress" aria-label={`Disponibilidad de ${name || bankFor("",bank).name}`} value={availabilityPercent} max={100} />{showUsed && <small className="bank-face-available-caption">Disponible: {money(available)}</small>}</div>}
+    {availabilityPercent !== undefined && <div className="bank-face-availability"><progress className="bank-face-progress" aria-label={`${showUsed ? "Utilización" : "Disponibilidad"} de ${name || bankFor("",bank).name}`} value={showUsed ? 100 - availabilityPercent : availabilityPercent} max={100} />{showUsed && <small className="bank-face-available-caption">Disponible: {money(available)} · {Number((100 - availabilityPercent).toFixed(1))}% utilizado</small>}</div>}
     <div className="bank-face-bottom"><span>{bankFor("",bank).name} · {type}</span>{cutoff!=null&&<span>Corte: día {cutoff}</span>}</div>
     {children}
   </div>;

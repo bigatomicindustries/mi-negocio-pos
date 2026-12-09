@@ -130,6 +130,7 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
       </fieldset></form>
       </div>
     </dialog>
+    {!cards.length && <div className="budget-empty"><span aria-hidden="true">▤</span><h3>Tus tarjetas en un solo lugar</h3><p>Agrega una tarjeta para consultar su saldo y sus movimientos.</p><button type="button" className="primary" onClick={openCard} disabled={busy}>Agregar tarjeta</button></div>}
     <div className="personal-cards">{cards.map(card => <CardTile key={card.id} card={card} onOpen={() => setActivityId(card.id)} onEdit={() => setEditing(card)} />)}</div>
     {activityCard && <CardActivity key={activityCard.id} card={activityCard} owner={owner} today={today} onClose={() => setActivityId(null)} />}
     {editing && <CardEditor card={editing} owner={owner} today={today} onClose={() => setEditing(null)} onSave={onSave} />}
