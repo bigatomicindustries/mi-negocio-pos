@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
@@ -59,6 +60,12 @@ export default function SuperAdminPage() {
   const [errorEliminar, setErrorEliminar] = useState("");
   const [eliminando, setEliminando] = useState(false);
   const [aviso, setAviso] = useState("");
+
+  useEffect(() => {
+    if (!aviso) return;
+    const timeout = window.setTimeout(() => setAviso(""), 5000);
+    return () => window.clearTimeout(timeout);
+  }, [aviso]);
   const [actualizando, setActualizando] =
   useState<string | null>(null);
 
@@ -235,7 +242,6 @@ console.error(
           Administra los negocios y supervisa la operación comercial.
         </p>
 
-        {aviso && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{aviso}</p>}
 
         {cargando && (
           <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -478,6 +484,22 @@ console.error(
           </div>
         </form>
       </CrmModal>}
+      {typeof document !== "undefined" && createPortal(
+        <div className="pointer-events-none fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[110] w-[calc(100%-2rem)] max-w-sm sm:right-6 sm:bottom-6">
+          <div role="status" aria-live="polite" aria-atomic="true">
+            {aviso && (
+              <div className="pointer-events-auto flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-800 shadow-lg">
+                <svg aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+                <p className="min-w-0 flex-1 break-words text-sm font-semibold">{aviso}</p>
+                <button type="button" aria-label="Cerrar notificación" onClick={() => setAviso("")} className="shrink-0 rounded p-1 hover:bg-emerald-100">
+                  <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
     </main>
   );
 }
