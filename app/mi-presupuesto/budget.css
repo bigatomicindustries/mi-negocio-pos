@@ -228,7 +228,7 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 
 @media (min-width: 54rem) {
   .budget .budget-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .budget .budget-charts { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: start; }
+  .budget .budget-charts { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: stretch; }
 }
 @media (max-width: 44rem) {
   .budget .budget-home .reference-parts { margin-left: 0; flex-wrap: wrap; }
@@ -470,7 +470,6 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .chart-card h3 { padding-bottom:.8rem; border-bottom:1px solid var(--budget-line); }
 .budget .category-track { grid-column:2 / -1; height:.24rem; background:var(--budget-well); border-radius:1rem; overflow:hidden; }
 .budget .category-track > span { display:block; height:100%; }
-.budget .flow-pair .expense-bar { background-image:repeating-linear-gradient(135deg,transparent 0 4px,rgba(255,255,255,.22) 4px 6px); }
 .budget .flow-legend .expense-bar { border-radius:2px; }
 .budget .bank-face-bottom { border-top:1px solid color-mix(in srgb,var(--card-text) 25%,transparent); padding-top:.65rem; }
 .budget .credit-metrics dd.contents small { letter-spacing:normal; line-height:1.45; }
@@ -598,4 +597,105 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 @media (prefers-reduced-motion:no-preference) {
   .budget .daily-bar { animation:budget-daily-grow .38s cubic-bezier(.2,.75,.25,1) both; }
   .budget .daily-bar { transition:box-shadow .15s ease; }
+}
+
+/* Matched dashboard charts — slate blue and muted category colors, scoped to this pair. */
+.budget .budget-charts {
+  --chart-food: #527da5;
+  --chart-transport: #559e96;
+  --chart-leisure: #d3ad65;
+  --chart-care: #a589bd;
+  --chart-health: #6da7bc;
+  --chart-home: #b18d73;
+  --chart-subscriptions: #8886b7;
+  --chart-clothing: #83a17f;
+  --chart-other: #94a3b8;
+  --flow-income: #268b76;
+  --flow-expense: #7893ac;
+  --flow-income-ink: #176c5c;
+  --flow-expense-ink: #526f89;
+  --chart-grid: #e5eaf0;
+  --chart-focus: #1e567b;
+  --chart-shadow: 0 2px 7px rgb(30 56 79 / .24), 0 0 0 1px rgb(30 86 123 / .24);
+}
+:root[data-theme="dark"] .budget .budget-charts {
+  --chart-food: #83a9cc;
+  --chart-transport: #79c0b6;
+  --chart-leisure: #e5c17d;
+  --chart-care: #c0a6d8;
+  --chart-health: #92c8d8;
+  --chart-home: #d0ab91;
+  --chart-subscriptions: #aaa9db;
+  --chart-clothing: #a2bd99;
+  --chart-other: #a4b2c4;
+  --flow-income: #6dc6ac;
+  --flow-expense: #7893ac;
+  --flow-income-ink: #6dc6ac;
+  --flow-expense-ink: #a4bbd0;
+  --chart-grid: #303844;
+  --chart-focus: #a4c8ea;
+  --chart-shadow: 0 2px 7px rgb(0 0 0 / .32), 0 0 0 1px rgb(164 200 234 / .45);
+}
+.budget .budget-charts > .chart-card { display:flex; flex-direction:column; min-width:0; }
+.budget .chart-heading { border-bottom:1px solid var(--budget-line); }
+.budget .chart-heading h3 { border:0; }
+.budget .spending-chart { flex:1; align-items:center; gap:clamp(.75rem,1.5vw,1.5rem); }
+.budget .spending-ring { position:relative; background:transparent; width:min(100%,15rem); isolation:isolate; }
+.budget .spending-ring-svg { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
+.budget .ring-slice { pointer-events:stroke; cursor:pointer; }
+.budget .ring-slice[data-selected=true] { stroke-width:14.5; }
+.budget .ring-center { z-index:1; pointer-events:none; width:69%; padding:.2rem; background:transparent; }
+.budget .ring-center span,.budget .ring-center small { max-width:100%; overflow-wrap:anywhere; font-size:clamp(.68rem,5.2cqi,.85rem); line-height:1.25; }
+.budget .ring-center strong { font-size:clamp(.95rem,9.3cqi,1.4rem); margin:.25rem 0; }
+.budget .spending-legend li { display:block; padding:0; }
+.budget .category-select { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:baseline; gap:.3rem .5rem; text-align:left; color:inherit; background:transparent; padding:.55rem .15rem; width:100%; font-size:.85rem; }
+.budget .category-name { min-width:0; overflow-wrap:anywhere; }
+.budget .category-select[aria-pressed=true] .category-name { font-weight:650; }
+.budget .category-select[aria-pressed=true] i { box-shadow:var(--chart-shadow); }
+.budget .category-select:focus-visible,.budget .chart-reset:focus-visible { outline:2px solid var(--chart-focus); outline-offset:2px; border-radius:.25rem; }
+.budget .chart-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.35rem .7rem; margin-top:1rem; }
+.budget .chart-controls > span,.budget .chart-hint { font-size:.75rem; color:var(--muted); }
+.budget .chart-reset { font-size:.75rem; color:var(--chart-focus); font-weight:600; padding:.35rem .2rem; }
+.budget .chart-reset:disabled { opacity:.5; cursor:default; }
+.budget .cash-flow .income-bar { background:var(--flow-income); }
+.budget .cash-flow .expense-bar { background:var(--flow-expense); }
+.budget .flow-totals { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin:.9rem 0 1.5rem; }
+.budget .flow-totals > div { min-width:0; }
+.budget .flow-totals dt { display:flex; align-items:center; gap:.4rem; font-size:.8rem; color:var(--muted); }
+.budget .flow-totals dt i { display:block; width:.65rem; height:.65rem; border-radius:50%; flex:none; }
+.budget .flow-totals dd { margin:.25rem 0 0; font-size:clamp(1rem,2.1vw,1.65rem); font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .flow-totals > div:first-child dd { color:var(--flow-income-ink); }
+.budget .flow-totals > div:last-child dd { color:var(--flow-expense-ink); }
+.budget .flow-plot { flex:1 0 12rem; height:auto; min-height:12rem; margin:0 0 2rem; }
+.budget .flow-columns { background-image:linear-gradient(to bottom,var(--chart-grid) 1px,transparent 1px); background-size:100% 25%; border-bottom-color:var(--chart-grid); }
+.budget .flow-pair { min-width:0; padding:0; border:0; background:transparent; color:inherit; font:inherit; }
+.budget .flow-pair i { display:block; border-radius:.38rem .38rem .08rem .08rem; transform-origin:bottom; pointer-events:none; }
+.budget .flow-pair[aria-pressed=true] i:not(.flow-zero) { box-shadow:var(--chart-shadow); }
+.budget .flow-pair[aria-pressed=true] span { color:var(--chart-focus); font-weight:650; }
+.budget .flow-pair:focus-visible { outline:none; }
+.budget .flow-pair:focus-visible span { outline:2px solid var(--chart-focus); outline-offset:2px; border-radius:.2rem; }
+.budget .flow-pair span { font-size:clamp(.63rem,1.1vw,.78rem); pointer-events:none; }
+.budget .flow-empty { flex:1; min-height:12rem; background:none; border:0; }
+.budget .flow-insight { border:1px solid var(--budget-line); border-radius:.75rem; padding:.7rem .8rem; background:var(--pos-secondary); }
+.budget .flow-insight-heading { display:flex; flex-wrap:wrap; gap:.25rem .6rem; align-items:center; justify-content:space-between; font-size:.8rem; color:var(--muted); }
+.budget .flow-insight dl { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.6rem; margin:.4rem 0; }
+.budget .flow-insight dt { font-size:.72rem; color:var(--muted); }
+.budget .flow-insight dd { margin:.2rem 0; font-size:.9rem; font-weight:650; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .flow-balance[data-negative=true] dd { color:var(--pos-error,#b91c1c); }
+.budget .flow-insight p { font-size:.75rem; color:var(--muted); }
+.budget .chart-hint { margin:.55rem 0 0; text-align:center; }
+@media(max-width:53.99rem) {
+  .budget .budget-charts { grid-template-columns:minmax(0,1fr); }
+  .budget .flow-plot { flex:none; height:clamp(12rem,38vw,17rem); }
+}
+@media(max-width:32rem) {
+  .budget .spending-ring { width:min(100%,13rem); }
+  .budget .flow-insight dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .budget .flow-balance { grid-column:1/-1; }
+}
+@keyframes budget-ring-appear { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:no-preference) {
+  .budget .spending-ring-svg { animation:budget-ring-appear .35s ease-out both; }
+  .budget .ring-slice { transition:stroke-width .15s ease; }
+  .budget .flow-pair i { animation:budget-daily-grow .38s cubic-bezier(.2,.75,.25,1) both; transition:box-shadow .15s ease; }
 }
