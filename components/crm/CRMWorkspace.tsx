@@ -11,7 +11,7 @@ const tabs:{id:CRMSection;label:string;icon:string;title:string}[]=[
 export default function CRMWorkspace({basePath,section,children,subtitle}:{basePath:string;section:CRMSection;children:React.ReactNode;subtitle:string}){
  const active=tabs.find(tab=>tab.id===section);
  return <main className="crm-workspace mx-auto w-full max-w-[1680px] space-y-5 px-4 py-5 md:px-6 lg:px-8">
-  <header className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">CRM / {active?.label}</p><h1 className="mt-1 font-semibold tracking-tight text-slate-900">{active?.title??"Relaciones comerciales"}</h1><p className="mt-1 text-sm text-slate-600">{subtitle}</p></header>
+  <header className="min-w-0"><h1 className="font-semibold tracking-tight text-slate-900">{active?.title??"Relaciones comerciales"}</h1><p className="mt-1 text-sm text-slate-600">{subtitle}</p></header>
   <nav aria-label="Secciones del CRM" className="crm-tabs flex gap-1 overflow-x-auto border-b border-slate-200">{tabs.filter(tab=>tab.id!=="actividades"||basePath==="/crm").map(tab=><Link key={tab.id} href={basePath+"?seccion="+tab.id} aria-current={section===tab.id?"page":undefined} className="crm-tab inline-flex shrink-0 items-center gap-2 whitespace-nowrap px-3 py-3 text-sm font-semibold"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={tab.icon}/></svg>{tab.label}</Link>)}</nav>
   {children}
  </main>;
