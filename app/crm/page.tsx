@@ -41,7 +41,7 @@ function OpportunityQualification({source,priority,onSource,onPriority,disabled=
   </fieldset>
  </div>;
 }
-function ContactPicker({businessId,value,onChange,disabled=false}:{businessId:string;value:string;onChange:(id:string)=>void;disabled?:boolean}){
+function ContactPicker({businessId,value,onChange,disabled=false}:{businessId:string;value:string;onChange:(id:string,chosen?:Contact)=>void;disabled?:boolean}){
  const [query,setQuery]=useState(""),[open,setOpen]=useState(false),[page,setPage]=useState(1);
  const [rows,setRows]=useState<Contact[]>([]),[total,setTotal]=useState(0),[busy,setBusy]=useState(false),[error,setError]=useState("");
  useEffect(()=>{
@@ -62,7 +62,7 @@ function ContactPicker({businessId,value,onChange,disabled=false}:{businessId:st
   setBusy(true);setRows([]);setError("");setQuery(text);setPage(nextPage);setOpen(true);
  }
  function choose(c:Contact){
-  onChange(c.id);setQuery([c.nombre,c.apellido].filter(Boolean).join(" ")||c.empresa||"Sin nombre");setOpen(false);
+  onChange(c.id,c);setQuery([c.nombre,c.apellido].filter(Boolean).join(" ")||c.empresa||"Sin nombre");setOpen(false);
  }
  return <div className="space-y-1" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
   <label className="block text-sm font-semibold">Buscar contacto
@@ -90,12 +90,14 @@ function NegocioCRMContent(){
  const requested=params.get("seccion");
  const section:CRMSection=requested==="catalogo"||requested==="contactos"||requested==="oportunidades"||requested==="actividades"?requested:"resumen";
  const [profileContact,setProfileContact]=useState<Contact|null>(null);
+ const [draftContact,setDraftContact]=useState<Contact|null>(null);
+ const creatingOpportunity=useRef(false);
  const [dialog,setDialog]=useState<"followup"|"opportunity"|null>(null);
  const {endsAt,days}=useBusinessTrial();
  const readOnly=Boolean(endsAt && days===0);
  const filter=params.get("filtro");
  function openDialog(next:"followup"|"opportunity"){
-  setProfileContact(null);setError("");setNotice("");setDialog(next);
+  setProfileContact(null);setDraftContact(null);setError("");setNotice("");setDialog(next);
   setTitle("");setContact("");setSource("");setPriority(0);
   setTaskTitle("");setTaskDue("");setTaskOpp("");
  }
@@ -234,14 +236,19 @@ function NegocioCRMContent(){
  },[cargando,user?.id,negocio?.id,perfil?.role]);
  useEffect(()=>{if(allowed)void load();else{setBoardRows([]);setBoardCounts({});setContactCount(0);setContacts([]);}},[allowed,load]);
  async function addOpportunity(e:React.FormEvent){
-  e.preventDefault();if(!negocio||!user||saving||!allowed||readOnly)return;
+  e.preventDefault();if(!negocio||!user||saving||creatingOpportunity.current||!allowed||readOnly)return;
   if(!title.trim()||title.trim().length>240||!contact||(source&&!opportunitySources.includes(source))||!Number.isInteger(priority)||priority<0||priority>5){setError("Revisa el título, contacto, fuente y prioridad.");return;}
-  setSaving(true);setError("");setNotice("");
-  try{if(!await verifyAccess())return;const r=await supabase.from("crm_negocio_oportunidades").insert({business_id:negocio.id,contacto_id:contact,titulo:title.trim(),fuente:source||null,prioridad:priority||null,created_by:user.id}).select("id");
+  creatingOpportunity.current=true;setSaving(true);setError("");setNotice("");
+  try{if(!await verifyAccess())return;const r=await supabase.from("crm_negocio_oportunidades").insert({business_id:negocio.id,contacto_id:contact,titulo:title.trim(),fuente:source||null,prioridad:priority||null,created_by:user.id}).select("id,contacto_id,titulo,etapa,valor_estimado,partidas,nota_fija,updated_at,created_at,fecha_creacion,fecha_venta,fuente,prioridad").single();
   if(r.error)setError("No se pudo crear la oportunidad: "+r.error.message);
-  else if(!r.data?.length)setError("No se confirmó la creación. Revisa tus permisos.");
-  else{setTitle("");setContact("");setSource("");setPriority(0);setDialog(null);setNotice("Oportunidad creada.");await load();}
-  }catch{setError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{setSaving(false);}
+  else if(!r.data?.id)setError("No se confirmó la creación. Revisa tus permisos.");
+  else{
+   const row=r.data as Opportunity;
+   const linkedContact=profileContact?.id===row.contacto_id?profileContact:draftContact?.id===row.contacto_id?draftContact:null;
+   setProfileContact(linkedContact);setDraftContact(null);setTitle("");setContact("");setSource("");setPriority(0);setDialog(null);
+   showOpportunity(row);setNotice("Oportunidad creada.");await load();
+  }
+  }catch{setError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{creatingOpportunity.current=false;setSaving(false);}
  }
  async function changeStage(id:string,etapa:CRMStage){
   if(!allowed||readOnly||saving||!stages.includes(etapa))return;setSaving(true);setError("");
@@ -355,7 +362,7 @@ function NegocioCRMContent(){
       {profileContact?<div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
        <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20v-1a7.5 7.5 0 0 1 15 0v1"/></svg></span>
        <div className="min-w-0"><p className="text-xs font-medium text-slate-500">Contacto vinculado</p><p className="mt-0.5 break-words text-sm font-semibold text-slate-900">{[profileContact.nombre,profileContact.apellido].filter(Boolean).join(" ")||profileContact.empresa||"Sin nombre"}</p></div>
-      </div>:<ContactPicker businessId={negocio!.id} value={contact} onChange={setContact} disabled={saving}/>}
+      </div>:<ContactPicker businessId={negocio!.id} value={contact} onChange={(id,chosen)=>{setContact(id);setDraftContact(chosen??null);}} disabled={saving}/>}
       <label className="block text-sm font-semibold">Título<input className={input+" mt-2 min-h-11"} placeholder="Ej. Nombre de la oportunidad" maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} required/></label>
       <OpportunityQualification source={source} priority={priority} onSource={setSource} onPriority={setPriority} disabled={saving||readOnly}/>
       {!contactCount&&<p className="text-sm text-amber-700">Necesitas un contacto registrado para crear oportunidades.</p>}
