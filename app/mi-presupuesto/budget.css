@@ -561,19 +561,22 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   --daily-average: #64748b;
   --daily-today: #1e567b;
   --daily-grid: color-mix(in srgb,var(--pos-border) 66%,transparent);
-  --daily-selection: color-mix(in srgb,var(--daily-fill) 10%,transparent);
+  --daily-selection-shadow: 0 2px 8px rgb(30 56 79 / .26), 0 0 0 1px rgb(30 86 123 / .24);
 }
 :root[data-theme="dark"] .budget .daily-spending {
   --daily-fill: #7893ac;
   --daily-highlight: #c4d6e8;
   --daily-average: #94a3b8;
   --daily-today: #a4c8ea;
-  --daily-selection: color-mix(in srgb,var(--daily-fill) 14%,transparent);
+  --daily-selection-shadow: 0 2px 8px rgb(0 0 0 / .32), 0 0 0 1px rgb(164 200 234 / .45);
 }
 .budget .daily-columns { border-bottom-color:var(--daily-grid); background-image:linear-gradient(to bottom,var(--daily-grid) 1px,transparent 1px); }
 .budget .daily-column { border:0; padding:0; background:transparent; border-radius:.5rem .5rem 0 0; color:inherit; font:inherit; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-.budget .daily-column[aria-pressed=true] { background:var(--daily-selection); }
-.budget .daily-column:focus-visible { outline:2px solid var(--daily-today); outline-offset:2px; }
+.budget .daily-column[aria-pressed=true] { background:transparent; }
+.budget .daily-column[aria-pressed=true] .daily-bar:not(.daily-zero) { box-shadow:var(--daily-selection-shadow); }
+.budget .daily-column[aria-pressed=true] .daily-date { color:var(--daily-today); font-weight:700; }
+.budget .daily-column:focus-visible { outline:none; }
+.budget .daily-column:focus-visible .daily-date { outline:2px solid var(--daily-today); outline-offset:3px; border-radius:.2rem; }
 .budget .daily-bar { background:var(--daily-fill); border-radius:.6rem .6rem .12rem .12rem; transform-origin:bottom; pointer-events:none; }
 .budget .daily-bar.daily-peak { background:var(--daily-highlight); }
 .budget .daily-bar.daily-current { outline:1.5px solid var(--daily-today); outline-offset:2px; }
@@ -594,5 +597,5 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 @keyframes budget-daily-grow { from { transform:scaleY(0); } to { transform:scaleY(1); } }
 @media (prefers-reduced-motion:no-preference) {
   .budget .daily-bar { animation:budget-daily-grow .38s cubic-bezier(.2,.75,.25,1) both; }
-  .budget .daily-column { transition:background-color .15s ease; }
+  .budget .daily-bar { transition:box-shadow .15s ease; }
 }
