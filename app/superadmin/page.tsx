@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import CrmModal from "@/components/crm/CrmModal";
+import ExecutiveDashboard from "@/components/superadmin/ExecutiveDashboard";
 
 type NegocioPlataforma = {
   id: string;
@@ -32,28 +33,7 @@ export default function SuperAdminPage() {
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("todos");
-  const [prospectosCaptados, setProspectosCaptados] = useState<number | null>(null);
-  const [errorProspectos, setErrorProspectos] = useState(false);
-
-  useEffect(() => {
-    if (cargandoAuth || !esPlatformAdmin) return;
-    let active = true;
-    setProspectosCaptados(null);
-    setErrorProspectos(false);
-    async function cargarProspectos() {
-      try {
-        // Count the same unique prospects as the CRM list, across all dates.
-        const { count, error } = await supabase.from("crm_prospectos_unicos")
-          .select("id", { count: "exact", head: true });
-        if (error || count === null) throw error ?? new Error("Conteo no disponible");
-        if (active) setProspectosCaptados(count);
-      } catch {
-        if (active) setErrorProspectos(true);
-      }
-    }
-    void cargarProspectos();
-    return () => { active = false; };
-  }, [cargandoAuth, esPlatformAdmin]);
+  const [metricRevision, setMetricRevision] = useState(0);
   const [error, setError] = useState("");
   const [paraEliminar, setParaEliminar] = useState<NegocioPlataforma | null>(null);
   const [confirmacionNombre, setConfirmacionNombre] = useState("");
@@ -158,6 +138,7 @@ console.error(
           : item
       )
     );
+    setMetricRevision(value => value + 1);
   } catch (error: any) {
     console.error(
       "Error cambiando estado:",
@@ -206,6 +187,7 @@ console.error(
       if (!response.ok) throw new Error(result?.error || "No se confirmó la eliminación. Recarga o reintenta desde este modal.");
       if (result?.id !== objetivo.id) throw new Error("No se pudo verificar la eliminación. Recarga antes de volver a intentar.");
       setNegocios(actuales => actuales.filter(n => n.id !== objetivo.id));
+      setMetricRevision(value => value + 1);
       setParaEliminar(null);
       setConfirmacionNombre("");
       setAviso(`Se eliminó el negocio "${objetivo.name}", sus usuarios y datos asociados.`);
@@ -217,7 +199,6 @@ console.error(
     }
   }
 
-  const activos = negocios.filter(n => n.active).length;
   const visibles = negocios.filter(n => (estadoFiltro === "todos" || n.active === (estadoFiltro === "activos")) && [n.name, n.slug, n.id].some(v => v.toLocaleLowerCase("es-MX").includes(busqueda.trim().toLocaleLowerCase("es-MX"))));
   if (cargandoAuth || !esPlatformAdmin) return null;
   return (
@@ -234,12 +215,13 @@ console.error(
           </div>
           {esPlatformAdmin && (
             <nav aria-label="Accesos comerciales" className="flex flex-wrap items-center gap-3">
+              <a href="#negocios-registrados" className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-100">Ver negocios</a>
               <Link href="/superadmin/tablero" className="rounded-xl bg-green-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-green-800">CRM</Link>
             </nav>
           )}
         </div>
         <p className="mt-2 text-slate-500">
-          Administra los negocios y supervisa la operación comercial.
+          Resumen ejecutivo de MyBusiness: crecimiento, ingresos, actividad y gestión comercial.
         </p>
 
 
@@ -265,74 +247,8 @@ console.error(
 
         {!cargando && !error && (
           <>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="text-sm text-slate-500">
-                  Negocios
-                </p>
-
-                <p className="mt-2 text-3xl font-bold text-slate-900">
-                  {negocios.length}
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="text-sm text-slate-500">
-                  Activos
-                </p>
-
-                <p className="mt-2 text-3xl font-bold text-green-600">
-                  {
-                    negocios.filter(
-                      (negocio) => negocio.active
-                    ).length
-                  }
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <p className="text-sm text-slate-500">
-                  Suspendidos
-                </p>
-
-                <p className="mt-2 text-3xl font-bold text-amber-600">
-                  {
-                    negocios.filter(
-                      (negocio) => !negocio.active
-                    ).length
-                  }
-                </p>
-              </div>
-              {esPlatformAdmin && (
-                <Link href="/superadmin/prospectos"
-                  aria-label="Ver prospectos captados en el CRM"
-                  className="block min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-[box-shadow,border-color] hover:border-emerald-400 hover:shadow-[0_0_18px_rgba(16,185,129,0.25)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
-                  <p className="text-sm text-slate-500">Prospectos captados</p>
-                  <p className="mt-2 text-3xl font-bold text-slate-900" aria-live="polite">
-                    {prospectosCaptados !== null ? prospectosCaptados.toLocaleString("es-MX") : errorProspectos ? "—" : "…"}
-                  </p>
-                  {errorProspectos && <p className="mt-1 text-xs text-slate-500">Conteo no disponible</p>}
-                </Link>
-              )}
-            </div>
-
-            <section aria-label="Resumen operativo" className="mt-4 grid gap-3 lg:grid-cols-2">
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <h2 className="text-sm font-semibold">Disponibilidad de negocios</h2>
-                <p className="mt-2 text-2xl font-bold tabular-nums text-emerald-700">{negocios.length ? Math.round(activos / negocios.length * 100) + "%" : "Sin registros"}</p>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-amber-100"><div className="h-full bg-emerald-600" style={{width: (negocios.length ? activos / negocios.length * 100 : 0) + "%"}} /></div>
-                <p className="mt-2 text-xs text-slate-500">{activos} activos · {negocios.length - activos} suspendidos. Estado de acceso, no de pago.</p>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-white p-4">
-                <h2 className="text-sm font-semibold">Operación comercial</h2>
-                <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold text-emerald-700">
-                  <Link className="rounded-lg bg-emerald-50 px-3 py-2 hover:bg-emerald-100" href="/superadmin/tablero">Indicadores CRM</Link>
-                  <Link className="rounded-lg bg-emerald-50 px-3 py-2 hover:bg-emerald-100" href="/superadmin/centro-trabajo">Agenda de hoy</Link>
-                  <Link className="rounded-lg bg-emerald-50 px-3 py-2 hover:bg-emerald-100" href="/superadmin/oportunidades">Pipeline</Link>
-                </div>
-              </div>
-            </section>
-            <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <ExecutiveDashboard businesses={negocios.length} active={negocios.filter(n => n.active).length} revision={metricRevision} />
+            <div id="negocios-registrados" className="mt-5 scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
               <div className="border-b border-slate-100 px-4 py-3">
                 <h2 className="font-bold text-slate-900">
                   Negocios registrados <span className="ml-2 text-xs font-medium text-slate-500">{visibles.length} de {negocios.length}</span>
