@@ -32,111 +32,138 @@ function Panel({title,subtitle,children}: {title:string;subtitle?:string;childre
   return <section className={styles.card}><h3 className={styles.panelTitle}>{title}</h3>{subtitle && <p className={styles.detail}>{subtitle}</p>}{children}</section>;
 }
 
-function Bars({title,subtitle,points,format=fmt,variant="green"}: {title:string;subtitle:string;points:{label:string;value:number|null}[];format?:(v:number|null)=>string;variant?:"green"|"blue"|"amber"}) {
-  const max = Math.max(1,...points.map(p=>p.value??0));
+function Bars({title,subtitle,points,format=fmt,variant="green",secondaryLabel,primaryLabel}: {title:string;subtitle:string;points:{label:string;value:number|null;secondary?:number|null}[];format?:(v:number|null)=>string;variant?:"green"|"blue"|"amber";secondaryLabel?:string;primaryLabel?:string}) {
+  const max = Math.max(1,...points.flatMap(p=>[p.value??0,p.secondary??0]));
+  const known=points.some(p=>p.value!=null||p.secondary!=null);
+  const nonzero=points.some(p=>(p.value??0)>0||(p.secondary??0)>0);
+  const single=points.length===1;
+  function column(value:number|null,color:string){
+    return <div className={styles.barTrack}><div className={styles.bar+" "+color} style={{height:value===null||value===0?"0":Math.max(3,value/max*100)+"%"}}/></div>;
+  }
   return <Panel title={title} subtitle={subtitle}>
-    {points.length === 0 ? <p className={styles.empty}>Aún no hay observaciones históricas.</p> : <div className={styles.chart} role="group" aria-label={title}>
-      {points.map((point,i) => <div key={i} className={styles.barColumn} title={point.label+": "+format(point.value)}>
-        <span className={styles.barValue}>{format(point.value)}</span>
-        <div className={styles.barTrack}><div className={styles.bar+" "+styles[variant]+" "+(point.value===null?styles.missing:"")} style={{height:point.value===null?"0":point.value===0?"2px":Math.max(3,point.value/max*100)+"%"}}/></div>
+    {!known ? <p className={styles.empty}>Aún no hay datos disponibles.</p> : single ? <div className={styles.empty}><strong className={styles.value}>{format(points[0].value)}</strong><span>{points[0].label} · primera observación</span></div> : !nonzero ? <div className={styles.empty}><strong className={styles.value}>{format(0)}</strong><span>Sin movimientos registrados en el periodo.</span></div> : <div className={styles.chart} role="group" aria-label={title}>
+      {points.map((point,i) => <div key={i} className={styles.barColumn} title={point.label+": "+format(point.value)+(secondaryLabel?" / "+format(point.secondary??null):"")}>
+        <span className={styles.barValue}>{format(point.value)}{secondaryLabel && <span className={styles.secondaryValue}> / {format(point.secondary??null)}</span>}</span>
+        <div className={styles.barPair}>{column(point.value,styles[variant])}{secondaryLabel&&column(point.secondary??null,styles.amber)}</div>
         <span className={styles.barLabel}>{point.label}</span>
       </div>)}
     </div>}
+    {secondaryLabel&&<div className={styles.chartLegend}><span><i className={styles.greenDot}/>{primaryLabel}</span><span><i className={styles.amberDot}/>{secondaryLabel}</span></div>}
   </Panel>;
 }
 
-export default function ExecutiveDashboard({businesses,active,revision}: {businesses:number;active:number;revision:number}) {
-  const [data,setData] = useState<Summary|null>(null);
-  const [loading,setLoading] = useState(true);
-  const [failed,setFailed] = useState(false);
-  const [refresh,setRefresh] = useState(0);
-  useEffect(() => {
-    let current=true;
-    setLoading(true); setFailed(false);
+export default function ExecutiveDashboard({mode="home",businesses,active,revision=0,onRefresh}: {mode?:"home"|"analytics";businesses?:number;active?:number;revision?:number;onRefresh?:()=>void}) {
+  const [data,setData]=useState<Summary|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [failed,setFailed]=useState(false);
+  const [refresh,setRefresh]=useState(0);
+  const [tab,setTab]=useState<"finanzas"|"crecimiento"|"actividad">("finanzas");
+  const [months,setMonths]=useState(6);
+  const [days,setDays]=useState(30);
+  useEffect(()=>{
+    let current=true;setLoading(true);setFailed(false);
     async function load(){
-      try {
+      try{
         const result=await supabase.rpc("get_platform_executive_summary");
-        if(result.error || !result.data || !Array.isArray(result.data.months) || !Array.isArray(result.data.snapshots)) throw result.error || new Error("Resumen inválido");
-        if(current) setData(result.data as Summary);
-      } catch { if(current){setFailed(true);setData(null);} }
-      finally {if(current)setLoading(false);}
+        if(result.error||!result.data||!Array.isArray(result.data.months)||!Array.isArray(result.data.snapshots)) throw result.error||new Error("Resumen inválido");
+        if(current)setData(result.data as Summary);
+      }catch{if(current){setFailed(true);setData(null);}}
+      finally{if(current)setLoading(false);}
     }
-    void load();
-    return ()=>{current=false;};
+    void load();return()=>{current=false;};
   },[revision,refresh]);
-  const d = data;
-  const shown = (v: number|null|undefined, formatter=fmt) => loading && !d ? "…" : formatter(v);
-  const monthlyPoints = (key: Exclude<keyof Month,"month">) => (d?.months??[]).map(m=>({label:monthLabel(m.month),value:m[key]}));
-  const snapshots=(d?.snapshots??[]).slice(-7);
+  const d=data;
+  const shown=(v:number|null|undefined,formatter=fmt)=>loading&&!d?"…":formatter(v);
+  const total=d?.businesses??businesses;
+  const enabled=d?.active??active;
+  const suspended=total==null||enabled==null?null:Math.max(0,total-enabled);
+  const monthRows=(d?.months??[]).slice(-(mode==="home"?6:months));
+  const monthlyPoints=(key:Exclude<keyof Month,"month">)=>monthRows.map(m=>({label:monthLabel(m.month),value:m[key]}));
+  const snapshots=(d?.snapshots??[]).filter(s=>{
+    if(!d)return false;
+    const parts=new Intl.DateTimeFormat("en",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date(d.asOf));
+    const day=["year","month","day"].map(key=>parts.find(p=>p.type===key)?.value).join("-");
+    const age=(Date.parse(day+"T12:00:00Z")-Date.parse(s.day+"T12:00:00Z"))/86400000;
+    return age>=0&&age<days;
+  });
+  // Preserve the most recent observation in each interval without interpolating missing days.
+  const snapshotPoints=(key:"businesses"|"mrr")=>{
+    const step=Math.max(1,Math.ceil(days/7));
+    const groups=new Map<number,Snapshot>();
+    const last=snapshots.at(-1);
+    if(last)for(const s of snapshots){const ago=Math.round((Date.parse(last.day)-Date.parse(s.day))/86400000);groups.set(Math.floor(ago/step),s);}
+    return [...groups.values()].sort((a,b)=>a.day.localeCompare(b.day)).map(s=>({label:dayLabel(s.day),value:s[key]}));
+  };
   const tracked=d?dateLabel(d.trackingSince):"la activación";
+  const alerts=[{label:"Pagos pendientes o vencidos",value:d?.paymentDue,href:"/superadmin/suscripciones"},{label:"Suscripciones por vencer · 7 días",value:d?.expiring,href:"/superadmin/suscripciones"},{label:"Negocios sin actividad · 30 días",value:d?.inactive,href:"/superadmin/analitica?tab=actividad"}];
+  const relevant=alerts.filter(a=>(a.value??0)>0);
+  useEffect(()=>{if(mode==="analytics"&&typeof window!=="undefined"){const requested=new URLSearchParams(window.location.search).get("tab");if(requested==="actividad"||requested==="crecimiento"||requested==="finanzas")setTab(requested);}},[mode]);
+  const refreshButton=<button type="button" title="Actualizar métricas" aria-label="Actualizar métricas" disabled={loading} onClick={()=>{setRefresh(v=>v+1);onRefresh?.();}} className={styles.refresh}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>;
   return <div className={styles.dashboard}>
     <header className={styles.sectionHeading}>
-      <div><h2 className={styles.sectionTitle}>Resumen general</h2><p className={styles.detail}>Métricas actuales · actividad y captación de los últimos 30 días</p></div>
-      <div className={styles.refreshGroup}>
-        {d && <span className={styles.detail}>Actualizado {new Date(d.asOf).toLocaleString("es-MX",{timeZone:"America/Mexico_City",dateStyle:"short",timeStyle:"short"})}</span>}
-        <button type="button" onClick={()=>setRefresh(v=>v+1)} disabled={loading} className={styles.refresh}><span aria-hidden="true">↻</span> {loading?"Actualizando…":"Actualizar"}</button>
-      </div>
+      <div><h2 className={styles.sectionTitle}>{mode==="home"?"Resumen general":"Indicadores y evolución"}</h2><p className={styles.detail}>{mode==="home"?"Estado actual de la plataforma":"Métricas financieras, crecimiento y actividad"}</p></div>
+      <div className={styles.refreshGroup}>{d&&<span className={styles.detail}>Actualizado {new Date(d.asOf).toLocaleTimeString("es-MX",{timeZone:"America/Mexico_City",hour:"2-digit",minute:"2-digit"})}</span>}{refreshButton}</div>
     </header>
-    {failed && <p role="alert" className={styles.error}>No se pudieron cargar las métricas ejecutivas. Los negocios registrados siguen disponibles. Usa Actualizar para reintentar.</p>}
-    <div className={styles.metrics+" "+styles.primaryMetrics}>
-      <Kpi label="Negocios registrados" value={fmt(businesses)} detail="Total actual de la plataforma" href="#negocios-registrados"/>
-      <Kpi label="Negocios activos" value={fmt(active)} detail={businesses?percent(active/businesses*100)+" de los registrados":"Sin registros"} tone="green" href="#negocios-registrados"/>
-      <Kpi label="Ingresos recurrentes (MRR)" value={shown(d?.mrr,currency)} detail="MXN / mes · contratos autorizados" tone="green"/>
-      <Kpi label="Prospectos abiertos" value={shown(d?.openProspects)} detail={d?fmt(d.captured30)+" captados en 30 días":"Captación en 30 días"} href="/superadmin/prospectos"/>
-      <Kpi label="Negocios en prueba" value={shown(d?.trials)} detail="Acceso de prueba vigente"/>
-      <Kpi label="Pagos pendientes" value={shown(d?.paymentDue)} detail="Negocios con cobro pendiente o vencido" tone="amber"/>
-    </div>
-    <div className={styles.metrics}>
-      <Kpi label="ARR" value={shown(d?.arr,currency)} detail="MRR × 12 · MXN anualizados"/>
-      <Kpi label="Clientes de pago" value={shown(d?.paying)} detail="Suscripción de pago v1 activa y autorizada"/>
-      <Kpi label="Churn (30 días)" value={shown(d?.churn,percent)} detail={d?.churn==null?"Sin base histórica suficiente":"Estimación: bajas / clientes hace 30 días"}/>
-      <Kpi label="ARPU" value={shown(d?.arpu,currency)} detail="MRR por cliente de pago"/>
-      <Kpi label="Ventas procesadas" value={shown(d?.sales30)} detail={d?currency(d.salesVolume30)+" MXN bruto · 30 días":"Ventas registradas · 30 días"}/>
-      <Kpi label="Usuarios activos" value={shown(d?.activeUsers)} detail="Usuarios habilitados con inicio de sesión en 30 días"/>
-      <Kpi label="Conversión comercial" value={shown(d?.conversion,percent)} detail="Convertidos de los captados en 30 días" href="/superadmin/tablero"/>
-      <Kpi label="Prospectos captados" value={shown(d?.prospects)} detail="Registros únicos de todas las fechas" href="/superadmin/prospectos"/>
-    </div>
-    {d && d.legacyUnverified>0 && <p className={styles.detail}>MRR y clientes de pago excluyen {fmt(d.legacyUnverified)} suscripciones antiguas sin contrato v1 verificable.</p>}
-    <div className={styles.overview}>
-      <Panel title="Estado de los negocios" subtitle="Acceso a plataforma, independiente del cobro">
-        <div className={styles.stateBody}>
-          <div className={styles.donut} style={{background:businesses?"conic-gradient(var(--exec-green) 0 "+(active/businesses*100)+"%, var(--exec-amber) "+(active/businesses*100)+"% 100%)":"var(--exec-track)"}} role="img" aria-label={active+" activos, "+(businesses-active)+" suspendidos"}>
-            <div><strong>{fmt(businesses)}</strong><span>Negocios</span></div>
-          </div>
-          <div className={styles.stateLegend}>
-            <div><span><i className={styles.greenDot}/> Activos</span><strong>{fmt(active)}</strong></div>
-            <div><span><i className={styles.amberDot}/> Suspendidos</span><strong>{fmt(businesses-active)}</strong></div>
-            <div><span>Disponibilidad</span><strong>{businesses?percent(active/businesses*100):"—"}</strong></div>
-          </div>
+    {failed&&<p role="alert" className={styles.error}>No se pudieron cargar las métricas. Utiliza Actualizar para reintentar.</p>}
+    {mode==="home"?<>
+      <div className={styles.metrics}>
+        <Kpi label="Negocios activos" value={shown(enabled)} detail={total==null?"Acceso a plataforma":fmt(total)+" registrados · "+fmt(suspended)+" suspendidos"} tone="green" href="/superadmin/negocios"/>
+        <Kpi label="Ingresos recurrentes (MRR)" value={shown(d?.mrr,currency)} detail="MXN / mes · contratos autorizados" tone="green" href="/superadmin/analitica"/>
+        <Kpi label="Negocios en prueba" value={shown(d?.trials)} detail="Pruebas vigentes" href="/superadmin/suscripciones"/>
+        <Kpi label="Prospectos abiertos" value={shown(d?.openProspects)} detail={d?fmt(d.captured30)+" captados en 30 días":"Captación en 30 días"} href="/superadmin/prospectos"/>
+      </div>
+      <div className={styles.homeOverview}>
+        <Bars title="Crecimiento de MyBusiness" subtitle="Altas registradas · últimos 6 meses" points={monthlyPoints("registrations")}/>
+        <Panel title="Centro de alertas" subtitle="Cobranza, vencimientos y actividad">
+          {!d?<p className={styles.empty}>{loading?"Consultando alertas…":"Alertas no disponibles"}</p>:relevant.length===0?<div className={styles.allClear}><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><strong>Sin alertas pendientes registradas</strong><span>Pagos, vencimientos y actividad sin alertas.</span></div>:<div className={styles.alerts}>{relevant.map(a=><Link key={a.label} href={a.href}><span>{a.label}</span><strong className={styles.amber}>{fmt(a.value)}</strong></Link>)}</div>}
+          <details className={styles.info}><summary>Alcance de las alertas</summary><p>Inactividad: negocios activos con más de 30 días sin venta ni inicio de sesión registrado. Soporte e incidencias aún no tienen fuente de datos.</p></details>
+        </Panel>
+      </div>
+    </>:<>
+      <div className={styles.analyticsToolbar}>
+        <div className={styles.tabs} role="group" aria-label="Categoría de analítica">{([["finanzas","Finanzas"],["crecimiento","Crecimiento"],["actividad","Actividad"]] as const).map(([key,label])=><button type="button" key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{label}</button>)}</div>
+        <div className={styles.filters}><label>Gráficas mensuales <select value={months} onChange={e=>setMonths(Number(e.target.value))}><option value={3}>3 meses</option><option value={6}>6 meses</option></select></label>{tab!=="actividad"&&<label>Observaciones <select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option></select></label>}</div>
+      </div>
+      {tab==="finanzas"&&<>
+        <div className={styles.metrics}>
+          <Kpi label="MRR" value={shown(d?.mrr,currency)} detail="MXN al mes · contratos autorizados" tone="green"/>
+          <Kpi label="ARR" value={shown(d?.arr,currency)} detail="MRR × 12 · MXN anualizados"/>
+          <Kpi label="ARPU" value={shown(d?.arpu,currency)} detail="MRR por cliente de pago"/>
+          <Kpi label="Churn (30 días)" value={shown(d?.churn,percent)} detail={d?.churn==null?"Sin base histórica suficiente":"Estimación de bajas / base anterior"}/>
+          <Kpi label="Clientes de pago" value={shown(d?.paying)} detail="Suscripción v1 activa y autorizada" href="/superadmin/suscripciones"/>
+          <Kpi label="Pagos pendientes" value={shown(d?.paymentDue)} detail="Cobros pendientes o vencidos" tone="amber" href="/superadmin/suscripciones"/>
         </div>
-      </Panel>
-      <Panel title="Centro de alertas" subtitle="Señales que requieren revisión">
-        <div className={styles.alerts}>
-          <div><span>Suscripciones por vencer · 7 días</span><strong className={styles.amber}>{shown(d?.expiring)}</strong></div>
-          <div><span>Negocios sin actividad · 30 días</span><strong className={styles.amber}>{shown(d?.inactive)}</strong></div>
-          <div><span>Solicitudes de soporte</span><span className={styles.detail}>Sin módulo</span></div>
-          <div><span>Incidencias de plataforma</span><span className={styles.detail}>Sin fuente</span></div>
+        <div className={styles.charts}>
+          <Bars title="Cuotas aprobadas" subtitle="MXN · por fecha de actualización" points={monthlyPoints("income")} format={currency}/>
+          <Bars title="Evolución del MRR" subtitle="Observaciones registradas · MXN" points={snapshotPoints("mrr")} format={currency}/>
+          <Bars title="Bajas de suscripción" subtitle={"Cancelaciones externas desde "+tracked} points={monthlyPoints("cancellations")} variant="amber"/>
         </div>
-        <p className={styles.detail}>Sin actividad: negocios activos con más de 30 días sin venta ni inicio de sesión registrado.</p>
-      </Panel>
-      <Panel title="Operación comercial" subtitle="Accesos rápidos al CRM">
-        <div className={styles.shortcuts}>
-          <Link href="/superadmin/tablero">Indicadores CRM <span aria-hidden="true">↗</span></Link>
-          <Link href="/superadmin/centro-trabajo">Agenda de hoy <span aria-hidden="true">↗</span></Link>
-          <Link href="/superadmin/oportunidades">Pipeline comercial <span aria-hidden="true">↗</span></Link>
+        {d&&d.legacyUnverified>0&&<p className={styles.detail}>Se excluyen {fmt(d.legacyUnverified)} suscripciones antiguas sin contrato v1 verificable.</p>}
+      </>}
+      {tab==="crecimiento"&&<>
+        <div className={styles.metrics}>
+          <Kpi label="Negocios registrados" value={shown(total)} detail="Total actual" href="/superadmin/negocios"/>
+          <Kpi label="Negocios activos" value={shown(enabled)} detail={total&&enabled!=null?percent(enabled/total*100)+" de los registrados":"Acceso a plataforma"} tone="green"/>
+          <Kpi label="Suspendidos" value={shown(suspended)} detail="Sin acceso a la plataforma" tone="amber"/>
+          <Kpi label="Negocios en prueba" value={shown(d?.trials)} detail="Pruebas vigentes"/>
+          <Kpi label="Prospectos captados" value={shown(d?.prospects)} detail="Registros únicos de todas las fechas" href="/superadmin/prospectos"/>
+          <Kpi label="Negocios eliminados" value={d?fmt(monthRows.reduce((sum,m)=>sum+m.deletions,0)):shown(undefined)} detail={"Bitácora · "+months+" meses"}/>
         </div>
-      </Panel>
-    </div>
-    <header className={styles.sectionHeading}><div><h2 className={styles.sectionTitle}>Evolución de la plataforma</h2><p className={styles.detail}>Últimos seis meses calendario · el mes actual está en curso</p></div></header>
-    <div className={styles.charts}>
-      <Bars title="Nuevos negocios" subtitle={"Altas registradas; antes del "+tracked+" solo negocios conservados"} points={monthlyPoints("registrations")}/>
-      <Bars title="Bajas de suscripción" subtitle={"Cancelaciones externas registradas desde "+tracked} points={monthlyPoints("cancellations")} variant="amber"/>
-      <Bars title="Cuotas aprobadas" subtitle="Pagos aprobados conservados · MXN, por fecha de actualización" points={monthlyPoints("income")} format={currency}/>
-      <Bars title="Actividad de ventas" subtitle="Número de ventas conservadas por mes" points={monthlyPoints("sales")} variant="blue"/>
-      <Bars title="Crecimiento de negocios" subtitle="Últimas 7 observaciones diarias al consultar el tablero" points={snapshots.map(s=>({label:dayLabel(s.day),value:s.businesses}))} variant="blue"/>
-      <Bars title="Evolución del MRR" subtitle="Últimas 7 observaciones diarias · MXN" points={snapshots.map(s=>({label:dayLabel(s.day),value:s.mrr}))} format={currency}/>
-      <Bars title="Negocios eliminados" subtitle="Bajas definitivas registradas en la bitácora" points={monthlyPoints("deletions")} variant="amber"/>
-    </div>
-    <p className={styles.detail}>Las observaciones de MRR y crecimiento se guardan al consultar el tablero, no se reconstruyen fechas faltantes. Los pagos y ventas históricos excluyen registros eliminados. Churn es una estimación de eventos de cancelación sobre la base observada 30 días antes; no es una cohorte de clientes únicos. — indica dato no disponible.</p>
+        <div className={styles.charts}>
+          <Bars title="Altas y eliminaciones" subtitle="Registros y bajas definitivas" points={monthRows.map(m=>({label:monthLabel(m.month),value:m.registrations,secondary:m.deletions}))} primaryLabel="Altas" secondaryLabel="Eliminaciones"/>
+          <Bars title="Crecimiento de negocios" subtitle="Observaciones reales del total de negocios" points={snapshotPoints("businesses")} variant="blue"/>
+        </div>
+      </>}
+      {tab==="actividad"&&<>
+        <div className={styles.metrics}>
+          <Kpi label="Usuarios activos" value={shown(d?.activeUsers)} detail="Usuarios habilitados con inicio de sesión en 30 días"/>
+          <Kpi label="Ventas procesadas" value={shown(d?.sales30)} detail={d?currency(d.salesVolume30)+" MXN bruto · 30 días":"Últimos 30 días"}/>
+          <Kpi label="Negocios sin actividad" value={shown(d?.inactive)} detail="Sin venta ni inicio de sesión en 30 días" tone="amber"/>
+          <Kpi label="Conversión comercial" value={shown(d?.conversion,percent)} detail="Convertidos de los captados en 30 días" href="/superadmin/tablero"/>
+        </div>
+        <div className={styles.charts}><Bars title="Actividad de ventas" subtitle="Ventas conservadas por mes" points={monthlyPoints("sales")} variant="blue"/></div>
+      </>}
+      <details className={styles.info}><summary>Cómo se calculan los indicadores</summary><p>Las métricas actuales no cambian con los filtros históricos. Las altas anteriores al {tracked} solo incluyen negocios conservados. Los pagos y ventas históricos excluyen registros eliminados. Las observaciones de MRR y crecimiento se guardan al consultar el tablero; no se interpolan fechas faltantes. Churn es una estimación de eventos de cancelación sobre la base observada 30 días antes, no una cohorte de clientes únicos. — indica dato no disponible.</p></details>
+    </>}
   </div>;
 }

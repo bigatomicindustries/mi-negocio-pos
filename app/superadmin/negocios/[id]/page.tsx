@@ -398,7 +398,7 @@ setPlanes(
       <main className="min-h-screen bg-slate-50 px-6 py-12">
         <div className="mx-auto max-w-6xl">
           <Link
-            href="/superadmin"
+            href="/superadmin/negocios"
             className="text-sm font-semibold text-green-600"
           >
             ← Volver a negocios
@@ -422,7 +422,7 @@ setPlanes(
     <main className="min-h-screen bg-slate-50 px-6 py-12">
       <div className="mx-auto max-w-6xl">
         <Link
-          href="/superadmin"
+          href="/superadmin/negocios"
           className="text-sm font-semibold text-green-600 hover:text-green-700"
         >
           ← Volver a negocios

@@ -140,7 +140,12 @@ export default function Navbar() {
     { href: "/mi-presupuesto", name: "Mi Presupuesto", icon: "budget" },
   ];
   const groups: { name: string; items: NavItem[] }[] = inPlatform ? [
-    { name: "Plataforma", items: [{ href: "/superadmin", name: "Inicio y negocios", icon: "home" }] },
+    { name: "Plataforma", items: [
+      { href: "/superadmin", name: "Inicio", icon: "home" },
+      { href: "/superadmin/negocios", name: "Negocios", icon: "store" },
+      { href: "/superadmin/analitica", name: "Analítica", icon: "budget" },
+      { href: "/superadmin/suscripciones", name: "Suscripciones", icon: "plan" },
+    ] },
     { name: "Comercial", items: [
       { href: "/superadmin/tablero", name: "Tablero CRM", icon: "budget" },
       { href: "/superadmin/prospectos", name: "Prospectos", icon: "users" },
@@ -170,7 +175,7 @@ export default function Navbar() {
   const platformItem: NavItem = { href: "/superadmin", name: "Administración SaaS", icon: "shield" };
   function navLink(item: NavItem) {
     return <Link key={item.href} href={item.href} onClick={closeMobile} title={item.name} aria-label={item.name}
-      aria-current={(inPlatform && item.href === "/superadmin" ? pathname === "/superadmin" || pathname.startsWith("/superadmin/negocios/") : isCurrent(pathname, item.href)) ? "page" : undefined} className="pos-side-link">
+      aria-current={(inPlatform && item.href === "/superadmin" ? pathname === "/superadmin" : isCurrent(pathname, item.href)) ? "page" : undefined} className="pos-side-link">
       <Icon name={item.icon} /><span className="pos-side-text">{item.name}</span>
     </Link>;
   }
