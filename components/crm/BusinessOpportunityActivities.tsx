@@ -40,6 +40,7 @@ export default function BusinessOpportunityActivities({opportunityId,revision,ch
  const [mode,setMode]=useState<ActivityMode>("nota"),[channel,setChannel]=useState(""),[title,setTitle]=useState(""),[description,setDescription]=useState(""),[due,setDue]=useState("");
  const [saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const pending=useRef(false);
+ const [composerOpen,setComposerOpen]=useState(false);
  const draft=mode!=="nota"||channel!==""||title!==""||description!==""||due!=="";
  useEffect(()=>{onDraftChange?.(draft);},[draft,onDraftChange]);
  const [limit,setLimit]=useState(100);
@@ -63,9 +64,8 @@ export default function BusinessOpportunityActivities({opportunityId,revision,ch
  const blocked=busy||saving;
  return <>
   <section className="mt-5 min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-   <h3 className="text-lg font-bold text-slate-900">Registrar actividad</h3>
-   <p className="mt-1 text-xs text-slate-500">Agrega una nota, registra una interacción o programa un seguimiento para esta oportunidad.</p>
-   <form onSubmit={save} className="mt-4 space-y-3">
+   <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="text-lg font-semibold text-slate-900">Actividad</h3><p className="mt-1 text-xs text-slate-500">Registra notas, interacciones y seguimientos.</p></div><button type="button" aria-expanded={composerOpen} disabled={saving} onClick={()=>setComposerOpen(v=>!v)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700">{composerOpen?"Ocultar formulario":"+ Registrar actividad"}</button></div>
+   {composerOpen&&<form onSubmit={save} className="mt-4 space-y-3">
     <fieldset disabled={blocked} className="min-w-0 space-y-3">
      <div className="grid gap-3 sm:grid-cols-2">
       <label className="block text-sm font-semibold">Tipo de actividad<select className={field} value={mode} onChange={e=>{setMode(e.target.value as ActivityMode);setChannel("");setError("");setNotice("");}}>
@@ -80,7 +80,7 @@ export default function BusinessOpportunityActivities({opportunityId,revision,ch
      {mode==="seguimiento"?<FollowUpDateFields value={due} onChange={setDue}/>:<label className="block text-sm font-semibold">Descripción<textarea className={field} rows={3} maxLength={2000} value={description} onChange={e=>setDescription(e.target.value)} placeholder="¿Qué ocurrió y cuál es el siguiente paso?" required/></label>}
      <div className="flex justify-end"><button type="submit" disabled={blocked||(mode==="seguimiento"?(!title.trim()||!due):(!description.trim()||(mode==="interaccion"&&!channel)))} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving?"Guardando…":mode==="seguimiento"?"Programar seguimiento":"Registrar actividad"}</button></div>
     </fieldset>
-   </form>
+   </form>}
    {error&&<p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}{notice&&<p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
   </section>
   {afterForm}
@@ -88,8 +88,8 @@ export default function BusinessOpportunityActivities({opportunityId,revision,ch
    <section className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50 p-4">
     <h3 className="text-base font-bold text-slate-900">Historial comercial</h3>
     <p className="mt-1 text-xs text-slate-500">Registro permanente de actividades de esta oportunidad.</p>
-    <div aria-label="Actividades registradas" className="mt-2 max-h-72 divide-y divide-slate-200 overflow-y-auto">
-     {historyError?<p role="alert" className="py-3 text-sm text-red-700">{historyError}</p>:loading?<p className="py-3 text-sm text-slate-500">Cargando historial…</p>:items.slice(0,limit).map(a=><article key={a.id} className="py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm capitalize text-slate-900">{a.tipo==="cambio_etapa"?"Cambio de etapa":a.tipo==="nota"?"Nota agregada":a.tipo==="reunion"?"Reunión":a.tipo.replaceAll("_"," ")}</strong><time className="text-xs text-slate-500">{new Date(a.created_at).toLocaleString("es-MX",{dateStyle:"medium",timeStyle:"short"})}</time></div><p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{a.descripcion}</p></article>)}
+    <div aria-label="Actividades registradas" className="crm-timeline mt-2 max-h-72 overflow-y-auto">
+     {historyError?<p role="alert" className="py-3 text-sm text-red-700">{historyError}</p>:loading?<p className="py-3 text-sm text-slate-500">Cargando historial…</p>:items.slice(0,limit).map(a=><article key={a.id} className="crm-timeline-item py-3"><div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm capitalize text-slate-900">{a.tipo==="cambio_etapa"?"Cambio de etapa":a.tipo==="nota"?"Nota agregada":a.tipo==="reunion"?"Reunión":a.tipo.replaceAll("_"," ")}</strong><time className="text-xs text-slate-500">{new Date(a.created_at).toLocaleString("es-MX",{dateStyle:"medium",timeStyle:"short"})}</time></div><p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-700">{a.descripcion}</p></article>)}
      {!loading&&!historyError&&items.length>limit&&<button type="button" className="py-2 text-sm font-semibold text-emerald-700" onClick={()=>setLimit(n=>n+100)}>Ver más actividad</button>}
      {!loading&&!historyError&&!items.length&&<p className="py-4 text-sm text-slate-500">Todavía no hay actividades registradas.</p>}
     </div>

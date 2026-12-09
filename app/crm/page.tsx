@@ -13,7 +13,7 @@ import CrmModal from "@/components/crm/CrmModal";
 import {useBusinessTrial} from "@/app/components/BusinessTrial";
 import BusinessOpportunityActivities,{type RecordedActivityType} from "@/components/crm/BusinessOpportunityActivities";
 import OpportunityCommercialOverview, {OpportunityContactCard} from "@/components/crm/OpportunityCommercialOverview";
-import CRMOpportunityBoard,{type CRMStage} from "@/components/crm/CRMOpportunityBoard";
+import CRMOpportunityBoard,{CRM_STAGE_NAMES,type CRMStage} from "@/components/crm/CRMOpportunityBoard";
 import {useSearchParams} from "next/navigation";
 import Link from "next/link";
 
@@ -76,7 +76,7 @@ function NegocioCRMContent(){
  const {negocio,user,perfil,cargando}=useAuth();
  const params=useSearchParams();
  const requested=params.get("seccion");
- const section:CRMSection=requested==="catalogo"||requested==="contactos"||requested==="oportunidades"?requested:"resumen";
+ const section:CRMSection=requested==="catalogo"||requested==="contactos"||requested==="oportunidades"||requested==="actividades"?requested:"resumen";
  const [profileContact,setProfileContact]=useState<Contact|null>(null);
  const [dialog,setDialog]=useState<"followup"|"opportunity"|null>(null);
  const {endsAt,days}=useBusinessTrial();
@@ -230,7 +230,7 @@ function NegocioCRMContent(){
   }catch{setError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{setSaving(false);}
  }
  async function changeStage(id:string,etapa:CRMStage){
-  if(!allowed||saving||!stages.includes(etapa))return;setSaving(true);setError("");
+  if(!allowed||readOnly||saving||!stages.includes(etapa))return;setSaving(true);setError("");
   try{if(!await verifyAccess())return;const r=await supabase.from("crm_negocio_oportunidades").update({etapa,updated_at:new Date().toISOString()}).eq("id",id).eq("business_id",negocio!.id).select("id");
   if(r.error)setError("No se pudo actualizar la etapa: "+r.error.message);else if(!r.data?.length)setError("No se actualizó la etapa. Verifica tus permisos o si la oportunidad existe.");else await load();
   }catch{setError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{setSaving(false);}
@@ -284,8 +284,10 @@ function NegocioCRMContent(){
  if(!allowed)return <main className="mx-auto max-w-3xl p-8"><h1 className="text-2xl font-bold">CRM no disponible</h1><p className="mt-3 text-slate-600">Tu cuenta no tiene acceso al CRM de este negocio. Consulta al administrador.</p>{error&&<p role="alert" className="mt-3 text-red-700">{error}</p>}</main>;
  const contactName=(id:string)=>{const c=contacts.find(x=>x.id===id);return c?[[c.nombre,c.apellido].filter(Boolean).join(" "),c.empresa].filter(Boolean).join(" · "):"Contacto no disponible";};
  const totalOpps=Object.values(metrics?.counts||{}).reduce((a,b)=>a+Number(b),0);
- const totalAmount=Object.values(metrics?.amounts||{}).reduce((a,b)=>a+Number(b),0);
- return <CRMWorkspace basePath="/crm" section={section} subtitle="Gestiona tus clientes, oportunidades y el desempeño de tu equipo comercial.">
+ const openStages=stages.filter(s=>s!=="ganado"&&s!=="perdido");
+ const totalAmount=openStages.reduce((sum,stage)=>sum+Number(metrics?.amounts[stage]||0),0);
+ const subtitles:Record<CRMSection,string>={resumen:"Consulta el estado de tus ventas y los próximos seguimientos.",oportunidades:"Organiza y da seguimiento a tus negociaciones.",contactos:"Administra las relaciones con tus clientes.",actividades:"Organiza tus tareas y seguimientos comerciales.",catalogo:"Administra tus productos y servicios."};
+ return <CRMWorkspace basePath="/crm" section={section} subtitle={subtitles[section]}>
   {error&&!dialog&&<p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-800">{error}</p>}
   {notice&&createPortal(
    <div className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[120] flex justify-end sm:inset-x-auto sm:right-6 sm:bottom-6">
@@ -295,18 +297,19 @@ function NegocioCRMContent(){
      <button type="button" aria-label="Cerrar notificación" onClick={()=>setNotice("")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-700"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
    </div>,document.body)}
-  {section==="resumen"&&<div className="space-y-6">
-   <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
-    {label:"Contactos activos",value:contactCount,detail:"Directorio comercial",href:"contactos"},
-    {label:"Oportunidades",value:metrics?totalOpps:"—",detail:metrics?money(totalAmount)+" estimados":"Sin datos actualizados",href:"oportunidades"},
-    {label:"Tareas pendientes",value:metrics?.agenda.counts.pendientes??"—",detail:"Seguimientos por realizar",href:"resumen&filtro=pendientes#agenda"},
-    {label:"Tareas vencidas",value:metrics?.agenda.counts.vencidas??"—",detail:"Requieren atención",href:"resumen&filtro=vencidas#agenda"}
-   ].map(item=><Link key={item.label} href={"/crm?seccion="+item.href} className="rounded-2xl border border-slate-200 bg-white p-5 transition-colors hover:border-emerald-400 hover:bg-emerald-50/30"><p className="text-sm text-slate-500">{item.label}</p><p className="mt-2 text-3xl font-semibold text-slate-900">{item.value}</p><p className="mt-2 text-xs text-slate-500">{item.detail}</p></Link>)}</div>
+  {(section==="resumen"||section==="actividades")&&<div className="space-y-5">
+   {section==="resumen"&&<><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
+    {label:"Valor del pipeline",value:metrics?money(totalAmount):"—",detail:metrics?openStages.reduce((sum,stage)=>sum+Number(metrics.counts[stage]||0),0)+" abiertas":"Sin datos actualizados",href:"oportunidades"},
+    {label:"Oportunidades ganadas",value:metrics?money(Number(metrics.amounts.ganado||0)):"—",detail:metrics?(metrics.counts.ganado||0)+" oportunidades ganadas":"Sin datos actualizados",href:"oportunidades"},
+    {label:"Tareas pendientes",value:metrics?.agenda.counts.pendientes??"—",detail:"Seguimientos por realizar",href:"actividades&filtro=pendientes#agenda"},
+    {label:"Tareas vencidas",value:metrics?.agenda.counts.vencidas??"—",detail:"Requieren atención",href:"actividades&filtro=vencidas#agenda"}
+   ].map(item=><Link key={item.label} href={"/crm?seccion="+item.href} className="rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-emerald-400 hover:bg-emerald-50/30"><p className="text-sm text-slate-500">{item.label}</p><p className={"mt-2 break-words text-2xl font-semibold tracking-tight "+(item.label==="Tareas vencidas"&&Number(item.value)>0?"text-red-700":"text-slate-900")}>{item.value}</p><p className="mt-2 text-xs text-slate-500">{item.detail}</p></Link>)}</div>
    <div className="grid gap-6 lg:grid-cols-2">
-    <section className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between gap-3"><h3 className="text-lg font-bold">Estado de oportunidades</h3><Link href="/crm?seccion=oportunidades" className="text-sm font-semibold text-emerald-700 hover:underline">Ver pipeline</Link></div><div className="mt-4 space-y-4">{stages.map(stage=>{const count=Number(metrics?.counts[stage]||0);return <div key={stage}><div className="mb-1 flex justify-between text-sm"><span className="capitalize text-slate-600">{stage}</span><span className="font-semibold">{count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600" style={{width:(totalOpps?count/totalOpps*100:0)+"%"}}/></div></div>;})}</div></section>
-    <section className="rounded-2xl border border-slate-200 bg-white p-5"><div className="flex items-center justify-between gap-3 flex-wrap"><h3 className="text-lg font-bold">Próximos seguimientos</h3><button type="button" disabled={readOnly} onClick={()=>openDialog("followup")} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Programar seguimiento</button></div><div className="mt-4 divide-y divide-slate-100">{(metrics?.agenda.rows||[]).slice(0,5).map(t=><div key={t.id} className="py-3"><p className="font-semibold text-slate-900">{t.titulo}</p><p className="mt-1 text-sm text-slate-500">{t.oportunidad_titulo}</p><p className={"mt-1 text-xs "+(new Date(t.vence_at).getTime()<Date.now()?"font-semibold text-amber-700":"text-slate-500")}>{formatFollowUp(t.vence_at,t.fecha_sin_hora)}{new Date(t.vence_at).getTime()<Date.now()?" · Vencida":""}</p></div>)}{metrics&&!metrics.agenda.counts.pendientes&&<p className="py-4 text-sm text-slate-500">No hay tareas pendientes.</p>}</div></section>
-   </div>
-   {(filter||requested==="trabajo")&&<div id="agenda" className="scroll-mt-24"><FollowUpAgenda businessId={negocio!.id} revision={agendaRevision} initialFilter={filter} saving={saving||readOnly} onToggle={t=>void toggleTask(t)}/></div>}
+    <section className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center justify-between gap-3"><h3 className="text-lg font-bold">Estado de oportunidades</h3><Link href="/crm?seccion=oportunidades" className="text-sm font-semibold text-emerald-700 hover:underline">Ver pipeline</Link></div><div className="mt-4 space-y-4">{stages.map(stage=>{const count=Number(metrics?.counts[stage]||0);return <div key={stage} data-crm-stage={stage}><div className="mb-1 flex justify-between text-sm"><span className="flex items-center gap-2 text-slate-600"><span className="crm-stage-dot" aria-hidden="true"/>{CRM_STAGE_NAMES[stage as CRMStage]}</span><span className="font-semibold">{count}</span></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="crm-stage-bar h-full rounded-full" style={{width:(totalOpps?count/totalOpps*100:0)+"%"}}/></div></div>;})}</div></section>
+    <section className="rounded-xl border border-slate-200 bg-white p-4"><div className="flex items-center justify-between gap-3 flex-wrap"><h3 className="text-lg font-bold">Próximos seguimientos</h3><button type="button" disabled={readOnly} onClick={()=>openDialog("followup")} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Programar seguimiento</button></div><div className="mt-4 divide-y divide-slate-100">{(metrics?.agenda.rows||[]).slice(0,5).map(t=><div key={t.id} className="py-3"><p className="font-semibold text-slate-900">{t.titulo}</p><p className="mt-1 text-sm text-slate-500">{t.oportunidad_titulo}</p><p className={"mt-1 text-xs "+(new Date(t.vence_at).getTime()<Date.now()?"font-semibold text-amber-700":"text-slate-500")}>{formatFollowUp(t.vence_at,t.fecha_sin_hora)}{new Date(t.vence_at).getTime()<Date.now()?" · Vencida":""}</p></div>)}{metrics&&!metrics.agenda.counts.pendientes&&<div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center"><p className="font-semibold">Estás al día</p><p className="mt-1 text-sm text-slate-500">Programa tu próximo seguimiento cuando lo necesites.</p></div>}</div></section>
+   </div></>}
+   {section==="actividades"&&<div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Agenda comercial</h2><button type="button" disabled={readOnly} onClick={()=>openDialog("followup")} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">+ Programar seguimiento</button></div>}
+   {(section==="actividades"||filter||requested==="trabajo")&&<div id="agenda" className="scroll-mt-24"><FollowUpAgenda businessId={negocio!.id} revision={agendaRevision} initialFilter={filter} saving={saving||readOnly} onToggle={t=>void toggleTask(t)}/></div>}
    <CrmModal open={dialog==="followup"} title="Programar seguimiento" description="Crea una tarea vinculada a una oportunidad." onClose={()=>setDialog(null)} busy={saving} alert={error} backdropDismiss={{dirty:taskTitle!==""||taskDue!==""||taskOpp!==""}}>
     <FollowUpForm businessId={negocio!.id} saving={saving||readOnly} taskTitle={taskTitle} setTaskTitle={setTaskTitle} taskDue={taskDue} setTaskDue={setTaskDue} taskOpp={taskOpp} setTaskOpp={setTaskOpp} onCreate={addTask}/>
    </CrmModal>
@@ -318,7 +321,7 @@ function NegocioCRMContent(){
     {label:"Valor en negociación",count:metrics?money(stages.filter(s=>s!=="ganado"&&s!=="perdido").reduce((n,s)=>n+Number(metrics.amounts[s]||0),0)):"—",detail:"Monto estimado total"},
     {label:"Ganadas",count:metrics?.counts.ganado||0,detail:metrics?"Monto estimado: "+money(Number(metrics.amounts.ganado||0)):"Sin datos actualizados"},
     {label:"Perdidas",count:metrics?.counts.perdido||0,detail:"Oportunidades cerradas"}
-   ].map(item=><div key={item.label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-sm text-slate-500">{item.label}</p><p className="mt-2 break-words text-2xl font-semibold text-slate-900">{item.count}</p><p className="mt-2 text-xs text-slate-500">{item.detail}</p></div>)}</div>
+   ].map(item=><div key={item.label} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"><p className="text-sm text-slate-500">{item.label}</p><p className="mt-2 break-words text-2xl font-semibold text-slate-900">{item.count}</p><p className="mt-2 text-xs text-slate-500">{item.detail}</p></div>)}</div>
 
    <section className="min-w-0 space-y-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -336,11 +339,11 @@ function NegocioCRMContent(){
     <CrmModal open={dialog==="opportunity"} title="Crear oportunidad" description="Vincula una negociación a un contacto existente." onClose={()=>setDialog(null)} busy={saving} alert={error} backdropDismiss={{dirty:title!==""||contact!==(profileContact?.id??"")||amount!=="0"||createLines.length>0}}>
      <form onSubmit={addOpportunity} className="mt-5 space-y-4"><label className="block text-sm font-semibold">Título<input className={input+" mt-1"} maxLength={240} value={title} onChange={e=>setTitle(e.target.value)} required/></label>{profileContact?<p className="text-sm">Contacto: <strong>{[profileContact.nombre,profileContact.apellido].filter(Boolean).join(" ")||profileContact.empresa}</strong></p>:<ContactPicker businessId={negocio!.id} value={contact} onChange={setContact} disabled={saving}/>}<OpportunityEstimate businessId={negocio!.id} lines={createLines} setLines={setCreateLines} amount={amount} setAmount={setAmount} disabled={saving||readOnly}/><button disabled={saving||!contact} className="w-full rounded-xl bg-emerald-700 px-4 py-3 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">Crear oportunidad</button>{!contactCount&&<p className="text-sm text-amber-700">Necesitas un contacto registrado para crear oportunidades.</p>}</form>
     </CrmModal>
-  {editing&&<div className="fixed inset-0 z-[90] flex items-start justify-center overflow-y-auto bg-(--pos-overlay-color)/60 p-4 pt-10" role="presentation"
+  {editing&&<div className="crm-drawer-overlay fixed inset-0 z-[90] flex justify-end bg-(--pos-overlay-color)/60" role="presentation"
    onPointerDown={e=>{opportunityBackdropReleased.current=false;opportunityBackdrop.current=e.isPrimary&&e.button===0&&e.target===e.currentTarget?e.pointerId:null;}}
    onPointerUp={e=>{opportunityBackdropReleased.current=opportunityBackdrop.current===e.pointerId&&e.target===e.currentTarget;opportunityBackdrop.current=null;}}
    onPointerCancel={()=>{opportunityBackdrop.current=null;opportunityBackdropReleased.current=false;}}
-   onClick={e=>{const outside=opportunityBackdropReleased.current;opportunityBackdropReleased.current=false;opportunityBackdrop.current=null;if(outside&&e.target===e.currentTarget)closeOpportunityFromBackdrop(e.currentTarget);}}><div role="dialog" aria-modal="true" aria-label="Editar oportunidad" className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-2xl"><div className="flex flex-wrap items-start justify-between gap-3">
+   onClick={e=>{const outside=opportunityBackdropReleased.current;opportunityBackdropReleased.current=false;opportunityBackdrop.current=null;if(outside&&e.target===e.currentTarget)closeOpportunityFromBackdrop(e.currentTarget);}}><div role="dialog" aria-modal="true" aria-label="Editar oportunidad" className="crm-drawer w-full max-w-3xl overflow-y-auto overscroll-contain border-l border-slate-200 bg-white p-4 shadow-2xl sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3">
    <h2 className="min-w-0 basis-full text-xl font-bold leading-snug sm:flex-1">
     {renaming ? <textarea autoFocus rows={1} form="crm-edit-opportunity" aria-label="Nombre de la oportunidad"
       required maxLength={240} value={editTitle} onChange={e=>setEditTitle(e.target.value.replace(/[\r\n]+/g," "))}
@@ -355,7 +358,7 @@ function NegocioCRMContent(){
     <button type="button" aria-label="Eliminar oportunidad" title="Eliminar oportunidad" disabled={saving||readOnly} onClick={()=>void deleteOpportunity()} className="inline-flex shrink-0 items-center justify-center rounded-xl border border-red-200 p-2.5 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-50"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6m4-6v6"/></svg></button>
     <div className="relative">
      <select aria-label="Etapa de la oportunidad" form="crm-edit-opportunity" disabled={saving||readOnly} className="appearance-none rounded-xl border bg-white pl-3 pr-9 py-2 text-sm font-semibold" value={editStage} onChange={e=>setEditStage(e.target.value as CRMStage)}>
-     {stages.map(s=><option key={s} value={s}>{s.charAt(0).toUpperCase()+s.slice(1)}</option>)}
+     {stages.map(s=><option key={s} value={s}>{CRM_STAGE_NAMES[s as CRMStage]}</option>)}
     </select>
      <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -mt-1.5 h-2 w-2 rotate-45 border-b-2 border-r-2" />
     </div>

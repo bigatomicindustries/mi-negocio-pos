@@ -313,3 +313,50 @@ html:has(#comparador-planes[open]) {
 :root :where(main, dialog) h1 { font-size: 1.75rem; line-height: 1.25; font-weight: 600; }
 :root :where(main, dialog) :is(h2, h3) { font-size: 1.125rem; line-height: 1.4; font-weight: 600; }
 :root :where(button, a[class*="bg-"], a[class*="border-"]):is(.font-medium, .font-semibold, .font-bold) { font-weight: 500; }
+
+/* CRM: scoped semantic accents, compact tabs, drawers and activity timeline. */
+:root {
+ --crm-tab-accent:#047857;
+ --crm-tab-hover:#ecfdf5;
+ --crm-stage-new:#64748b;
+ --crm-stage-contacted:#2563eb;
+ --crm-stage-proposal:#7c3aed;
+ --crm-stage-negotiation:#b45309;
+ --crm-stage-won:#047857;
+ --crm-stage-lost:#dc2626;
+}
+:root[data-theme="dark"] {
+ --crm-tab-accent:var(--pos-accent);
+ --crm-tab-hover:var(--pos-primary-soft);
+ --crm-stage-new:#a3aab7;
+ --crm-stage-contacted:#60a5fa;
+ --crm-stage-proposal:#c4b5fd;
+ --crm-stage-negotiation:#fbbf24;
+ --crm-stage-won:#4ade80;
+ --crm-stage-lost:#f87171;
+}
+.crm-tab { color:var(--color-slate-600); border-bottom:2px solid transparent; border-radius:0; }
+.crm-tab:hover { background:var(--crm-tab-hover); color:var(--crm-tab-accent); }
+.crm-tabs .crm-tab[aria-current="page"] { color:var(--crm-tab-accent); border-bottom-color:var(--crm-tab-accent); background:transparent; }
+.crm-tabs { scrollbar-width:thin; }
+[data-crm-stage="nuevo"] { --crm-stage-color:var(--crm-stage-new); }
+[data-crm-stage="contactado"] { --crm-stage-color:var(--crm-stage-contacted); }
+[data-crm-stage="propuesta"] { --crm-stage-color:var(--crm-stage-proposal); }
+[data-crm-stage="negociacion"] { --crm-stage-color:var(--crm-stage-negotiation); }
+[data-crm-stage="ganado"] { --crm-stage-color:var(--crm-stage-won); }
+[data-crm-stage="perdido"] { --crm-stage-color:var(--crm-stage-lost); }
+.crm-stage { border-top:3px solid var(--crm-stage-color,var(--crm-stage-new)); }
+.crm-stage-dot { display:inline-block; width:.55rem; height:.55rem; border-radius:50%; flex:none; background:var(--crm-stage-color,var(--crm-stage-new)); }
+.crm-stage-bar { background:var(--crm-stage-color,var(--crm-stage-new)); }
+.crm-drawer-overlay { background:rgba(15,23,42,.35); }
+:root[data-theme="dark"] .crm-drawer-overlay { background:rgba(0,0,0,.48); }
+.crm-drawer { height:100dvh; min-width:0; }
+.crm-timeline { padding-left:.65rem; }
+.crm-timeline-item { position:relative; padding-left:1.15rem; border-left:1px solid var(--color-slate-200); }
+.crm-timeline-item:before { content:""; position:absolute; left:-.29rem; top:1.05rem; width:.55rem; height:.55rem; border-radius:50%; background:var(--crm-tab-accent); }
+.crm-workspace :is(input:not([type=checkbox],[type=radio]),select,textarea) { border-color:var(--color-slate-300); }
+:root[data-theme="dark"] .crm-workspace :is(input:not([type=checkbox],[type=radio]),select,textarea) { border-color:var(--pos-input-border); }
+@media (prefers-reduced-motion:no-preference) {
+ .crm-drawer { animation:crm-slide-in 180ms ease-out; }
+ @keyframes crm-slide-in { from { transform:translateX(1.5rem); opacity:.7; } to { transform:translateX(0); opacity:1; } }
+}
