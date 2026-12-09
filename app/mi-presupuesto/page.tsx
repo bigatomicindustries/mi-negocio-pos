@@ -39,6 +39,7 @@ function PersonalBudget({ owner }: { owner: string }) {
   const [day, setDay] = useState(() => localDate(new Date()).slice(0, 10));
   const [period, setPeriod] = useState<Period>("Mes");
   const [filter, setFilter] = useState<Kind | "Todos" | "Abono">("Todos");
+  const [historySearch, setHistorySearch] = useState("");
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data: Summary | null } | null>(null);
   const [monthlyResult, setMonthlyResult] = useState<{ key: string; entries: Summary["entries"] | null } | null>(null);
@@ -186,7 +187,15 @@ function PersonalBudget({ owner }: { owner: string }) {
   }
 
   const data = result?.key === key ? result.data : null;
-  const history = data?.entries.filter(entry => filter === "Todos" || (isCreditPayment(entry) ? filter === "Abono" : entry.kind === filter));
+  const normalized = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX");
+  const history = data?.entries.filter(entry => (filter === "Todos" || (isCreditPayment(entry) ? filter === "Abono" : entry.kind === filter))
+    && normalized([entry.concept, entry.category, entry.method, entry.kind, data.cards.find(card => card.id === entry.card_id)?.name, data.goals.find(goal => goal.id === entry.goal_id)?.name, isCreditPayment(entry) ? "Abono" : ""].join(" ")).includes(normalized(historySearch.trim())));
+  const historyGroups = new Map<string, NonNullable<typeof history>>();
+  for (const entry of history ?? []) {
+    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0,10);
+    const group = historyGroups.get(date) ?? [];
+    group.push(entry); historyGroups.set(date, group);
+  }
   const periodControls = <PeriodControls period={period} day={day} onPeriod={setPeriod} onDay={setDay} />;
   const loadStatus = result?.key === key
     ? <p role="alert">No se pudo cargar tu presupuesto. <button onClick={refresh}>Reintentar</button></p>
@@ -199,7 +208,7 @@ function PersonalBudget({ owner }: { owner: string }) {
           onClick={() => {
             setView(item);
             window.scrollTo({ top: 0, behavior: "instant" });
-          }}>{item}</button>)}
+          }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={item === "Inicio" ? "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" : item === "Metas" ? "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4" : item === "Tarjetas" ? "M3 5h18v14H3zM3 10h18m-14 5h4" : "M4 7h16M4 12h16M4 17h10"} /></svg>{item}</button>)}
       </nav>
     </div>
     <section className="budget-home" hidden={view !== "Inicio"} aria-labelledby="budget-summary-title">
@@ -253,15 +262,16 @@ function PersonalBudget({ owner }: { owner: string }) {
             </div>
           </dialog>
           {!data && loadStatus}
-          {data && <><div className="row"><span>Ahorro general acumulado</span><strong>{money(data.general)}</strong></div>
-          {data.goals.filter(goal => !goal.completed_at).map(goal => <div className="category goal-themed" key={goal.id} style={goalColorStyle(resolveGoalAppearance(goal).color)}><div className="row"><GoalIdentity goal={goal} /><span>{money(goal.saved)} de {money(goal.target)}</span></div>
+          {data && <><div className="budget-hero goal-hero"><div className="budget-hero-main"><span className="budget-hero-label">Ahorro general acumulado</span><strong>{money(data.general)}</strong><small>Sin asignar a una meta</small></div><div className="budget-hero-side"><span>Metas activas</span><strong>{data.goals.filter(goal => !goal.completed_at).length}</strong><small>{data.goals.filter(goal => goal.completed_at).length} completadas</small></div></div>
+          {!data.goals.some(goal => !goal.completed_at) && <div className="budget-empty"><span aria-hidden="true">◎</span><h3>Haz realidad tu próxima meta</h3><p>Define un objetivo y registra tus aportaciones para ver cómo avanzas.</p><button type="button" className="primary" onClick={openGoal} disabled={goalBusy}>Crear mi primera meta</button></div>}
+          <div className="goal-grid">{data.goals.filter(goal => !goal.completed_at).map(goal => <div className="category goal-themed" key={goal.id} style={goalColorStyle(resolveGoalAppearance(goal).color)}><div className="row"><GoalIdentity goal={goal} /><span>{money(goal.saved)} de {money(goal.target)}</span></div>
             <div className="goal-progress">
               <progress aria-label={goal.name} value={Math.min(goal.saved, goal.target)} max={goal.target} />
               {goal.saved >= goal.target && <button type="button" className="goal-check" disabled={goalBusy}
                 aria-label={`Marcar ${goal.name} como cumplida`} title="Marcar como cumplida"
                 onClick={() => completeGoal(goal.id)}><span aria-hidden="true">✓</span></button>}
             </div>
-            <small>{goal.saved >= goal.target ? "Meta alcanzada" : "Faltan " + money(goal.target - goal.saved)}</small></div>)}</>}
+            <div className="row"><small>{goal.saved >= goal.target ? "Meta alcanzada" : "Faltan " + money(goal.target - goal.saved)}</small><b>{goal.target > 0 ? Math.min(100, Math.max(0, Math.round(goal.saved / goal.target * 100))) : 0}%</b></div></div>)}</div></>}
           <p role="status">{goalNotice}</p>
         </section>
     <section className="panel goal-history" hidden={view !== "Metas"}><h2>Historial de metas</h2>
@@ -277,16 +287,20 @@ function PersonalBudget({ owner }: { owner: string }) {
         {data ? <CardsPanel owner={owner} cards={data.cards.filter(card => !card.archived_at)} onSave={refresh} today={today} /> : loadStatus}
       </section>
     </div>
-    <section className="panel" hidden={view !== "Historial"}><h2>Historial de movimientos</h2>
+    <section className="panel budget-history" hidden={view !== "Historial"}><h2>Historial de movimientos</h2>
+          <label className="history-search">Buscar movimientos<input type="search" placeholder="Concepto, categoría o tarjeta…" value={historySearch} onChange={event => setHistorySearch(event.target.value)} /></label>
           <div className="history-filters">
             <div className="choices">{(["Todos", ...kinds, "Abono"] as const).map(item => <button key={item} aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}</div>
             {periodControls}
           </div>
           {!data && loadStatus}
-          {history?.length === 0 && <p>Sin movimientos para este filtro.</p>}
-          {history?.map(entry => <MovementDetail key={entry.id} entry={entry} owner={owner}
-            category={entry.kind === "Ahorro" ? data?.goals.find(g => g.id === entry.goal_id)?.name ?? "Ahorro general" : entry.category}
-            card={data?.cards.find(card => card.id === entry.card_id)?.name} onSave={refresh} />)}
+          {history?.length === 0 && <div className="budget-empty"><span aria-hidden="true">↔</span><h3>Sin movimientos</h3><p>No hay resultados para este periodo y filtro.</p></div>}
+          {[...historyGroups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, entries]) => <section className="history-day" key={date}>
+            <h3><span>{date === today ? "Hoy · " : ""}{new Date(date + "T12:00:00").toLocaleDateString("es-MX",{day:"numeric",month:"long",year:"numeric"})}</span><small>{entries.length} {entries.length === 1 ? "movimiento" : "movimientos"}</small></h3>
+            {entries.map(entry => <MovementDetail key={entry.id} entry={entry} owner={owner}
+              category={entry.kind === "Ahorro" ? data?.goals.find(g => g.id === entry.goal_id)?.name ?? "Ahorro general" : entry.category}
+              card={data?.cards.find(card => card.id === entry.card_id)?.name} onSave={refresh} />)}
+          </section>)}
     </section>
   </main>;
 }

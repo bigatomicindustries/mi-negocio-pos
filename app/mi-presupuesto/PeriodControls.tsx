@@ -17,14 +17,12 @@ export default function PeriodControls({ period, day, onPeriod, onDay }: {
     <div className="choices" role="group" aria-label="Periodo">{periods.map(item =>
       <button type="button" key={item} aria-pressed={item === period} onClick={() => onPeriod(item)}>{item}</button>)}</div>
     <div className="reference-parts" role="group" aria-label="Fecha de referencia">
-      <label>Día<select disabled={!chooseDay} value={chooseDay ? date : ""} onChange={e => change(year, month, Number(e.target.value))}>
-        {!chooseDay && <option value="">--</option>}
+      {chooseDay && <label>Día<select value={date} onChange={e => change(year, month, Number(e.target.value))}>
         {Array.from({ length: monthLength(year, month) }, (_, i) => <option value={i+1} key={i}>{pad(i+1)}</option>)}
-      </select></label>
-      <label>Mes<select disabled={!chooseMonth} value={chooseMonth ? month : ""} onChange={e => change(year, Number(e.target.value), date)}>
-        {!chooseMonth && <option value="">--</option>}
+      </select></label>}
+      {chooseMonth && <label>Mes<select value={month} onChange={e => change(year, Number(e.target.value), date)}>
         {months.map((name,i) => <option value={i+1} key={name}>{name}</option>)}
-      </select></label>
+      </select></label>}
       <label>Año<select value={year} onChange={e => change(Number(e.target.value), month, date)}>
         {Array.from({length:41}, (_,i) => year + 20 - i).filter(y => y >= 1000 && y <= 9998).map(y => <option key={y}>{y}</option>)}
       </select></label>

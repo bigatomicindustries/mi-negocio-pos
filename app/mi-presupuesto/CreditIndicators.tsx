@@ -15,6 +15,7 @@ export default function CreditIndicators({ cards, today }: { cards: Card[]; toda
       <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={item.icon} /></svg>{item.label}</dt>
       <dd>{item.value}</dd>
       <dd className="contents"><small>{item.detail}</small></dd>
+      {item.key === "credit-ratio" && totals.utilization !== null && <div className="ratio-track" aria-hidden="true"><span style={{width: Math.max(0, Math.min(100, totals.utilization)) + "%"}} /></div>}
     </div>)}
   </dl>;
 }
