@@ -78,7 +78,7 @@ try {
       sidebar: getComputedStyle(document.querySelector(".pos-sidebar")).backgroundColor,
       root: getComputedStyle(document.documentElement).getPropertyValue("--background").trim().toLowerCase(),
     }));
-    assert.match(styles.font, /geist/i);
+    assert.match(styles.font, /inter/i);
     assert.equal(styles.numbers, "tabular-nums");
     assert.equal(styles.sidebar, theme === "light" ? "rgb(17, 27, 43)" : "rgb(19, 22, 26)");
     assert.equal(styles.root, theme === "light" ? "#f8fafc" : "#0d0f12");
@@ -112,6 +112,18 @@ try {
   await budgetPage.goto(base+"/mi-presupuesto");
   const movement = budgetPage.getByRole("button",{name:/Nuevo movimiento/});
   await movement.waitFor({timeout:45000});
+  const hero = budgetPage.getByRole("region",{name:"Disponibilidad del periodo"});
+  await hero.waitFor();
+  assert.equal(await hero.getByText("Balance de ingresos y gastos").count(),1);
+  await budgetPage.getByRole("button",{name:"Metas",exact:true}).click();
+  await budgetPage.getByRole("button",{name:"Crear mi primera meta"}).waitFor();
+  await budgetPage.getByRole("button",{name:"Tarjetas",exact:true}).click();
+  await budgetPage.getByRole("button",{name:"Agregar tarjeta",exact:true}).waitFor();
+  await budgetPage.getByRole("button",{name:"Historial",exact:true}).click();
+  await budgetPage.getByRole("searchbox",{name:"Buscar movimientos"}).fill("prueba");
+  await budgetPage.getByRole("heading",{name:"Sin movimientos",exact:true}).waitFor();
+  await budgetPage.getByRole("button",{name:"Inicio",exact:true}).click();
+  await hero.waitFor();
   const purchase = page.getByRole("button",{name:/Nueva compra/}).first();
   const ink = locator => locator.evaluate(el => {
     const css = getComputedStyle(el);
@@ -123,6 +135,8 @@ try {
       await p.waitForFunction(theme => document.documentElement.dataset.theme===theme,theme);
       await p.mouse.move(0,0);
     }
+    const heroInk = await ink(hero);
+    assert.deepEqual(heroInk,theme === "light" ? ["rgb(16, 61, 45)","rgb(255, 255, 255)"] : ["rgb(19, 58, 45)","rgb(243, 255, 248)"]);
     const normal = await ink(purchase);
     assert.equal(await budgetPage.locator(".budget .primary").count() >= 6,true);
     for (const button of await budgetPage.locator(".budget .primary").all()) {
