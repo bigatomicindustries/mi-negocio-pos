@@ -61,6 +61,7 @@ function VentaSucursal({ sucursalActiva, cargandoSucursales }: Pick<ReturnType<t
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
 const [mostrarPago, setMostrarPago] = useState(false);
+const tipoDescuentoAlAbrir = useRef<"percent" | "fixed">("percent");
 
 const [mostrarCarritoMovil, setMostrarCarritoMovil] = useState(false);
 
@@ -378,10 +379,35 @@ const efectivoInsuficiente = efectivo < total;
 // COBRAR VENTA
 // =========================
 
+function abrirCobro() {
+  tipoDescuentoAlAbrir.current = manualKind;
+  setMetodoPago("cash");
+  setEfectivoRecibido("");
+  setMostrarPago(true);
+}
+
 function cerrarCobro() {
   if (cobroEnCurso.current || pendingSale) return;
   setMostrarPago(false);
   setEfectivoRecibido("");
+}
+
+function cerrarCobroDesdeFondo() {
+  const hayCambiosPendientes =
+    metodoPago !== "cash" ||
+    efectivoRecibido !== "" ||
+    whatsappTransferencia !== "" ||
+    (puedeAdministrar && (manualValue !== "" || manualKind !== tipoDescuentoAlAbrir.current));
+  if (!pendingReady || procesandoCobro || hayCambiosPendientes) return;
+  cerrarCobro();
+}
+
+function cerrarVentaCompletada() {
+  if (!pendingReady || pendingSale || procesandoCobro || cobroEnCurso.current) return;
+  setVentaCompletada(null);
+  setEfectivoRecibido("");
+  setWhatsappTransferencia("");
+  setErrorTransferencia("");
 }
 
 async function cobrarVenta(retry = false) {
@@ -1033,11 +1059,7 @@ ${formatoDinero(item.subtotal)}`;
                     {/* COBRAR */}
 
 <button
-  onClick={() => {
-  setMetodoPago("cash");
-  setEfectivoRecibido("");
-  setMostrarPago(true);
-}}
+  onClick={abrirCobro}
   disabled={!quoteReady}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:opacity-50"
 >
@@ -1248,9 +1270,7 @@ ${formatoDinero(item.subtotal)}`;
           type="button"
           onClick={() => {
             setMostrarCarritoMovil(false);
-            setMetodoPago("cash");
-            setEfectivoRecibido("");
-            setMostrarPago(true);
+            abrirCobro();
           }}
           disabled={!quoteReady}
           className="mt-4 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:opacity-50"
@@ -1275,9 +1295,10 @@ ${formatoDinero(item.subtotal)}`;
 
 {mostrarPago && !pendingSale && pendingReady && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
-    onClick={event => { if (event.target === event.currentTarget) cerrarCobro(); }}>
+    onClick={event => { if (event.target === event.currentTarget) cerrarCobroDesdeFondo(); }}>
     <div role="dialog" aria-modal="true" aria-label="Cobrar venta"
-      className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl bg-white p-4 shadow-2xl sm:p-5">
+      className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white p-2 shadow-2xl">
+      <div className="min-h-0 overflow-y-auto overscroll-contain rounded-xl p-2 sm:p-3">
 
       <div className="mb-6">
         <p className="text-sm font-medium text-green-600">
@@ -1578,6 +1599,7 @@ ${formatoDinero(item.subtotal)}`;
 
 </div>
 
+      </div>
     </div>
   </div>
 )}
@@ -1586,8 +1608,11 @@ ${formatoDinero(item.subtotal)}`;
 {/* ========================= */}
 
 {ventaCompletada && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-    <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+    onClick={event => { if (event.target === event.currentTarget) cerrarVentaCompletada(); }}>
+    <div role="dialog" aria-modal="true" aria-label="Venta completada"
+      className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
+      <div className="min-h-0 overflow-y-auto overscroll-contain rounded-2xl p-4">
 
       {/* ÉXITO */}
       <div className="text-center">
@@ -1700,13 +1725,9 @@ ${formatoDinero(item.subtotal)}`;
       {/* BOTONES */}
       <div className="mt-6 space-y-3">
         <button
-onClick={() => {
-  setVentaCompletada(null);
-  setEfectivoRecibido("");
-  setWhatsappTransferencia("");
-  setErrorTransferencia("");
-}}
-          className="w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white transition hover:bg-green-700"
+          onClick={cerrarVentaCompletada}
+          disabled={!pendingReady || !!pendingSale || procesandoCobro}
+          className="w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Nueva venta
         </button>
@@ -1730,6 +1751,7 @@ onClick={() => {
         </button>
       </div>
 
+      </div>
     </div>
   </div>
 )}
