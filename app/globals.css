@@ -12,7 +12,7 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: Arial, Helvetica, sans-serif;
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
   --text-base: 0.875rem;
   --text-xs: 0.8125rem;
@@ -33,7 +33,7 @@ body {
   overflow-x: hidden;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-inter), Arial, Helvetica, sans-serif;
   font-size: 0.875rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
