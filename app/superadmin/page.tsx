@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import CrmModal from "@/components/crm/CrmModal";
 
 type NegocioPlataforma = {
   id: string;
@@ -20,6 +21,7 @@ export default function SuperAdminPage() {
   const {
     cargando: cargandoAuth,
     esPlatformAdmin,
+    negocio: negocioActual,
   } = useAuth();
 
   const [negocios, setNegocios] = useState<
@@ -52,6 +54,11 @@ export default function SuperAdminPage() {
     return () => { active = false; };
   }, [cargandoAuth, esPlatformAdmin]);
   const [error, setError] = useState("");
+  const [paraEliminar, setParaEliminar] = useState<NegocioPlataforma | null>(null);
+  const [confirmacionNombre, setConfirmacionNombre] = useState("");
+  const [errorEliminar, setErrorEliminar] = useState("");
+  const [eliminando, setEliminando] = useState(false);
+  const [aviso, setAviso] = useState("");
   const [actualizando, setActualizando] =
   useState<string | null>(null);
 
@@ -159,6 +166,46 @@ console.error(
   }
 }
 
+  function abrirEliminar(negocio: NegocioPlataforma) {
+    if (negocioActual?.id === negocio.id || actualizando || eliminando) return;
+    setConfirmacionNombre("");
+    setErrorEliminar("");
+    setAviso("");
+    setParaEliminar(negocio);
+  }
+
+  function cerrarEliminar() {
+    if (eliminando) return;
+    setParaEliminar(null);
+    setConfirmacionNombre("");
+    setErrorEliminar("");
+  }
+
+  async function eliminarNegocio(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!esPlatformAdmin || !paraEliminar || eliminando || confirmacionNombre !== paraEliminar.name || negocioActual?.id === paraEliminar.id) return;
+    const objetivo = paraEliminar;
+    setEliminando(true);
+    setErrorEliminar("");
+    try {
+      const { data, error: rpcError } = await supabase.rpc("delete_platform_business", {
+        target_business_id: objetivo.id,
+        confirmation_name: confirmacionNombre,
+      });
+      if (rpcError) throw rpcError;
+      if (data !== objetivo.id) throw new Error("No se pudo verificar la eliminación. Recarga antes de volver a intentar.");
+      setNegocios(actuales => actuales.filter(n => n.id !== objetivo.id));
+      setParaEliminar(null);
+      setConfirmacionNombre("");
+      setAviso(`Se eliminó el negocio "${objetivo.name}" y sus datos asociados.`);
+    } catch (err: unknown) {
+      const mensaje = err && typeof err === "object" && "message" in err ? String(err.message) : "";
+      setErrorEliminar(mensaje || "No se pudo eliminar el negocio. No se confirmó la eliminación.");
+    } finally {
+      setEliminando(false);
+    }
+  }
+
   const activos = negocios.filter(n => n.active).length;
   const visibles = negocios.filter(n => (estadoFiltro === "todos" || n.active === (estadoFiltro === "activos")) && [n.name, n.slug, n.id].some(v => v.toLocaleLowerCase("es-MX").includes(busqueda.trim().toLocaleLowerCase("es-MX"))));
   if (cargandoAuth || !esPlatformAdmin) return null;
@@ -183,6 +230,8 @@ console.error(
         <p className="mt-2 text-slate-500">
           Administra los negocios y supervisa la operación comercial.
         </p>
+
+        {aviso && <p role="status" className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">{aviso}</p>}
 
         {cargando && (
           <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -371,7 +420,7 @@ console.error(
         cambiarEstado(negocio)
       }
       disabled={
-        actualizando === negocio.id
+        Boolean(actualizando) || eliminando
       }
       className={`rounded-lg px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
         negocio.active
@@ -384,6 +433,9 @@ console.error(
         : negocio.active
           ? "Suspender"
           : "Reactivar"}
+    </button>
+    <button type="button" onClick={() => abrirEliminar(negocio)} disabled={Boolean(actualizando) || eliminando || negocioActual?.id === negocio.id} title={negocioActual?.id === negocio.id ? "No puedes eliminar tu propio negocio" : "Eliminar negocio definitivamente"} aria-label={`Eliminar ${negocio.name}`} className="inline-flex h-9 w-9 shrink-0 items-center justify-center self-center rounded-lg bg-red-600 text-white transition hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:cursor-not-allowed disabled:opacity-40">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
     </button>
   </div>
 </td>
@@ -398,6 +450,29 @@ console.error(
           </>
         )}
       </div>
+      {paraEliminar && <CrmModal
+        open={true}
+        title="Eliminar negocio definitivamente"
+        description={paraEliminar.name}
+        onClose={cerrarEliminar}
+        busy={eliminando}
+        closeLabel="Cerrar"
+      >
+        <form onSubmit={eliminarNegocio} className="space-y-4">
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
+            <p className="font-bold">Esta acción es irreversible.</p>
+            <p className="mt-2 text-sm">Se eliminarán las sucursales, productos, ventas, inventario, cajas, CRM del negocio, accesos y demás datos operativos asociados a <strong>{paraEliminar.name}</strong>. No se eliminarán las cuentas de autenticación ni sus presupuestos personales.</p>
+            <p className="mt-2 text-sm">Si existen archivos almacenados o registros de facturación o suscripciones externas pendientes de resolver, el sistema bloqueará la eliminación.</p>
+          </div>
+          {errorEliminar && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{errorEliminar}</p>}
+          <label className="block text-sm font-semibold text-slate-700" htmlFor="confirmar-negocio">Escribe exactamente <strong>{paraEliminar.name}</strong> para confirmar.</label>
+          <input id="confirmar-negocio" type="text" autoComplete="off" spellCheck={false} value={confirmacionNombre} disabled={eliminando} onChange={event => { setConfirmacionNombre(event.target.value); setErrorEliminar(""); }} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100" required />
+          <div className="flex flex-wrap justify-end gap-2">
+            <button type="button" onClick={cerrarEliminar} disabled={eliminando} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
+            <button type="submit" disabled={eliminando || confirmacionNombre !== paraEliminar.name} className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{eliminando ? "Eliminando…" : "Eliminar definitivamente"}</button>
+          </div>
+        </form>
+      </CrmModal>}
     </main>
   );
 }
