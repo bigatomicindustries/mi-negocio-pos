@@ -117,18 +117,18 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
     <button disabled={readOnly} type="button" onClick={()=>edit(null)} className="rounded-xl bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-50">+ Nuevo contacto</button>
    </header>
    {notice&&<p role="status" className="px-5 py-2 text-sm text-emerald-800">{notice}</p>}
-   <div className="hidden grid-cols-[minmax(0,1.05fr)_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.35fr)_auto] gap-3 border-b border-slate-200 bg-slate-50 px-6 py-2 text-xs font-semibold text-slate-500 lg:grid"><span>Nombre</span><span>Empresa</span><span>Teléfono</span><span>Correo</span><span className="justify-self-end">Acción</span></div>
+   <div className="hidden grid-cols-[minmax(0,1.05fr)_minmax(0,0.85fr)_minmax(0,1.35fr)_minmax(0,1.25fr)_auto] gap-3 border-b border-slate-200 bg-slate-50 px-6 py-2 text-xs font-semibold text-slate-500 lg:grid"><span>Nombre</span><span>Teléfono</span><span>Correo</span><span>Empresa</span><span className="justify-self-end">Acción</span></div>
    <div className="divide-y divide-slate-100">{visible.map(c=>{
     const fullName=[c.nombre,c.apellido].filter(Boolean).join(" ");
     const displayName=fullName||c.empresa||"Sin nombre";
     const initial=displayName.trim().charAt(0).toUpperCase();
     const phone=c.crm_contacto_medios?.find(m=>m.tipo==="telefono")?.valor;
     const email=c.crm_contacto_medios?.find(m=>m.tipo==="correo")?.valor;
-    return <button type="button" key={c.id} aria-label={"Ver / editar "+displayName} onClick={()=>edit(c)} className="grid w-full gap-2 px-4 py-3 text-left transition-colors hover:bg-slate-50 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1.25fr)_minmax(0,0.85fr)_minmax(0,1.35fr)_auto] lg:items-center lg:gap-3 lg:px-6">
+    return <button type="button" key={c.id} aria-label={"Ver / editar "+displayName} onClick={()=>edit(c)} className="grid w-full gap-2 px-4 py-3 text-left transition-colors hover:bg-slate-50 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.85fr)_minmax(0,1.35fr)_minmax(0,1.25fr)_auto] lg:items-center lg:gap-3 lg:px-6">
      <span className="flex min-w-0 items-center gap-3"><span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-lg font-bold text-emerald-800">{initial}</span><span className="min-w-0 break-words font-semibold text-slate-900">{fullName||"Sin nombre"}</span></span>
-     <span className="min-w-0 break-words text-sm text-slate-600"><span className="mr-2 text-xs font-medium text-slate-500 lg:hidden">Empresa:</span>{c.empresa||"Sin empresa"}</span>
      <span className="min-w-0 break-words text-sm text-slate-600"><span className="mr-2 text-xs font-medium text-slate-500 lg:hidden">Teléfono:</span>{phone||"Sin teléfono"}</span>
      <span className="min-w-0 break-words text-sm text-slate-600"><span className="mr-2 text-xs font-medium text-slate-500 lg:hidden">Correo:</span>{email||"Sin correo"}</span>
+     <span className="min-w-0 break-words text-sm text-slate-600"><span className="mr-2 text-xs font-medium text-slate-500 lg:hidden">Empresa:</span>{c.empresa||"Sin empresa"}</span>
      <span className="justify-self-start whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 lg:justify-self-end">Ver perfil</span>
     </button>;
    })}{listLoading&&<p className="px-6 py-8 text-sm text-slate-500">Cargando contactos…</p>}{listError&&<div role="alert" className="px-6 py-8 text-sm text-red-700">{listError} <button type="button" onClick={()=>setRevision(v=>v+1)} className="underline">Reintentar</button></div>}{!listLoading&&!listError&&!visible.length&&<p className="px-6 py-8 text-sm text-slate-500">No se encontraron contactos.</p>}</div>
