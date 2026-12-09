@@ -491,6 +491,7 @@ async function cobrarVenta(retry = false) {
     }
 
     setVentaCompletada({
+      id: data.sale_id,
       created_at: data.created_at,
       user_name: perfil?.full_name ?? null,
       user_role: perfil?.role ?? null,

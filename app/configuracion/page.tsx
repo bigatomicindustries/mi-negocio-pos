@@ -6,6 +6,7 @@ import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { isBusinessPlan } from "@/lib/branch-plan";
 import PaymentSettings from "./pagos/PaymentSettings";
+import ReceiptSettingsModal from "./tickets/ReceiptSettingsModal";
 
 import { nextTheme, normalizeTheme, selectTheme, subscribeTheme, themeLabels } from "@/lib/pos-theme";
 
@@ -15,6 +16,7 @@ const icons = {
   users:"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-4M16 3a4 4 0 0 1 0 8",
   device:"M6 2h12v20H6zM10 18h4",
   plan:"M3 5h18v14H3zM3 10h18M7 15h4",
+  receipt:"M5 3l2 2 3-2 2 2 2-2 3 2 2-2v18l-2-2-3 2-2-2-2 2-3-2-2 2zM9 9h6M9 13h6",
   bank:"M3 9h18L12 3 3 9ZM5 11v7m5-7v7m4-7v7m5-7v7M3 21h18"
 } as const;
 function Icon({name}:{name:keyof typeof icons}) {
@@ -50,6 +52,7 @@ export default function ConfiguracionPage() {
   const [branchPlan,setBranchPlan] = useState<{id:string;allowed:boolean}|null>(null);
   const [planError,setPlanError] = useState(false);
   const [paymentsOpen,setPaymentsOpen] = useState(false);
+  const [receiptOpen,setReceiptOpen] = useState(false);
   const [paymentNotice,setPaymentNotice] = useState("");
   useEffect(() => {
     let active = true;
@@ -81,6 +84,7 @@ export default function ConfiguracionPage() {
       <section aria-labelledby="settings-ops"><h2 id="settings-ops" className="mb-4 text-lg font-semibold text-slate-900">Operación y pagos</h2>
         <div className={settingsGrid}>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={() => {setPaymentNotice("");setPaymentsOpen(true);}}><CardBody icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/></button>
+          <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={()=>{setPaymentNotice("");setReceiptOpen(true);}}><CardBody icon="receipt" title="Tickets de venta" description="Personaliza la información y el formato de impresión de tus tickets."/></button>
         </div>
       </section>
       <section aria-labelledby="settings-appearance">
@@ -89,6 +93,7 @@ export default function ConfiguracionPage() {
       </section>
       {admin && <section aria-labelledby="settings-plan"><h2 id="settings-plan" className="mb-4 text-lg font-semibold text-slate-900">Suscripción</h2><div className={settingsGrid}><SettingsCard href="/plan" icon="plan" title="Plan y uso" description="Consulta tu suscripción, límites y uso de recursos."/></div></section>}
     </div>
+    {receiptOpen && <ReceiptSettingsModal key={negocio?.id} onClose={message=>{setReceiptOpen(false);if(message)setPaymentNotice(message);}}/>}
     {paymentsOpen && <PaymentSettings key={negocio?.id} modal onClose={message => {setPaymentsOpen(false);if(message) setPaymentNotice(message);}}/>}
   </main>;
 }

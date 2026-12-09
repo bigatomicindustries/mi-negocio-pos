@@ -74,6 +74,24 @@ BEGIN
   SELECT id INTO STRICT purchase_item_id FROM public.purchase_items WHERE purchase_items.purchase_id=operational.purchase_id;
   sale_payload := jsonb_build_array(jsonb_build_object('product_id',product,'quantity',10));
   SET LOCAL ROLE authenticated;
+  INSERT INTO public.business_receipt_settings(business_id,commercial_name,address,phone,paper_mm)
+    VALUES (b,'QA ticket original','General address','5551234567',58);
+  INSERT INTO public.branch_receipt_settings(branch_id,address) VALUES (br,'Branch address');
+  BEGIN
+    INSERT INTO public.business_receipt_settings(business_id,commercial_name) VALUES (other_b,'Foreign');
+    RAISE EXCEPTION 'QA: foreign receipt settings accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claim.sub',cashier::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+  ASSERT NOT EXISTS (SELECT 1 FROM public.business_receipt_settings), 'cashier cannot read settings';
+  BEGIN
+    INSERT INTO public.business_receipt_settings(business_id,commercial_name) VALUES (b,'Cashier');
+    RAISE EXCEPTION 'QA: cashier receipt settings accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  PERFORM set_config('request.jwt.claim.sub',u::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
   sale_result := public.create_pos_sale_with_promotions(sale_payload,200,'cash',br,150,NULL,NULL,operation_id);
   replay := public.create_pos_sale_with_promotions(sale_payload,200,'cash',br,150,NULL,NULL,operation_id);
   ASSERT replay=sale_result, 'sale replay response';
@@ -87,6 +105,19 @@ BEGIN
   ASSERT (SELECT count(*) FROM public.sales WHERE business_id=b AND client_operation_id=operation_id)=1, 'one sale per operation';
   ASSERT (SELECT total FROM public.sales WHERE id=sale_id)=150, 'sale total';
   ASSERT (SELECT change_due FROM public.sales WHERE id=sale_id)=50, 'cash change';
+  ASSERT (SELECT receipt_snapshot->>'commercial_name' FROM public.sales WHERE id=sale_id)='QA ticket original', 'persisted commercial name';
+  ASSERT (SELECT receipt_snapshot->>'address' FROM public.sales WHERE id=sale_id)='Branch address', 'branch override';
+  ASSERT (SELECT receipt_snapshot->>'phone' FROM public.sales WHERE id=sale_id)='5551234567', 'general phone inherited';
+  ASSERT (SELECT receipt_snapshot->>'paper_mm' FROM public.sales WHERE id=sale_id)='58', 'thermal paper width';
+  ASSERT (SELECT receipt_snapshot->>'cashier_name' FROM public.sales WHERE id=sale_id)='QA admin', 'persisted employee';
+  UPDATE public.business_receipt_settings SET commercial_name='New QA name' WHERE business_id=b;
+  ASSERT (SELECT receipt_snapshot->>'commercial_name' FROM public.sales WHERE id=sale_id)='QA ticket original', 'historical ticket unchanged';
+  BEGIN
+    UPDATE public.sales SET receipt_snapshot='{}' WHERE id=sale_id;
+    RAISE EXCEPTION 'QA: receipt snapshot mutation accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN
+    ASSERT SQLERRM='No se puede modificar el ticket histórico', SQLERRM;
+  END;
   ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=90, 'sale stock / replay';
   SELECT id INTO STRICT sale_item_id FROM public.sale_items WHERE sale_items.sale_id=operational.sale_id;
   ASSERT (SELECT sale_unit FROM public.sale_items WHERE id=sale_item_id)='piece', 'persisted ticket unit';
