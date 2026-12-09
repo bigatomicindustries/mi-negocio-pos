@@ -356,6 +356,7 @@ export default function ContactosPage() {
           title={selected ? nombre(selected) : "Nuevo contacto"}
           description={selected ? (selected.empresa || "Contacto") + " · Ficha comercial" : "Ficha de contacto · Directorio interno"}
           onClose={cancelEditing}
+          backdropDismiss={{ dirty: hasChanges, preserveLayout: true }}
           closeLabel={editMode ? "Cancelar" : "Cerrar"}
           actions={editMode && hasChanges ? <button
             type="button"
