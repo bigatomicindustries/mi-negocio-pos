@@ -52,6 +52,56 @@ function Bars({title,subtitle,points,format=fmt,variant="green",secondaryLabel,p
   </Panel>;
 }
 
+function GrowthChart({points,loading}: {points:{label:string;value:number|null}[];loading:boolean}) {
+  const title = "Crecimiento de Mi Negocio";
+  const known = points.some(point => point.value != null);
+  const total = points.reduce((sum, point) => sum + (point.value ?? 0), 0);
+  const peak = Math.max(1, ...points.map(point => point.value ?? 0));
+  // Integer ticks for counts; always use a zero baseline.
+  const magnitude = 10 ** Math.floor(Math.log10(Math.max(1, peak / 4)));
+  const step = [1, 2, 5, 10].map(n => n * magnitude).find(n => n >= peak / 4) ?? magnitude * 10;
+  const top = Math.ceil(peak / step) * step;
+  const ticks = Array.from({length: top / step + 1}, (_, i) => i * step);
+  const gridColumns = `repeat(${Math.max(1, points.length)}, minmax(0, 1fr))`;
+
+  return <Panel title={title} subtitle="Altas registradas · últimos 6 meses">
+    {!known ? <p className={styles.empty} role="status">{loading ? "Consultando altas…" : "Aún no hay datos disponibles."}</p> : <>
+      <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className={styles.detail}>{points.some(p => p.value == null) ? "Total de altas disponibles" : "Total de altas"}</p>
+          <p className={styles.value + " " + styles.green}>{fmt(total)}</p>
+        </div>
+        <div className={styles.detail + " flex items-center gap-1.5"}><i className={styles.greenDot} aria-hidden="true"/> Nuevos negocios</div>
+      </div>
+      <div className="mt-7" role="group" aria-label="Altas mensuales de negocios">
+        <div className="grid gap-x-2" style={{gridTemplateColumns:"2rem minmax(0, 1fr)"}}>
+          <div className="relative" style={{height:"8rem"}} aria-hidden="true">
+            {ticks.map(tick => <span key={tick} className="absolute right-0 translate-y-1/2 text-right text-xs tabular-nums" style={{bottom:(tick / top * 100) + "%",color:"var(--exec-muted)"}}>{fmt(tick)}</span>)}
+          </div>
+          <div className="relative" style={{height:"8rem"}}>
+            <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+              {ticks.map(tick => <div key={tick} className="absolute inset-x-0 border-t" style={{bottom:(tick / top * 100) + "%",borderColor:"var(--exec-border)",borderStyle:tick === 0 ? "solid" : "dashed"}}/>)}
+            </div>
+            <div className="absolute inset-0 grid gap-1 sm:gap-2" style={{gridTemplateColumns:gridColumns}}>
+              {points.map((point, i) => <div key={i} className="relative flex justify-center" role="img" aria-label={point.label + ": " + (point.value == null ? "sin datos" : fmt(point.value) + " altas")} title={point.label + ": " + fmt(point.value)}>
+                <div className="absolute bottom-0 w-3/5 max-w-12" style={{height:((point.value ?? 0) / top * 100) + "%"}}>
+                  {point.value != null && point.value > 0 && <div className="h-full w-full rounded-t-md" style={{background:"var(--exec-green)"}}/>}
+                  {point.value === 0 && <span className="absolute inset-x-0 bottom-0 border-t-2" style={{borderColor:"var(--exec-muted)",opacity:0.4}}/>}
+                  <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 text-xs font-semibold tabular-nums" style={{color:(point.value ?? 0) > 0 ? "var(--exec-green)" : "var(--exec-muted)"}} aria-hidden="true">{fmt(point.value)}</span>
+                </div>
+              </div>)}
+            </div>
+          </div>
+          <div aria-hidden="true"/>
+          <div className="mt-2 grid gap-1 sm:gap-2" style={{gridTemplateColumns:gridColumns}} aria-hidden="true">
+            {points.map((point,i) => <span key={i} className="text-center text-xs capitalize" style={{color:"var(--exec-muted)"}}>{point.label}</span>)}
+          </div>
+        </div>
+      </div>
+    </>}
+  </Panel>;
+}
+
 export default function ExecutiveDashboard({mode="home",businesses,active,revision=0,onRefresh}: {mode?:"home"|"analytics";businesses?:number;active?:number;revision?:number;onRefresh?:()=>void}) {
   const [data,setData]=useState<Summary|null>(null);
   const [loading,setLoading]=useState(true);
@@ -113,7 +163,7 @@ export default function ExecutiveDashboard({mode="home",businesses,active,revisi
         <Kpi label="Prospectos abiertos" value={shown(d?.openProspects)} detail={d?fmt(d.captured30)+" captados en 30 días":"Captación en 30 días"} href="/superadmin/prospectos"/>
       </div>
       <div className={styles.homeOverview}>
-        <Bars title="Crecimiento de MyBusiness" subtitle="Altas registradas · últimos 6 meses" points={monthlyPoints("registrations")}/>
+        <GrowthChart points={monthlyPoints("registrations")} loading={loading}/>
         <Panel title="Centro de alertas" subtitle="Cobranza, vencimientos y actividad">
           {!d?<p className={styles.empty}>{loading?"Consultando alertas…":"Alertas no disponibles"}</p>:relevant.length===0?<div className={styles.allClear}><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><strong>Sin alertas pendientes registradas</strong><span>Pagos, vencimientos y actividad sin alertas.</span></div>:<div className={styles.alerts}>{relevant.map(a=><Link key={a.label} href={a.href}><span>{a.label}</span><strong className={styles.amber}>{fmt(a.value)}</strong></Link>)}</div>}
           <details className={styles.info}><summary>Alcance de las alertas</summary><p>Inactividad: negocios activos con más de 30 días sin venta ni inicio de sesión registrado. Soporte e incidencias aún no tienen fuente de datos.</p></details>
