@@ -460,6 +460,7 @@ console.error(
         description={paraEliminar.name}
         onClose={cerrarEliminar}
         busy={eliminando}
+        backdropDismiss={{ dirty: false, preserveLayout: true }}
         closeLabel="Cerrar"
       >
         <form onSubmit={eliminarNegocio} className="space-y-4">
@@ -470,7 +471,7 @@ console.error(
           </div>
           {errorEliminar && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{errorEliminar}</p>}
           <label className="block text-sm font-semibold text-slate-700" htmlFor="confirmar-negocio">Escribe exactamente <strong>{paraEliminar.name}</strong> para confirmar.</label>
-          <input id="confirmar-negocio" type="text" autoComplete="off" spellCheck={false} value={confirmacionNombre} disabled={eliminando} onChange={event => { setConfirmacionNombre(event.target.value); setErrorEliminar(""); }} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100" required />
+          <input id="confirmar-negocio" type="text" autoComplete="off" spellCheck={false} value={confirmacionNombre} disabled={eliminando} onChange={event => { setConfirmacionNombre(event.target.value); setErrorEliminar(""); }} className="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-red-600" required />
           <div className="flex flex-wrap justify-end gap-2">
             <button type="button" onClick={cerrarEliminar} disabled={eliminando} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cancelar</button>
             <button type="submit" disabled={eliminando || confirmacionNombre !== paraEliminar.name} className="rounded-xl bg-red-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50">{eliminando ? "Eliminando…" : "Eliminar todo definitivamente"}</button>

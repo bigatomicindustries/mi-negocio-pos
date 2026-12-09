@@ -16,7 +16,7 @@ type CrmModalProps = {
   alert?: ReactNode;
   busy?: boolean;
   size?: "md" | "lg" | "drawer";
-  backdropDismiss?: { dirty: boolean };
+  backdropDismiss?: { dirty: boolean; preserveLayout?: boolean };
 };
 
 const focusableSelector =
@@ -149,7 +149,7 @@ export default function CrmModal({
             {alert}
           </div>
         )}
-        <div className={"min-h-0 space-y-6 overflow-y-auto overscroll-contain " + (backdropDismiss
+        <div className={"min-h-0 space-y-6 overflow-y-auto overscroll-contain " + (backdropDismiss && !backdropDismiss.preserveLayout
           ? "m-2 rounded-2xl px-3 py-3 sm:px-5 sm:py-4 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500"
           : "px-5 py-5 sm:px-7 sm:py-6")}>
           {children}
