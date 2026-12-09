@@ -172,7 +172,7 @@ export default function BudgetDashboard({ entries, cards, period, day, monthlyEn
         strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={metric.icon} /></svg>
         {metric.label}</dt>
       <dd>{money(totals[metric.key])}
-      {metric.key === "available" && <span className="sr-only">Solo movimientos en efectivo y tarjetas de débito identificadas.</span>}</dd>
+      </dd>
     </div>)}</dl>
     <MonthlyIndicators entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
     <div className="budget-charts">
