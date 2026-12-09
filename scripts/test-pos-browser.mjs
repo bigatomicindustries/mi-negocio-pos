@@ -17,6 +17,11 @@ const session = { access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."+claims+"
 const makePurchase = (id, number) => ({id,number,supplier_id:null,subtotal:10,total:10,status:"completed",notes:null,created_at:"2026-01-01T12:00:00Z"});
 const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCEL"),makePurchase("10000000-0000-4000-8000-000000000006","QA-CLOSED")];
 const cancellations = [];
+const budgetEntries = [160,400,140].map((amount,i) => {
+  const day = new Date(); day.setDate(day.getDate() + i - 2);
+  const date = [day.getFullYear(),String(day.getMonth()+1).padStart(2,"0"),String(day.getDate()).padStart(2,"0")].join("-");
+  return {id:"qa-budget-"+i,kind:"Gasto",amount,category:"Alimentos",occurred_at:date+"T12:00:00Z",date_only:date,concept:"QA gasto",method:"Efectivo",card_id:null,goal_id:null};
+});
 const browser = await chromium.launch({headless:true});
 try {
   const guest = await browser.newContext();
@@ -46,7 +51,7 @@ try {
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
-    if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:[],goals:[],general:0,cash_available:0});
+    if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
     if(path==="/rest/v1/branch_inventory") return list([{stock:2,product:{id:product,name:"QA product",barcode:null,sale_price:15}}]);
     if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
@@ -153,6 +158,27 @@ try {
     await budgetPage.getByRole("button",{name:"Metas",exact:true}).click();
     await checkHero(budgetPage.locator(".goal-hero"));
     await budgetPage.getByRole("button",{name:"Inicio",exact:true}).click();
+    await budgetPage.mouse.move(0,0);
+    const chart = budgetPage.locator(".daily-spending");
+    const columns = chart.locator(".daily-column");
+    await columns.last().waitFor();
+    assert.equal(await columns.count(),7);
+    const bar = chart.locator(".daily-bar").last();
+    const peak = chart.locator(".daily-peak");
+    const insight = chart.locator(".daily-insight");
+    assert.equal((await ink(bar))[0],"rgb(120, 147, 172)");
+    assert.equal((await ink(peak))[0],theme === "light" ? "rgb(51, 65, 85)" : "rgb(196, 214, 232)");
+    assert.equal(await chart.locator(".daily-average-line").evaluate(el=>getComputedStyle(el).borderTopColor),theme === "light" ? "rgb(100, 116, 139)" : "rgb(148, 163, 184)");
+    assert.equal(await bar.evaluate(el=>getComputedStyle(el).outlineColor),theme === "light" ? "rgb(30, 86, 123)" : "rgb(164, 200, 234)");
+    assert.equal(await bar.evaluate(el=>getComputedStyle(el).animationName),"none");
+    await columns.nth(5).hover();
+    assert.match(await insight.innerText(),/\$400\.00/);
+    assert.match(await insight.innerText(),/\$300\.00 por encima del promedio/);
+    await columns.nth(6).focus();
+    assert.match(await insight.innerText(),/\$140\.00/);
+    assert.equal(await columns.nth(6).getAttribute("aria-pressed"),"true");
+    await columns.nth(0).click();
+    assert.match(await insight.innerText(),/\$100\.00 por debajo del promedio/);
     await budgetPage.mouse.move(0,0);
     const normal = await ink(purchase);
     assert.equal(await budgetPage.locator(".budget .primary").count() >= 6,true);

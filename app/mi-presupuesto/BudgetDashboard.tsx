@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { compareCashFlow, dailySpending, localDate, money, monthlyIndicators, summarize, type Card, type Entry, type Period } from "./budget";
 
 const categoryColors: Record<string, string> = {
@@ -113,6 +114,11 @@ function DailySpendingChart({ entries, today, loading, onRetry }: {
 }) {
   const dateLabel = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" });
   const info = entries === null ? null : dailySpending(entries, today);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const selected = info?.days.find(day => day.date === selectedDate) ?? info?.days.find(day => day.date === today);
+  const difference = selected && info ? Math.round((selected.amount - info.average) * 100) / 100 : 0;
+  const differenceLabel = difference === 0 ? "Igual al promedio diario" : money(Math.abs(difference)) + (difference > 0 ? " por encima del promedio" : " por debajo del promedio");
+  const fullDate = (date: string) => new Date(date + "T12:00:00").toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" });
   const peak = info?.peak ?? 0;
   const rawStep = (peak || 100) * 1.15 / 3;
   const magnitude = 10 ** Math.floor(Math.log10(rawStep));
@@ -130,23 +136,34 @@ function DailySpendingChart({ entries, today, loading, onRetry }: {
         <div><dt>Día con mayor gasto</dt><dd>{money(info.peak)}</dd><dd className="contents"><small>{peaks.length ? peaks.map(d => d.date === today ? "Hoy" : dateLabel(d.date)).join(" · ") : "Sin gastos registrados"}</small></dd></div>
       </dl>
       <div className="daily-scroll" tabIndex={0} role="region" aria-label="Gráfica de gastos de los últimos siete días">
-        <div className="daily-plot" aria-hidden="true">
-          <div className="daily-axis">{[ceiling, step * 2, step, 0].map(n => <span key={n}>{axisAmount.format(n)}</span>)}</div>
+        <div className="daily-plot">
+          <div className="daily-axis" aria-hidden="true">{[ceiling, step * 2, step, 0].map(n => <span key={n}>{axisAmount.format(n)}</span>)}</div>
           <div className="daily-columns">
             {info.days.map(d => {
               const height = d.amount / ceiling * 100;
               const date = new Date(d.date + "T12:00:00");
-              return <div className="daily-column" key={d.date}>
-                <i className={`daily-bar${d.isPeak ? " daily-peak" : ""}${d.date === today ? " daily-current" : ""}`} style={{ height: height + "%" }} title={dateLabel(d.date) + " · " + money(d.amount)} />
-                <span className="daily-amount" style={{ bottom: height + "%" }} title={money(d.amount)}>{axisAmount.format(d.amount)}</span>
-                <span className={`daily-date${d.date === today ? " daily-date-today" : ""}`}>{d.date === today ? "Hoy" : date.toLocaleDateString("es-MX", { weekday: "short" })}<small>{dateLabel(d.date)}</small></span>
-              </div>;
+              const delta = Math.round((d.amount - info.average) * 100) / 100;
+              const comparison = delta === 0 ? "Igual al promedio diario" : money(Math.abs(delta)) + (delta > 0 ? " por encima del promedio" : " por debajo del promedio");
+              return <button type="button" className="daily-column" key={d.date}
+                aria-label={fullDate(d.date) + ": " + money(d.amount) + ". " + comparison + (d.isPeak ? ". Mayor gasto" : "") + (d.date === today ? ". Hoy" : "")}
+                aria-pressed={selected?.date === d.date}
+                onPointerEnter={event => { if (event.pointerType === "mouse" || event.pointerType === "pen") setSelectedDate(d.date); }}
+                onFocus={() => setSelectedDate(d.date)} onClick={() => setSelectedDate(d.date)}>
+                <i aria-hidden="true" className={`daily-bar${d.isPeak ? " daily-peak" : ""}${d.date === today ? " daily-current" : ""}${d.amount === 0 ? " daily-zero" : ""}`} style={{ height: height + "%" }} />
+                <span aria-hidden="true" className="daily-amount" style={{ bottom: height + "%" }}>{axisAmount.format(d.amount)}</span>
+                <span aria-hidden="true" className={`daily-date${d.date === today ? " daily-date-today" : ""}`}>{d.date === today ? "Hoy" : date.toLocaleDateString("es-MX", { weekday: "short" })}<small>{dateLabel(d.date)}</small></span>
+              </button>;
             })}
-            {info.average > 0 && <div className="daily-average-line" style={{ bottom: info.average / ceiling * 100 + "%" }} />}
+            {info.average > 0 && <div aria-hidden="true" className="daily-average-line" style={{ bottom: info.average / ceiling * 100 + "%" }} />}
           </div>
         </div>
       </div>
       <div className="daily-legend"><span><i />Gasto diario</span><span><i className="daily-peak-key" />Mayor gasto</span><span><i className="daily-average-key" />Promedio diario</span></div>
+      {selected && <div className="daily-insight" aria-label="Detalle del día seleccionado">
+        <div><span className="daily-insight-label">{fullDate(selected.date)}{selected.date === today ? " · Hoy" : ""}{selected.isPeak ? " · Mayor gasto" : ""}</span><strong>{money(selected.amount)}</strong></div>
+        <p>{differenceLabel}</p>
+      </div>}
+      <p className="daily-hint">Selecciona una barra para consultar su detalle.</p>
       <table className="sr-only">
         <caption className="sr-only">Gastos diarios en pesos mexicanos</caption>
         <thead><tr><th scope="col">Fecha</th><th scope="col">Gasto</th></tr></thead>
