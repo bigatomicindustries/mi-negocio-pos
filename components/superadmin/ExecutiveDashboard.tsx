@@ -102,6 +102,59 @@ function GrowthChart({points,loading}: {points:{label:string;value:number|null}[
   </Panel>;
 }
 
+function AlertIcon({kind}: {kind:"payments"|"expiry"|"activity"|"check"|"warning"|"info"|"arrow"}) {
+  const paths = {
+    payments: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></>,
+    expiry: <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M12 13v3l2 1"/></>,
+    activity: <path d="M3 12h4l3-7 4 14 3-7h4"/>,
+    check: <path d="m5 12 4 4L19 6"/>,
+    warning: <><path d="M10.3 4.5 2.8 18a1.5 1.5 0 0 0 1.3 2.2h15.8a1.5 1.5 0 0 0 1.3-2.2L13.7 4.5a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4m0 3h.01"/></>,
+    info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></>,
+    arrow: <path d="m9 18 6-6-6-6"/>,
+  };
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">{paths[kind]}</svg>;
+}
+
+function AlertCenter({data,loading}: {data:Summary|null;loading:boolean}) {
+  const alerts = [
+    {kind:"payments" as const,label:"Cobranza",detail:"Pagos pendientes o vencidos",value:data?.paymentDue,href:"/superadmin/suscripciones"},
+    {kind:"expiry" as const,label:"Vencimientos",detail:"Suscripciones por vencer · 7 días",value:data?.expiring,href:"/superadmin/suscripciones"},
+    {kind:"activity" as const,label:"Actividad",detail:"Negocios sin actividad · 30 días",value:data?.inactive,href:"/superadmin/analitica?tab=actividad"},
+  ];
+  const flagged = alerts.filter(a => (a.value ?? 0) > 0).length;
+  const complete = alerts.every(a => a.value != null);
+  const clear = complete && flagged === 0;
+  const accent = flagged > 0 ? "var(--exec-amber)" : clear ? "var(--exec-green)" : "var(--exec-muted)";
+  const status = flagged > 0 ? "Hay alertas por revisar" : clear ? "Sin alertas pendientes" : loading ? "Consultando alertas…" : "Alertas no disponibles";
+  const description = flagged > 0 ? flagged + (flagged === 1 ? " categoría requiere atención." : " categorías requieren atención.") + (!complete ? " Hay datos sin consultar." : "") : clear ? "Las tres categorías están al día." : loading ? "Cargando los indicadores de seguimiento." : "No se pudieron verificar todas las categorías.";
+  return <Panel title="Centro de alertas" subtitle="Cobranza, vencimientos y actividad">
+    <div className="mt-3 flex items-center gap-3 rounded-xl border px-3 py-3" role="status" style={{borderColor:"var(--exec-border)",background:clear ? "var(--exec-hover)" : "var(--exec-track)"}}>
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" style={{background:"var(--exec-surface)",color:accent}}><AlertIcon kind={flagged > 0 ? "warning" : clear ? "check" : "info"}/></div>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold" style={{color:accent}}>{status}</p>
+        <p className={styles.detail}>{description}</p>
+      </div>
+    </div>
+    <ul className="mt-3 overflow-hidden rounded-xl border" style={{borderColor:"var(--exec-border)"}}>
+      {alerts.map((a,i) => <li key={a.kind} style={i > 0 ? {borderTop:"1px solid var(--exec-border)"} : undefined}>
+        <Link href={a.href} className="flex items-center gap-2.5 px-3 py-2.5 transition-colors hover:bg-[var(--exec-hover)] focus-visible:outline-2 focus-visible:-outline-offset-2" style={{outlineColor:"var(--exec-green)"}}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{background:"var(--exec-track)",color:"var(--exec-muted)"}}><AlertIcon kind={a.kind}/></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">{a.label}</span>
+            <span className={"block "+styles.detail}>{a.detail}</span>
+          </span>
+          <span className="min-w-7 shrink-0 rounded-md px-2 py-1 text-center text-sm font-semibold tabular-nums" style={{color:a.value == null ? "var(--exec-muted)" : a.value > 0 ? "var(--exec-amber)" : "var(--exec-green)",background:"var(--exec-track)"}} aria-label={a.value == null ? "Sin datos" : fmt(a.value)+" alertas"}>{fmt(a.value)}</span>
+          <span style={{color:"var(--exec-muted)"}}><AlertIcon kind="arrow"/></span>
+        </Link>
+      </li>)}
+    </ul>
+    <details className={"mt-3 "+styles.info}>
+      <summary className="font-medium">Alcance de las alertas</summary>
+      <p>Inactividad: negocios activos con más de 30 días sin venta ni inicio de sesión registrado. Soporte e incidencias aún no tienen fuente de datos.</p>
+    </details>
+  </Panel>;
+}
+
 export default function ExecutiveDashboard({mode="home",businesses,active,revision=0,onRefresh}: {mode?:"home"|"analytics";businesses?:number;active?:number;revision?:number;onRefresh?:()=>void}) {
   const [data,setData]=useState<Summary|null>(null);
   const [loading,setLoading]=useState(true);
@@ -145,8 +198,6 @@ export default function ExecutiveDashboard({mode="home",businesses,active,revisi
     return [...groups.values()].sort((a,b)=>a.day.localeCompare(b.day)).map(s=>({label:dayLabel(s.day),value:s[key]}));
   };
   const tracked=d?dateLabel(d.trackingSince):"la activación";
-  const alerts=[{label:"Pagos pendientes o vencidos",value:d?.paymentDue,href:"/superadmin/suscripciones"},{label:"Suscripciones por vencer · 7 días",value:d?.expiring,href:"/superadmin/suscripciones"},{label:"Negocios sin actividad · 30 días",value:d?.inactive,href:"/superadmin/analitica?tab=actividad"}];
-  const relevant=alerts.filter(a=>(a.value??0)>0);
   useEffect(()=>{if(mode==="analytics"&&typeof window!=="undefined"){const requested=new URLSearchParams(window.location.search).get("tab");if(requested==="actividad"||requested==="crecimiento"||requested==="finanzas")setTab(requested);}},[mode]);
   const refreshButton=<button type="button" title="Actualizar métricas" aria-label="Actualizar métricas" disabled={loading} onClick={()=>{setRefresh(v=>v+1);onRefresh?.();}} className={styles.refresh}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 11a8 8 0 1 0-2.3 6M20 4v7h-7"/></svg></button>;
   return <div className={styles.dashboard}>
@@ -164,10 +215,7 @@ export default function ExecutiveDashboard({mode="home",businesses,active,revisi
       </div>
       <div className={styles.homeOverview}>
         <GrowthChart points={monthlyPoints("registrations")} loading={loading}/>
-        <Panel title="Centro de alertas" subtitle="Cobranza, vencimientos y actividad">
-          {!d?<p className={styles.empty}>{loading?"Consultando alertas…":"Alertas no disponibles"}</p>:relevant.length===0?<div className={styles.allClear}><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><strong>Sin alertas pendientes registradas</strong><span>Pagos, vencimientos y actividad sin alertas.</span></div>:<div className={styles.alerts}>{relevant.map(a=><Link key={a.label} href={a.href}><span>{a.label}</span><strong className={styles.amber}>{fmt(a.value)}</strong></Link>)}</div>}
-          <details className={styles.info}><summary>Alcance de las alertas</summary><p>Inactividad: negocios activos con más de 30 días sin venta ni inicio de sesión registrado. Soporte e incidencias aún no tienen fuente de datos.</p></details>
-        </Panel>
+        <AlertCenter data={d} loading={loading}/>
       </div>
     </>:<>
       <div className={styles.analyticsToolbar}>
