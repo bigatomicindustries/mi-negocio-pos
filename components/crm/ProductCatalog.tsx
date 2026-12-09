@@ -85,6 +85,16 @@ export function OpportunityEstimate({businessId,lines,setLines,amount,setAmount,
 }){
  const {items,busy,error,reload}=useCatalog(businessId);
  const [pickerOpen,setPickerOpen]=useState(false),[query,setQuery]=useState("");
+ const [editingAmount,setEditingAmount]=useState(false);
+ function changeAmount(input:HTMLInputElement){
+  const raw=input.value.trim().replace(/^\$\s*/,"").replace(/,/g,"");
+  if(!/^\d*(?:\.\d{0,2})?$/.test(raw))return;
+  const offset=input.value.slice(0,input.selectionStart??input.value.length).replace(/[$,\s]/g,"").length;
+  const formatted=raw?"$"+groupPrice(raw):"";
+  let caret=formatted?1:0,consumed=0;
+  while(caret<formatted.length&&consumed<offset){if(formatted[caret]!==",")consumed++;caret++;}
+  input.value=formatted;input.setSelectionRange(caret,caret);setAmount(raw);
+ }
  const pickerRef=useRef<HTMLDivElement>(null);
  const triggerRef=useRef<HTMLButtonElement>(null);
  const searchRef=useRef<HTMLInputElement>(null);
@@ -123,7 +133,7 @@ export function OpportunityEstimate({businessId,lines,setLines,amount,setAmount,
      </ul>
     </div>}
    </div>
-   <label className="block text-sm font-semibold">Valor estimado (MXN)<input type="number" min="0" step="0.01" required readOnly={lines.length>0} disabled={disabled} value={amount} onChange={e=>setAmount(e.target.value)} className={field+" read-only:bg-slate-50"}/></label>
+   <label className="block text-sm font-semibold">Valor estimado (MXN)<input type="text" inputMode="decimal" required pattern={"\\$?(?:[0-9,]+(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})"} placeholder="$0.00" readOnly={lines.length>0} disabled={disabled} value={amount!==""?(!editingAmount||lines.length>0)&&Number.isFinite(Number(amount))?money(Number(amount)):"$"+groupPrice(amount):""} onFocus={()=>setEditingAmount(true)} onBlur={()=>setEditingAmount(false)} onChange={e=>changeAmount(e.currentTarget)} className={field+" read-only:bg-slate-50 tabular-nums"}/></label>
   </div>
   {error&&<p role="alert">{error} <button type="button" className="underline" onClick={reload}>Reintentar</button></p>}
   {!busy&&!error&&!items.some(i=>i.activo)&&<p className="text-xs text-slate-600">Añade productos o servicios en la pestaña Catálogo para seleccionarlos aquí.</p>}
