@@ -103,9 +103,25 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
    if(medio.tipo==="telefono"&&(digits.length<7||digits.length>15)){setError("Cada teléfono debe tener entre 7 y 15 dígitos.");return;}
   }
   pendingSave.current=true;setSaving(true);setError("");setNotice("");
-  try{const {error:err}=await supabase.rpc("crm_guardar_contacto_con_medios",{p_fuente:selected?.fuente||null,p_contacto_id:selected?.id||null,p_nombre:form.nombre,p_apellido:form.apellido,p_empresa:form.empresa,p_direccion:form.direccion,p_notas:form.notas,p_medios:medios,p_expected_updated_at:selected?.updated_at||null});
+  try{const {data:contactId,error:err}=await supabase.rpc("crm_guardar_contacto_con_medios",{p_fuente:selected?.fuente||null,p_contacto_id:selected?.id||null,p_nombre:form.nombre,p_apellido:form.apellido,p_empresa:form.empresa,p_direccion:form.direccion,p_notas:form.notas,p_medios:medios,p_expected_updated_at:selected?.updated_at||null});
   if(err){setError(err.code==="23505"?"El correo o teléfono está repetido en este negocio. No se guardaron cambios.":err.message);setSaving(false);return;}
-  setOpen(false);setEditMode(false);setNotice(selected?"Contacto actualizado.":"Contacto creado.");setRevision(v=>v+1);await onSaved();}catch{setError("No se pudo confirmar el guardado. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{pendingSave.current=false;setSaving(false);}
+  if(typeof contactId!=="string"||!contactId){setError("No se confirmó el guardado. Actualiza el directorio antes de reintentar.");return;}
+  const created=!selected;
+  let message=created?"Contacto creado.":"Contacto actualizado.";
+  if(created){
+   try{
+    const r=await supabase.from("crm_contactos").select("id,nombre,apellido,empresa,direccion,notas,fuente,updated_at,crm_contacto_medios(tipo,valor,etiqueta,posicion)").eq("id",contactId).eq("business_id",businessId).eq("ambito","negocio").is("archivado_at",null).single();
+    if(r.error||!r.data)throw r.error||new Error("Contacto no disponible");
+    const saved:Contact={...r.data,crm_contacto_medios:[...(r.data.crm_contacto_medios||[])].sort((a,b)=>a.posicion-b.posicion)};
+    edit(saved);
+   }catch{
+    setOpen(false);setEditMode(false);
+    message="Contacto creado. No se pudo abrir su ficha automáticamente; puedes abrirla desde el directorio.";
+   }
+  }else{setOpen(false);setEditMode(false);}
+  setNotice(message);setRevision(v=>v+1);
+  try{await onSaved();}catch{setNotice(message+" Actualiza la página para consultar los indicadores.");}
+  }catch{setError("No se pudo confirmar el guardado. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{pendingSave.current=false;setSaving(false);}
  }
  return <section className="space-y-5">
   <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
