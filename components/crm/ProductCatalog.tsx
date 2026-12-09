@@ -74,28 +74,61 @@ function useCatalog(businessId:string){
  return {items,busy,error,addItem,reload:()=>setRevision(v=>v+1)};
 }
 
+function OpportunityPrice({price,rate}:{price:number;rate?:number}){
+ const final=Number(price);
+ const base=rate!==undefined&&[0,8,16].includes(rate)?convertPrice(final.toFixed(2),rate,"precio"):"";
+ return <span className="inline-flex max-w-full flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums"><span className="font-semibold text-slate-900">{money(final)}</span>{base!==""&&<span className="text-[11px] font-normal text-slate-500" title={"Calculado con la tasa de IVA actual del catálogo ("+rate+"%)"}>{money(Number(base))} sin IVA</span>}</span>;
+}
+
 export function OpportunityEstimate({businessId,lines,setLines,amount,setAmount,disabled,original=[]}:{
  businessId:string;lines:CatalogLine[];setLines:(lines:CatalogLine[])=>void;amount:string;setAmount:(s:string)=>void;disabled:boolean;original?:CatalogLine[];
 }){
  const {items,busy,error,reload}=useCatalog(businessId);
+ const [pickerOpen,setPickerOpen]=useState(false),[query,setQuery]=useState("");
+ const pickerRef=useRef<HTMLDivElement>(null);
+ const triggerRef=useRef<HTMLButtonElement>(null);
+ const searchRef=useRef<HTMLInputElement>(null);
+ const pickerDisabled=disabled||busy||!!error;
+ const available=items.filter(i=>i.activo&&!lines.some(l=>l.id===i.id));
+ const filtered=available.filter(i=>[i.nombre,i.sku,i.marca,i.modelo].filter(Boolean).join(" ").toLocaleLowerCase("es").includes(query.trim().toLocaleLowerCase("es")));
+ useEffect(()=>{
+  if(!pickerOpen||pickerDisabled)return;
+  searchRef.current?.focus();
+  function outside(e:PointerEvent){if(e.target instanceof Node&&!pickerRef.current?.contains(e.target))setPickerOpen(false);}
+  document.addEventListener("pointerdown",outside);
+  return ()=>document.removeEventListener("pointerdown",outside);
+ },[pickerOpen,pickerDisabled]);
  function change(next:CatalogLine[]){setLines(next);setAmount(String(catalogTotal(next)));}
+ function choose(item:Item){
+  if(pickerDisabled||lines.some(l=>l.id===item.id))return;
+  const snapshot=original.find(line=>line.id===item.id);
+  change([...lines,{id:item.id,nombre:snapshot?.nombre??item.nombre,precio:snapshot?.precio??item.precio,cantidad:1}]);
+  setPickerOpen(false);triggerRef.current?.focus();
+ }
  return <div className="space-y-3">
-  <div className="grid gap-3 sm:grid-cols-2">
-   <label className="block text-sm font-semibold">Productos o servicios de interés
-    <select value="" disabled={disabled||busy||!!error} className={field} onChange={e=>{
-     const item=items.find(i=>i.id===e.target.value);
-     if(!item)return;
-     const snapshot=original.find(line=>line.id===item.id);
-     change([...lines,{id:item.id,nombre:snapshot?.nombre??item.nombre,precio:snapshot?.precio??item.precio,cantidad:1}]);
-    }}><option value="">{busy?"Cargando catálogo…":"Agregar del catálogo"}</option>
-    {items.filter(i=>i.activo&&!lines.some(l=>l.id===i.id)).map(i=><option key={i.id} value={i.id}>{i.nombre}{i.sku?" · "+i.sku:""} · {money(original.find(line=>line.id===i.id)?.precio??i.precio)}</option>)}</select>
-   </label>
+  <div className="grid items-start gap-3 sm:grid-cols-2">
+   <div ref={pickerRef} className="min-w-0" onBlur={e=>{if(e.relatedTarget&&!e.currentTarget.contains(e.relatedTarget))setPickerOpen(false);}} onKeyDown={e=>{if(e.key==="Escape"&&pickerOpen){e.preventDefault();e.stopPropagation();setPickerOpen(false);triggerRef.current?.focus();}}}>
+    <span className="block text-sm font-semibold">Productos o servicios de interés</span>
+    <button ref={triggerRef} type="button" disabled={pickerDisabled} aria-label="Agregar productos o servicios del catálogo" aria-expanded={pickerOpen&&!pickerDisabled} className={field+" flex items-center justify-between gap-2 text-left"} onClick={()=>{setQuery("");setPickerOpen(v=>!v);}}>
+     <span>{busy?"Cargando catálogo…":"Agregar del catálogo"}</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
+    {pickerOpen&&!pickerDisabled&&<div className="mt-1 rounded-xl border border-slate-200 bg-white p-2 shadow-lg">
+     <input ref={searchRef} type="search" aria-label="Buscar producto o servicio" placeholder="Buscar en el catálogo…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();if(filtered.length===1)choose(filtered[0]);}}} className={field+" !mt-0"}/>
+     <ul aria-label="Productos y servicios disponibles" className="mt-2 max-h-64 divide-y divide-slate-100 overflow-y-auto overscroll-contain">
+      {filtered.map(item=><li key={item.id}><button type="button" onClick={()=>choose(item)} className="block w-full rounded-lg px-2 py-2 text-left text-sm hover:bg-emerald-50 focus-visible:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600">
+       <span className="block break-words font-medium">{item.nombre}{item.sku&&<span className="font-normal text-slate-500"> · {item.sku}</span>}</span>
+       <OpportunityPrice price={original.find(line=>line.id===item.id)?.precio??item.precio} rate={item.iva_tasa}/>
+      </button></li>)}
+      {!filtered.length&&<li className="px-2 py-3 text-xs text-slate-500">{available.length?"Sin coincidencias.":"No hay más productos o servicios disponibles."}</li>}
+     </ul>
+    </div>}
+   </div>
    <label className="block text-sm font-semibold">Valor estimado (MXN)<input type="number" min="0" step="0.01" required readOnly={lines.length>0} disabled={disabled} value={amount} onChange={e=>setAmount(e.target.value)} className={field+" read-only:bg-slate-50"}/></label>
   </div>
   {error&&<p role="alert">{error} <button type="button" className="underline" onClick={reload}>Reintentar</button></p>}
   {!busy&&!error&&!items.some(i=>i.activo)&&<p className="text-xs text-slate-600">Añade productos o servicios en la pestaña Catálogo para seleccionarlos aquí.</p>}
   {lines.map((line,index)=><div key={line.id} className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-3">
-   <div className="min-w-36 flex-1"><strong className="block text-sm">{line.nombre}</strong><span className="text-xs">{money(line.precio)} por unidad</span></div>
+   <div className="min-w-36 flex-1"><strong className="block text-sm">{line.nombre}</strong><div className="text-xs"><OpportunityPrice price={line.precio} rate={items.find(item=>item.id===line.id)?.iva_tasa}/> <span className="text-slate-500">por unidad</span></div></div>
    <label className="text-xs">Cantidad<input type="number" min="1" max="2147483647" step="1" required disabled={disabled} value={line.cantidad||""} className={field+" max-w-24"} onChange={e=>change(lines.map((l,i)=>i===index?{...l,cantidad:Number(e.target.value)}:l))}/></label>
    <span className="py-2 text-sm font-semibold">{money(catalogTotal([line]))}</span>
    <button type="button" disabled={disabled} aria-label={"Quitar "+line.nombre} className={btn} onClick={()=>change(lines.filter(l=>l.id!==line.id))}>Quitar</button>
