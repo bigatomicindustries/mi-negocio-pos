@@ -113,18 +113,18 @@ begin
     'conversion',case when n_captured>0 then round(n_converted*100.0/n_captured,2) end,
     'sales30',n_sales,'salesVolume30',volume,'churn',churn,
     'months',(select coalesce(jsonb_agg(jsonb_build_object(
-       'month',m.month::date,
+       'month',m.month_start::date,
        'registrations',coalesce(e.registrations,0),
        'deletions',coalesce(d.deletions,0),
-       'cancellations',case when (m.month+interval '1 month')::date>tracked_day then coalesce(e.cancellations,0) end,
+       'cancellations',case when (m.month_start+interval '1 month')::date>tracked_day then coalesce(e.cancellations,0) end,
        'sales',coalesce(s.sales,0),
        'income',coalesce(i.income,0)
-     ) order by m.month),'[]'::jsonb)
-     from generate_series(date_trunc('month',today::timestamp)-interval '5 months',date_trunc('month',today::timestamp),interval '1 month') m(month)
-     left join (select date_trunc('month',day::timestamp) month,sum(registrations) registrations,sum(cancellations) cancellations from platform_admin_private.executive_daily_events where day>=date_trunc('month',today::timestamp)-interval '5 months' group by 1) e on e.month=m.month
-     left join (select date_trunc('month',deleted_at at time zone 'America/Mexico_City') month,count(*) deletions from platform_admin_private.business_deletions group by 1) d on d.month=m.month
-     left join (select date_trunc('month',created_at at time zone 'America/Mexico_City') month,count(*) sales from public.sales where created_at>=((date_trunc('month',today::timestamp)-interval '5 months') at time zone 'America/Mexico_City') group by 1) s on s.month=m.month
-     left join (select date_trunc('month',provider_updated_at at time zone 'America/Mexico_City') month,sum(amount_cents::numeric/100) income from public.billing_invoices where currency='MXN' and payment_status='approved' and provider_updated_at>=((date_trunc('month',today::timestamp)-interval '5 months') at time zone 'America/Mexico_City') group by 1) i on i.month=m.month),
+     ) order by m.month_start),'[]'::jsonb)
+     from generate_series(date_trunc('month',today::timestamp)-interval '5 months',date_trunc('month',today::timestamp),interval '1 month') m(month_start)
+     left join (select date_trunc('month',day::timestamp) as month_start,sum(registrations) registrations,sum(cancellations) cancellations from platform_admin_private.executive_daily_events where day>=date_trunc('month',today::timestamp)-interval '5 months' group by 1) e on e.month_start=m.month_start
+     left join (select date_trunc('month',deleted_at at time zone 'America/Mexico_City') as month_start,count(*) deletions from platform_admin_private.business_deletions group by 1) d on d.month_start=m.month_start
+     left join (select date_trunc('month',created_at at time zone 'America/Mexico_City') as month_start,count(*) sales from public.sales where created_at>=((date_trunc('month',today::timestamp)-interval '5 months') at time zone 'America/Mexico_City') group by 1) s on s.month_start=m.month_start
+     left join (select date_trunc('month',provider_updated_at at time zone 'America/Mexico_City') as month_start,sum(amount_cents::numeric/100) income from public.billing_invoices where currency='MXN' and payment_status='approved' and provider_updated_at>=((date_trunc('month',today::timestamp)-interval '5 months') at time zone 'America/Mexico_City') group by 1) i on i.month_start=m.month_start),
     'snapshots',(select coalesce(jsonb_agg(jsonb_build_object('day',day,'businesses',businesses,'mrr',round(mrr,2)) order by day),'[]'::jsonb) from platform_admin_private.executive_daily_snapshots where day>=today-89)
   ) into result;
   return result;
