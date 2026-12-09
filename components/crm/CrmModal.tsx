@@ -15,7 +15,7 @@ type CrmModalProps = {
   afterCloseActions?: ReactNode;
   alert?: ReactNode;
   busy?: boolean;
-  size?: "md" | "lg" | "drawer";
+  size?: "sm" | "md" | "lg" | "drawer";
   backdropDismiss?: { dirty: boolean; preserveLayout?: boolean };
 };
 
@@ -129,7 +129,7 @@ export default function CrmModal({
         tabIndex={-1}
         className={
           "flex w-full flex-col overflow-hidden bg-white text-slate-900 shadow-2xl ring-1 ring-slate-200 " +
-          (size === "drawer" ? "h-[100dvh] max-w-3xl sm:rounded-l-2xl" : "max-h-[90dvh] rounded-3xl " + (size === "lg" ? "max-w-4xl" : "max-w-3xl"))
+          (size === "drawer" ? "h-[100dvh] max-w-3xl sm:rounded-l-2xl" : "max-h-[90dvh] rounded-3xl " + (size === "lg" ? "max-w-4xl" : size === "sm" ? "max-w-xl" : "max-w-3xl"))
         }
       >
         <header className="flex shrink-0 flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 sm:px-7 sm:py-5">
