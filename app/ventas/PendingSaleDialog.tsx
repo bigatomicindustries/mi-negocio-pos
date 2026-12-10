@@ -1,8 +1,8 @@
 import type { PendingWebSale } from "@/lib/pendingWebSale";
 
-type Props = { pendingSale: PendingWebSale; procesandoCobro: boolean; onRetry: () => void; formatoDinero: (cantidad: number) => string };
+type Props = { pendingSale: PendingWebSale; procesandoCobro: boolean; onRetry: () => void; formatoDinero: (cantidad: number) => string; onExit?: () => void };
 
-export default function PendingSaleDialog({ pendingSale, procesandoCobro, onRetry, formatoDinero }: Props) {
+export default function PendingSaleDialog({ pendingSale, procesandoCobro, onRetry, formatoDinero, onExit }: Props) {
   return (
           <div role="alertdialog" aria-modal="true" aria-label="Venta por confirmar" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
             <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
@@ -14,6 +14,7 @@ export default function PendingSaleDialog({ pendingSale, procesandoCobro, onRetr
                 className="mt-4 w-full rounded-xl bg-green-600 px-4 py-3 font-semibold text-white disabled:opacity-50">
                 {procesandoCobro ? "Confirmando…" : "Reintentar confirmación"}
               </button>
+              {onExit && <button type="button" disabled={procesandoCobro} onClick={onExit} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-medium disabled:opacity-50">Volver al panel (conservar operación pendiente)</button>}
             </div>
           </div>
   );

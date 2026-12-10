@@ -712,7 +712,7 @@ ${formatoDinero(item.subtotal)}`;
           </div>
         )}
         {pendingReady && pendingSale && (
-          <PendingSaleDialog pendingSale={pendingSale} procesandoCobro={procesandoCobro} onRetry={() => void cobrarVenta(true)} formatoDinero={formatoDinero} />
+          <PendingSaleDialog pendingSale={pendingSale} procesandoCobro={procesandoCobro} onRetry={() => void cobrarVenta(true)} formatoDinero={formatoDinero} onExit={onRequestClose ? () => { if (!cobroEnCurso.current && !procesandoCobro) onRequestClose(); } : undefined} />
         )}
 
         {/* CONTENIDO */}

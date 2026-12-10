@@ -82,6 +82,15 @@ try {
   assert.equal(new URL(salePage.url()).pathname,"/");
   await quickSale.getByRole("button",{name:"Cerrar nueva venta"}).click();
   await quickSale.waitFor({state:"detached"});
+  await launcher.click();
+  await quickSale.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  const closeSale=quickSale.getByRole("button",{name:"Cerrar nueva venta"});
+  salePage.once("dialog", dialog => dialog.dismiss());
+  await closeSale.click();
+  assert.equal(await quickSale.isVisible(),true);
+  salePage.once("dialog", dialog => dialog.accept());
+  await closeSale.click();
+  await quickSale.waitFor({state:"detached"});
   assert.equal(new URL(salePage.url()).pathname,"/");
   await salePage.setViewportSize({width:1280,height:900});
   assert.equal(await launcher.getAttribute("href"),"/ventas");
