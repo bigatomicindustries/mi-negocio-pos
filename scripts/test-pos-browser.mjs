@@ -261,7 +261,7 @@ try {
   const saleReturn=historyPage.getByRole("dialog",{name:"Registrar devolución",exact:true});
   await saleReturn.locator('input[type="number"]').fill("1");
   await saleReturn.getByRole("button",{name:"Continuar",exact:true}).click();
-  const confirmReturn=historyPage.getByRole("dialog",{name:"Confirmar devolución",exact:true});
+  const confirmReturn=historyPage.getByRole("dialog",{name:"Revisa antes de continuar",exact:true});
   await confirmReturn.locator("textarea").fill("QA refactor");
   historyPage.once("dialog",dialog=>dialog.accept());
   await confirmReturn.getByRole("button",{name:"Confirmar devolución",exact:true}).click();
