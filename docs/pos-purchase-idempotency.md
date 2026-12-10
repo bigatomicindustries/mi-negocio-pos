@@ -1,0 +1,7 @@
+# Compras web idempotentes
+
+La versión web guarda en localStorage una única operación pendiente por negocio/usuario, con UUID, folio, sucursal y solicitud exacta (incluida caja). Se persiste antes de llamar RPC. El bloqueo Web Locks evita crear dos pendientes simultáneas entre pestañas; un navegador sin Web Locks no inicia operaciones nuevas. Ante respuesta perdida, recarga o cambio de sucursal se muestra confirmación pendiente. Reintentar no usa el formulario ni la caja actual. No hay opción de borrar una operación incierta. Un error de almacenamiento impide un nuevo envío. Si el usuario borra los datos del navegador, debe consultar el historial antes de repetir. No deduplica operaciones distintas creadas intencionadamente en dispositivos diferentes.
+
+PostgreSQL serializa UUID por negocio con advisory lock de transacción, guarda respuesta original (incluso rechazo definitivo) en tabla privada con RLS, verifica usuario, rol, sucursal y solicitud exacta. Reintentos confirmados no vuelven a tocar inventario, costo ni caja; pueden recuperar el resultado tras cierre de caja. Rechazos conocidos revierten la subtransacción y se guardan como respuesta terminal. Errores inciertos mantienen pendiente. Firmas antiguas se conservan durante despliegue, sin idempotencia si se usan directamente. No se modifican registros históricos.
+
+Pruebas: suite operacional con rollback, carreras concurrentes de compra/devolución en CI, persistencia local y navegador con pérdida simulada de respuesta.

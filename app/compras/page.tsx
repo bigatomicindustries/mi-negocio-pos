@@ -2,7 +2,8 @@
 import { fetchAllPages } from "@/lib/pagination";
 
 import ActionIcon from "@/components/ActionIcon";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,savePendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
@@ -14,6 +15,8 @@ import PurchasesTable from "./PurchasesTable";
 export default function ComprasPage() {
 const {
   puedeAdministrar,
+  negocio,
+  perfil,
   cargando,
   sucursalActiva,
   cargandoSucursales,
@@ -101,6 +104,73 @@ const [reembolsoACaja, setReembolsoACaja] =
 
 const [notasDevolucion, setNotasDevolucion] =
   useState("");
+
+const pendingKey=negocio?.id&&perfil?.id?pendingPurchaseKey(negocio.id,perfil.id):null;
+const [pendingState,setPendingState]=useState<{key:string;operation:PendingPurchase|null;error:string}|null>(null);
+const [pendingBusy,setPendingBusy]=useState(false);
+const [confirmation,setConfirmation]=useState("");
+const operationInFlight=useRef(false);
+const scopeRef=useRef(pendingKey);
+scopeRef.current=pendingKey;
+const pendingReady=!!pendingKey&&pendingState?.key===pendingKey&&!pendingState.error;
+const pending= pendingState?.key===pendingKey?pendingState.operation:null;
+const storageError=pendingState?.key===pendingKey?pendingState.error:"";
+const blocked=!pendingReady||!!pending||pendingBusy;
+useEffect(()=>{
+  if(!pendingKey||cargando||!puedeAdministrar)return;
+  const key=pendingKey;
+  function sync(){
+    try{const operation=readPendingPurchase(window.localStorage,key);
+      setPendingState({key,operation,error:""});
+      if(operation){setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
+    }catch(e){setPendingState({key,operation:null,error:e instanceof Error?e.message:"No se pudo acceder al almacenamiento local."});}
+  }
+  const storage=(e:StorageEvent)=>{if(e.key===key||e.key===null)sync();};
+  sync();window.addEventListener("storage",storage);window.addEventListener("focus",sync);
+  return ()=>{window.removeEventListener("storage",storage);window.removeEventListener("focus",sync);};
+},[pendingKey,cargando,puedeAdministrar]);
+async function submitPurchaseOperation(candidate:PendingPurchase|null){
+  if(!pendingKey||!pendingReady||!puedeAdministrar||operationInFlight.current)return;
+  const key=pendingKey;
+  operationInFlight.current=true;setPendingBusy(true);setGuardando(candidate?.kind==="purchase");setRegistrandoDevolucion(candidate?.kind==="return");setError("");setConfirmation("");
+  const current=()=>scopeRef.current===key;
+  const run=async()=>{
+    let op=readPendingPurchase(window.localStorage,key);
+    if(candidate&&op){
+      if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setCompraSeleccionada(null);setError("Ya existe una operación pendiente. Confírmala antes de registrar otra.");}
+      return;
+    }
+    if(!op){
+      if(!candidate){if(current())setPendingState({key,operation:null,error:""});return;}
+      savePendingPurchase(window.localStorage,key,candidate);op=candidate;
+    }
+    if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
+    const {data,error}=op.kind==="purchase"?await supabase.rpc("register_purchase",op.args):await supabase.rpc("register_purchase_return",op.args);
+    if(error)throw new Error("No se pudo confirmar la operación. Reintenta el mismo folio; no registres otra compra ni devolución.");
+    const receipt=confirmPurchaseReceipt(data,op);
+    clearPendingPurchase(window.localStorage,key,op.args.p_client_operation_id);
+    if(current()){
+      setPendingState({key,operation:null,error:""});setItemsCompra([]);setBusqueda("");setNotas("");setProveedorId("");setPagarDesdeCaja(false);
+      setItemsDevolucion([]);setNotasDevolucion("");setReembolsoACaja(false);setItemsDetalle([]);
+      if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);setRevisionCompras(v=>v+1);}
+      else setError("El servidor confirmó que no se registró la operación: "+receipt.message+". Puedes corregir los datos e iniciar otra.");
+    }
+  };
+  try{
+    // Do not create a new operation without the cross-tab lock. A retry is safe by UUID.
+    if(navigator.locks)await navigator.locks.request(key,run);
+    else if(!candidate)await run();
+    else throw new Error("Este navegador no permite proteger operaciones simultáneas. Usa un navegador actualizado.");
+  }catch(e){
+    if(current()){
+      try{setPendingState({key,operation:readPendingPurchase(window.localStorage,key),error:""});}
+      catch{setPendingState({key,operation:null,error:"No se puede recuperar el almacenamiento local. Verifica el historial antes de registrar otra operación."});}
+      setError(e instanceof Error?e.message:"No se pudo confirmar la operación. Reintenta el mismo folio.");
+    }
+  }finally{
+    operationInFlight.current=false;setPendingBusy(false);setGuardando(false);setRegistrandoDevolucion(false);
+  }
+}
 
 useEffect(() => {
   if (cargando || !puedeAdministrar) return;
@@ -297,7 +367,7 @@ useEffect(() => {
 
 
 async function abrirDevolucion() {
-  if (!compraSeleccionada) return;
+  if (blocked || !compraSeleccionada) return;
 
   try {
     setCargandoDevolucion(true);
@@ -399,197 +469,15 @@ setMostrarDevolucion(true);
 }
 
 async function registrarDevolucion() {
-  if (!compraSeleccionada) return;
-
-  const itemsSeleccionados = itemsDevolucion.filter(
-    (item) => item.quantity_to_return > 0
-  );
-
-  if (itemsSeleccionados.length === 0) {
-    setError("Selecciona al menos un producto para devolver.");
-    return;
-  }
-
-  if (reembolsoACaja && !sesionCaja) {
-    setError(
-      "No hay una sesión de caja abierta para registrar el reembolso."
-    );
-    return;
-  }
-
-  try {
-    setRegistrandoDevolucion(true);
-    setError("");
-
-    // =========================
-    // GENERAR FOLIO LOCAL
-    // =========================
-
-    const ahora = new Date();
-
-    const yyyy = ahora.getFullYear();
-
-    const mm = String(
-      ahora.getMonth() + 1
-    ).padStart(2, "0");
-
-    const dd = String(
-      ahora.getDate()
-    ).padStart(2, "0");
-
-    const hh = String(
-      ahora.getHours()
-    ).padStart(2, "0");
-
-    const mi = String(
-      ahora.getMinutes()
-    ).padStart(2, "0");
-
-    const ss = String(
-      ahora.getSeconds()
-    ).padStart(2, "0");
-
-    const aleatorio = Math.floor(
-      100 + Math.random() * 900
-    );
-
-    const numeroDevolucion =
-      `D-${yyyy}${mm}${dd}-${hh}${mi}${ss}-${aleatorio}`;
-
-    // =========================
-    // PREPARAR ITEMS PARA RPC
-    // =========================
-
-    const itemsRPC = itemsSeleccionados.map(
-      (item) => ({
-        purchase_item_id: item.purchase_item_id,
-        quantity: Number(item.quantity_to_return),
-      })
-    );
-
-    // =========================
-    // REGISTRAR DEVOLUCIÓN
-    // =========================
-
-    const { data: returnId, error: rpcError } =
-      await supabase.rpc(
-        "register_purchase_return",
-        {
-          p_number: numeroDevolucion,
-          p_purchase_id: compraSeleccionada.id,
-          p_notes:
-            notasDevolucion.trim() || null,
-          p_items: itemsRPC,
-          p_cash_session_id:
-            reembolsoACaja && sesionCaja
-              ? sesionCaja.id
-              : null,
-        }
-      );
-
-    if (rpcError) throw rpcError;
-
-    console.log(
-      "Devolución registrada:",
-      returnId
-    );
-
-    // =========================
-    // ACTUALIZAR PRODUCTOS
-    // =========================
-
-// =========================
-// ACTUALIZAR PRODUCTOS
-// =========================
-
-if (!sucursalActiva) {
-  throw new Error(
-    "No hay una sucursal activa seleccionada."
-  );
-}
-
-const {
-  data: inventarioActualizado,
-  error: productosError,
-} = await fetchAllPages((from, to) => supabase
-  .from("branch_inventory")
-  .select(`
-    stock,
-    product:products!inner (
-      id,
-      name,
-      barcode,
-      sale_price
-    )
-  `)
-  .eq("branch_id", sucursalActiva.id).order("product_id").range(from, to));
-
-if (productosError) {
-  throw productosError;
-}
-
-const {
-  data: costosData,
-  error: costosError,
-} = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
-
-if (costosError) {
-  throw costosError;
-}
-
-const costosPorProducto = new Map<string, number>(
-  ((costosData ?? []) as { id: string; cost_price: number }[]).map(
-    (item: {
-      id: string;
-      cost_price: number;
-    }): [string, number] => [
-      item.id,
-      Number(item.cost_price),
-    ]
-  )
-);
-
-const productosConCosto: Producto[] =
-  (inventarioActualizado ?? [])
-    .map((item: any) => ({
-      id: item.product.id,
-      name: item.product.name,
-      barcode: item.product.barcode,
-      stock: Number(item.stock),
-      sale_price: Number(item.product.sale_price),
-      cost_price:
-        costosPorProducto.get(item.product.id) ?? 0,
-    }))
-    .sort((a, b) =>
-      a.name.localeCompare(b.name, "es")
-    );
-
-setProductos(productosConCosto);
-
-    // =========================
-    // LIMPIAR Y CERRAR
-    // =========================
-
-    setMostrarDevolucion(false);
-    setConfirmandoDevolucion(false);
-    setItemsDevolucion([]);
-    setNotasDevolucion("");
-    setReembolsoACaja(false);
-
-  } catch (error: any) {
-    console.error(
-      "Error registrando devolución:",
-      error
-    );
-
-    setError(
-      error?.message ||
-        error?.details ||
-        "No se pudo registrar la devolución."
-    );
-  } finally {
-    setRegistrandoDevolucion(false);
-  }
+  if(blocked||!compraSeleccionada||!sucursalActiva)return;
+  const items=itemsDevolucion.filter(i=>i.quantity_to_return>0).map(i=>({purchase_item_id:i.purchase_item_id,quantity:Number(i.quantity_to_return)}));
+  if(!items.length||items.some(i=>!Number.isSafeInteger(i.quantity)||i.quantity<=0)){setError("Selecciona cantidades enteras positivas para devolver.");return;}
+  if(reembolsoACaja&&!sesionCaja){setError("No hay una sesión de caja abierta para registrar el reembolso.");return;}
+  const id=crypto.randomUUID();
+  await submitPurchaseOperation({kind:"return",branchName:sucursalActiva.name,args:{
+    p_client_operation_id:id,p_number:makePurchaseNumber("return",id),p_purchase_id:compraSeleccionada.id,
+    p_notes:notasDevolucion.trim()||null,p_items:items,p_cash_session_id:reembolsoACaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
+  }});
 }
 
 async function abrirCompra(compra: Compra) {
@@ -632,6 +520,7 @@ async function abrirCompra(compra: Compra) {
 
 
 function abrirNuevaCompra() {
+  if(blocked)return;
   setBusqueda("");
   setItemsCompra([]);
   setNotas("");
@@ -643,7 +532,7 @@ function abrirNuevaCompra() {
 
 
 async function cancelarCompra() {
-  if (!compraSeleccionada || cancelandoCompra) return;
+  if (blocked || !compraSeleccionada || cancelandoCompra) return;
 
   try {
     setCancelandoCompra(true);
@@ -889,187 +778,15 @@ if (!productoId) {
 }
 
 async function registrarCompra() {
-if (cargandoSucursales) return;
-
-if (!sucursalActiva) {
-  setError("No hay una sucursal activa seleccionada.");
-  return;
-}
-  if (itemsCompra.length === 0) {
-    setError("Agrega al menos un producto.");
-    return;
-  }
-
-  if (pagarDesdeCaja && !sesionCaja) {
-  setError(
-    "No hay una sesión de caja abierta para pagar esta compra."
-  );
-  return;
-}
-
-  try {
-    setGuardando(true);
-    setError("");
-
-// Generamos el folio usando fecha y hora local
-const ahora = new Date();
-
-const yyyy = ahora.getFullYear();
-
-const mm = String(
-  ahora.getMonth() + 1
-).padStart(2, "0");
-
-const dd = String(
-  ahora.getDate()
-).padStart(2, "0");
-
-const hh = String(
-  ahora.getHours()
-).padStart(2, "0");
-
-const mi = String(
-  ahora.getMinutes()
-).padStart(2, "0");
-
-const ss = String(
-  ahora.getSeconds()
-).padStart(2, "0");
-
-const aleatorio = Math.floor(
-  100 + Math.random() * 900
-);
-
-const numeroCompra =
-  `C-${yyyy}${mm}${dd}-${hh}${mi}${ss}-${aleatorio}`;
-
-    // Preparamos los productos para PostgreSQL
-    const itemsRPC = itemsCompra.map((item) => ({
-      product_id: item.product_id,
-      quantity: Number(item.quantity),
-      unit_cost: Number(item.unit_cost),
-    }));
-
-const { data: purchaseId, error: rpcError } =
-  await supabase.rpc("register_purchase", {
-    p_number: numeroCompra,
-    p_supplier_id: proveedorId || null,
-    p_notes: notas.trim(),
-    p_items: itemsRPC,
-    p_cash_session_id:
-      pagarDesdeCaja && sesionCaja
-        ? sesionCaja.id
-        : null,
-    p_branch_id: sucursalActiva.id,
-  });
-
-    if (rpcError) throw rpcError;
-
-    // Recuperamos la compra recién creada
-    const { data: nuevaCompra, error: compraError } =
-      await supabase
-        .from("purchases")
-        .select(
-          `
-          id,
-          number,
-          supplier_id,
-          subtotal,
-          total,
-          status,
-          notes,
-          created_at
-          `
-        )
-        .eq("id", purchaseId)
-        .single();
-
-    if (compraError) throw compraError;
-
-    // La agregamos inmediatamente al historial
-    setCompras((actuales) => [
-      nuevaCompra,
-      ...actuales,
-    ]);
-
-// Actualizamos productos de la sucursal activa
-// porque cambió stock y costo
-
-const {
-  data: inventarioActualizado,
-  error: productosError,
-} = await fetchAllPages((from, to) => supabase
-  .from("branch_inventory")
-  .select(`
-    stock,
-    product:products!inner (
-      id,
-      name,
-      barcode,
-      sale_price
-    )
-  `)
-  .eq("branch_id", sucursalActiva.id).order("product_id").range(from, to));
-
-if (productosError) throw productosError;
-
-const {
-  data: costosData,
-  error: costosError,
-} = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
-
-if (costosError) throw costosError;
-
-const costosPorProducto = new Map<string, number>(
-  ((costosData ?? []) as { id: string; cost_price: number }[]).map(
-    (item: {
-      id: string;
-      cost_price: number;
-    }): [string, number] => [
-      item.id,
-      Number(item.cost_price),
-    ]
-  )
-);
-
-const productosConCosto: Producto[] =
-  (inventarioActualizado ?? [])
-    .map((item: any) => ({
-      id: item.product.id,
-      name: item.product.name,
-      barcode: item.product.barcode,
-      stock: Number(item.stock),
-      sale_price: Number(item.product.sale_price),
-      cost_price:
-        costosPorProducto.get(item.product.id) ?? 0,
-    }))
-    .sort((a, b) =>
-      a.name.localeCompare(b.name, "es")
-    );
-
-setProductos(productosConCosto);
-
-    // Limpiamos el formulario
-    setItemsCompra([]);
-    setBusqueda("");
-    setNotas("");
-    setMostrarNuevaCompra(false);
-
-} catch (error: any) {
-  console.log("ERROR COMPLETO:", error);
-  console.log("MESSAGE:", error?.message);
-  console.log("DETAILS:", error?.details);
-  console.log("HINT:", error?.hint);
-  console.log("CODE:", error?.code);
-
-  setError(
-    error?.message ||
-      error?.details ||
-      "No se pudo registrar la compra."
-  );
-} finally {
-  setGuardando(false);
-}
+  if(blocked||cargandoSucursales||!sucursalActiva)return;
+  const items=itemsCompra.map(i=>({product_id:i.product_id,quantity:Number(i.quantity),unit_cost:Number(i.unit_cost)}));
+  if(!items.length||items.some(i=>!Number.isSafeInteger(i.quantity)||i.quantity<=0||!Number.isFinite(i.unit_cost)||i.unit_cost<0)){setError("Agrega productos con cantidades enteras positivas y costos válidos.");return;}
+  if(pagarDesdeCaja&&!sesionCaja){setError("No hay una sesión de caja abierta para pagar esta compra.");return;}
+  const id=crypto.randomUUID();
+  await submitPurchaseOperation({kind:"purchase",branchName:sucursalActiva.name,args:{
+    p_client_operation_id:id,p_number:makePurchaseNumber("purchase",id),p_supplier_id:proveedorId||null,p_notes:notas.trim()||null,
+    p_items:items,p_cash_session_id:pagarDesdeCaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
+  }});
 }
 const totalDevolucion = calcularTotalDevolucion(itemsDevolucion);
 
@@ -1120,6 +837,7 @@ return (
           <button
   type="button"
   onClick={abrirNuevaCompra}
+  disabled={blocked}
   className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700"
 >
   + Nueva compra
@@ -1127,6 +845,15 @@ return (
 
         </div>
 
+        {confirmation&&<p role="status" className="mt-6 break-words rounded-xl border border-green-200 bg-green-50 p-4 text-green-800">{confirmation}</p>}
+        {storageError&&<p role="alert" className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-800">{storageError}</p>}
+        {pending&&<section role="region" aria-label="Operación de compra pendiente" className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
+          <h2 className="font-bold">{pending.kind==="purchase"?"Compra pendiente de confirmación":"Devolución pendiente de confirmación"}</h2>
+          <p className="mt-2 break-all text-sm">Folio: {pending.args.p_number}</p>
+          <p className="text-sm">Sucursal: {pending.branchName} · {pending.args.p_items.length} partida(s)</p>
+          <p className="mt-2 text-sm">No registres una operación nueva. Se recuperará el resultado original sin repetir movimientos de inventario ni caja.</p>
+          <button type="button" disabled={pendingBusy||!pendingReady} onClick={()=>void submitPurchaseOperation(null)} className="mt-4 rounded-xl bg-amber-900 px-4 py-2 font-semibold text-white disabled:opacity-50">{pendingBusy?"Confirmando…":"Reintentar confirmación"}</button>
+        </section>}
         {/* ERROR */}
 
         {error && (
@@ -1141,7 +868,7 @@ return (
 
       </div>
 
-      {mostrarNuevaCompra && (
+      {mostrarNuevaCompra && !pending && (
   <div
     className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
     onClick={() => setMostrarNuevaCompra(false)}
@@ -1502,7 +1229,7 @@ return (
         <button
   type="button"
   onClick={registrarCompra}
-  disabled={itemsCompra.length === 0 || guardando}
+  disabled={itemsCompra.length === 0 || guardando || blocked}
   className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
 >
   {guardando
@@ -1898,7 +1625,7 @@ return (
     <button
       type="button"
       onClick={abrirDevolucion}
-      disabled={cargandoDevolucion}
+      disabled={cargandoDevolucion || blocked}
       className="w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
     >
       {cargandoDevolucion
@@ -1908,6 +1635,7 @@ return (
 
     <button
       type="button"
+      disabled={blocked}
       onClick={() => {
         setErrorCancelacion("");
         setMostrarCancelarCompra(true);
@@ -1942,7 +1670,7 @@ return (
 
 {/* MODAL DEVOLUCIÓN */}
 
-{mostrarDevolucion && compraSeleccionada && (
+{mostrarDevolucion && !pending && compraSeleccionada && (
   <div
     className="fixed inset-0 z-[85] flex items-center justify-center bg-black/50 p-4"
     onClick={() => setMostrarDevolucion(false)}
@@ -2279,7 +2007,7 @@ return (
   <div className="mt-6 grid grid-cols-2 gap-3">
     <button
       type="button"
-      disabled={registrandoDevolucion}
+      disabled={registrandoDevolucion || blocked}
       onClick={() =>
         setConfirmandoDevolucion(false)
       }

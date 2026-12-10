@@ -17,6 +17,7 @@ const session = { access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."+claims+"
 const makePurchase = (id, number) => ({id,number,supplier_id:null,subtotal:10,total:10,status:"completed",notes:null,created_at:"2026-01-01T12:00:00Z"});
 const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCEL"),makePurchase("10000000-0000-4000-8000-000000000006","QA-CLOSED")];
 const cancellations = [];
+const purchaseAttempts=[];const purchaseReceipts=new Map();
 const budgetEntries = [160,400,140].map((amount,i) => {
   const day = new Date(); day.setDate(day.getDate() + i - 2);
   const date = [day.getFullYear(),String(day.getMonth()+1).padStart(2,"0"),String(day.getDate()).padStart(2,"0")].join("-");
@@ -75,6 +76,15 @@ try {
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
       return list([{id:"10000000-0000-4000-8000-000000000007",purchase_id:url.searchParams.get("purchase_id")?.slice(3),product_id:product,name:"QA product",quantity:2,unit_cost:5,subtotal:10}]);
+    }
+    if(path==="/rest/v1/rpc/register_purchase"){
+      const args=req.postDataJSON();purchaseAttempts.push(args);
+      const existing=purchaseReceipts.get(args.p_client_operation_id);
+      if(existing){assert.deepEqual(args,existing.args);return send(existing.receipt);}
+      const receipt={status:"committed",id:"10000000-0000-4000-8000-000000000099",number:args.p_number,client_operation_id:args.p_client_operation_id};
+      purchaseReceipts.set(args.p_client_operation_id,{args,receipt});
+      purchases.push(makePurchase(receipt.id,receipt.number));
+      return send({message:"Simulated lost response",code:"XX000"},503);
     }
     if(path==="/rest/v1/rpc/cancel_purchase") {
       const id=req.postDataJSON().p_purchase_id;
@@ -211,6 +221,23 @@ try {
   await page.getByRole("button",{name:/QA-CLOSED.*Completada/s}).waitFor();
   assert.deepEqual(cancellations,[purchases[0].id,purchases[1].id]);
   console.log("PASS: browser auth guard, cancel confirmation, success, failure and preserved status");
+  await page.getByRole("button",{name:/Nueva compra/}).first().click();
+  await page.getByPlaceholder("Nombre o código de barras").fill("QA product");
+  await page.getByRole("button",{name:/QA product.*Stock actual/s}).click();
+  await page.getByRole("button",{name:"Registrar compra",exact:true}).click();
+  const pendingPurchase=page.getByRole("region",{name:"Operación de compra pendiente"});
+  await pendingPurchase.waitFor();
+  await page.getByText("No se pudo confirmar la operación.",{exact:false}).waitFor();
+  await page.reload();
+  await pendingPurchase.waitFor({timeout:45000});
+  assert.equal(await page.getByRole("button",{name:/Nueva compra/}).first().isDisabled(),true);
+  await pendingPurchase.getByRole("button",{name:"Reintentar confirmación"}).click();
+  await page.getByText("Compra registrada correctamente:",{exact:false}).waitFor();
+  assert.equal(purchaseAttempts.length,2);
+  assert.deepEqual(purchaseAttempts[0],purchaseAttempts[1]);
+  assert.equal(purchaseReceipts.size,1);
+  await pendingPurchase.waitFor({state:"hidden"});
+  console.log("PASS: lost purchase response, reload and same UUID retry");
   // Compare actual primary actions, including the budget's dialog save buttons.
   await page.emulateMedia({reducedMotion:"reduce"});
   const budgetPage = await context.newPage();
