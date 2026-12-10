@@ -15,7 +15,7 @@ type Venta = {
   total: number;
   paid_amount: number;
   change_due: number;
-  payment_method: "cash" | "card" | "transfer";
+  payment_method: "cash" | "card" | "transfer" | "payment_link";
   created_at: string;
 
   user_id: string | null;
@@ -80,6 +80,9 @@ async function cargarVentas(branchId: string) {
   }
 
   setVentas((data as Venta[]) ?? []);
+  const requested=new URLSearchParams(location.search).get("venta");
+  const target=(data as Venta[]??[]).find(v=>v.id===requested);
+  if(target)void abrirVenta(target);
   setLoading(false);
 }
 
@@ -123,7 +126,7 @@ useEffect(() => {
     const sucursalInicial =
       sucursales.find(
         (sucursal) =>
-          sucursal.id === sucursalActiva?.id
+          sucursal.id === (new URLSearchParams(location.search).get("sucursal") || sucursalActiva?.id)
       ) ??
       sucursales.find(
         (sucursal) => sucursal.is_main
@@ -323,7 +326,7 @@ async function abrirVenta(venta: Venta) {
       ? "Tarjeta"
       : venta.payment_method === "transfer"
       ? "Transferencia"
-      : "Efectivo"}
+      : venta.payment_method === "payment_link" ? "Enlace de pago" : "Efectivo"}
   </span>
 </div>
 

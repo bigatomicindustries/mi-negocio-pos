@@ -14,6 +14,8 @@ import { useAuth } from "@/context/AuthContext";
 import type { Product, CartItem, PromoQuote, PaymentSettings } from "./types";
 import { inventarioSucursal } from "./sales-inventory-service";
 import PromotionSummary from "./PromotionSummary";
+import CheckoutCard from "../enlaces-de-pago/CheckoutCard";
+import CheckoutPanel from "./CheckoutPanel";
 import PendingSaleDialog from "./PendingSaleDialog";
 
 type SaleWorkspaceProps = { onRequestClose?: () => void; onSaleCommitted?: () => void };
@@ -63,12 +65,13 @@ function VentaSucursal({ sucursalActiva, cargandoSucursales, onRequestClose, onS
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
 const [mostrarPago, setMostrarPago] = useState(false);
+const [issuedLink,setIssuedLink]=useState<{id:string;concept:string}|null>(null);
 const tipoDescuentoAlAbrir = useRef<"percent" | "fixed">("percent");
 
 const [mostrarCarritoMovil, setMostrarCarritoMovil] = useState(false);
 
 const [metodoPago, setMetodoPago] =
-  useState<"cash" | "card" | "transfer">("cash");
+  useState<"cash" | "card" | "transfer" | "payment_link">("cash");
 
 const [efectivoRecibido, setEfectivoRecibido] = useState("");
 
@@ -413,6 +416,7 @@ function cerrarVentaCompletada() {
 }
 
 async function cobrarVenta(retry = false) {
+  if (!retry && metodoPago === "payment_link") return;
   if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
   if (!retry && (cart.length === 0 || !quoteReady)) {
     alert("Espera a que se verifique el precio de la venta.");
@@ -443,7 +447,7 @@ async function cobrarVenta(retry = false) {
           p_client_operation_id: crypto.randomUUID(),
           p_items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
           p_paid_amount: metodoPago === "cash" ? efectivo : total,
-          p_payment_method: metodoPago,
+          p_payment_method: metodoPago as "cash" | "card" | "transfer",
           p_branch_id: branchId,
           p_expected_total: total,
           p_manual_kind: appliedManualKind,
@@ -1308,6 +1312,7 @@ ${formatoDinero(item.subtotal)}`;
   </div>
 )}
 
+{issuedLink && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3"><div role="dialog" aria-modal="true" aria-label="Solicitud de pago" className="max-h-[95dvh] w-full max-w-lg overflow-auto rounded-xl bg-white p-4"><CheckoutCard id={issuedLink.id} business={negocio?.name??""} concept={issuedLink.concept}/><button className="mt-3 rounded-lg border px-4 py-2" onClick={()=>setIssuedLink(null)}>Continuar vendiendo</button></div></div>}
 {mostrarPago && !pendingSale && pendingReady && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
     onClick={event => { if (event.target === event.currentTarget) cerrarCobroDesdeFondo(); }}>
@@ -1416,6 +1421,7 @@ ${formatoDinero(item.subtotal)}`;
         : "Transferencia bancaria"}
     </p>
   </button>
+<button type="button" className={`rounded-xl border p-3 text-left font-semibold ${metodoPago==="payment_link"?"border-green-600 bg-green-50":"border-slate-200"}`} onClick={()=>setMetodoPago("payment_link")}>Enlace de pago</button>
 </div>
 
 {metodoPago === "cash" && (
@@ -1589,7 +1595,7 @@ ${formatoDinero(item.subtotal)}`;
       </div>}
       <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
 
-<button
+{metodoPago==="payment_link" ? <CheckoutPanel branch={sucursalActiva?.id??""} business={negocio?.name??""} items={cartPayload} concept={cart.map(item=>item.quantity+" × "+item.name).join(", ")} total={total} kind={appliedManualKind} value={appliedManualValue} ready={quoteReady} admin={perfil?.role==="admin"} onCreated={id=>{setIssuedLink({id,concept:cart.map(item=>item.quantity+" × "+item.name).join(", ")});setMostrarPago(false);setCart([]);setManualValue("");}}/> : <button
   type="button"
   onClick={async () => {
     await cobrarVenta();
@@ -1602,7 +1608,7 @@ ${formatoDinero(item.subtotal)}`;
     : metodoPago === "transfer"
     ? `Confirmar transferencia ${formatoDinero(total)}`
     : `Confirmar pago ${formatoDinero(total)}`}
-</button>
+</button>}
 
 <button
   onClick={cerrarCobro}

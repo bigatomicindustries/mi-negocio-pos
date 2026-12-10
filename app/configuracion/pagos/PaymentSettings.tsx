@@ -1,5 +1,6 @@
 "use client";
 
+import CheckoutSettings from "./CheckoutSettings";
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 
 import { useEffect, useRef, useState } from "react";
@@ -18,7 +19,7 @@ type ConfiguracionPagos = {
 
 export default function PaymentSettings({ modal = false, onClose }: { modal?: boolean; onClose?: (message?: string) => void }) {
   const {
-    negocio,
+    negocio, perfil,
     puedeAdministrar,
     cargando: cargandoAuth,
   } = useAuth();
@@ -184,6 +185,7 @@ export default function PaymentSettings({ modal = false, onClose }: { modal?: bo
       !negocio?.id ? <p className="text-slate-500">No hay un negocio activo.</p> :
       loadFailed ? <button type="button" className="rounded-xl border border-slate-200 px-4 py-2 font-semibold" onClick={() => setRetry(value => value + 1)}>Reintentar</button> :
       ready ? <fieldset disabled={guardando} className="min-w-0 border-0 p-0">
+          <CheckoutSettings key={negocio.id} admin={perfil?.role==="admin"}/>
           <div className="border-b border-slate-100 pb-5">
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
               <div>

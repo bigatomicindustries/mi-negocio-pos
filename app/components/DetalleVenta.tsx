@@ -15,7 +15,7 @@ type Venta = {
   discount?: number;
   paid_amount: number;
   change_due: number;
-  payment_method: "cash" | "card" | "transfer";
+  payment_method: "cash" | "card" | "transfer" | "payment_link";
   created_at: string;
 
   user_id: string | null;
@@ -53,7 +53,7 @@ type DetalleDevolucion = {
   sale_number: string | null;
   branch_id: string;
   branch_active: boolean;
-  payment_method: "cash" | "card" | "transfer";
+  payment_method: "cash" | "card" | "transfer" | "payment_link";
   sale_total: number;
   total_refunded: number;
   remaining_refundable_amount: number;
@@ -443,7 +443,7 @@ const totalDevolucion =
     ? "Efectivo"
     : venta.payment_method === "card"
     ? "Tarjeta"
-    : "Transferencia"}
+    : venta.payment_method === "payment_link" ? "Enlace de pago" : "Transferencia"}
 </p>
   </div>
 
@@ -697,7 +697,7 @@ const totalDevolucion =
     <span className="text-slate-500">
       {venta.payment_method === "transfer"
         ? "Pago por transferencia"
-        : "Pago con tarjeta"}
+        : venta.payment_method === "payment_link" ? "Pago por enlace" : "Pago con tarjeta"}
     </span>
 
     <strong>
@@ -1064,7 +1064,7 @@ const totalDevolucion =
             ? "Efectivo"
             : detalleDevolucion.payment_method === "card"
             ? "Tarjeta"
-            : "Transferencia"}
+            : detalleDevolucion.payment_method === "payment_link" ? "Enlace de pago" : "Transferencia"}
         </p>
 
 {detalleDevolucion.payment_method === "cash" && (

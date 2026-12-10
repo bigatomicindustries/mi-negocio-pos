@@ -163,6 +163,7 @@ export default function Navbar() {
       { href: "/ventas", name: "Nueva venta", icon: "cart" },
       { href: "/caja", name: "Caja", icon: "wallet" },
       { href: "/historial", name: "Historial de ventas", icon: "history" },
+      { href: "/enlaces-de-pago", name: "Enlaces de pago", icon: "history" },
       { href: "/historial-cajas", name: "Historial de cajas", icon: "history" },
     ] },
     { name: "Operación", items: [

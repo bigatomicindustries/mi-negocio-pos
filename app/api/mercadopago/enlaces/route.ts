@@ -1,0 +1,188 @@
+import {
+  authorizedRequest,
+  checkoutOrigin,
+  checkoutRecord,
+  checkoutUser,
+  provider,
+  responseError,
+  sellerToken,
+  verifyPayment,
+} from "@/lib/checkoutServer";
+import { checkoutUrl } from "@/lib/checkoutShare";
+import { LinkError, uuid } from "@/lib/pointLinkServer";
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const origin = checkoutOrigin();
+    if (!process.env.MP_LINK_WEBHOOK_SECRET)
+      throw new LinkError(
+        503,
+        "Los cobros por enlace aún no están habilitados en este entorno.",
+      );
+    if (
+      !uuid.test(body.operation) ||
+      !Array.isArray(body.items) ||
+      body.items.length > 500
+    )
+      throw new LinkError(400, "Carrito inválido.");
+    const { data: claim, error } = await checkoutUser(request).rpc(
+      "prepare_checkout_link",
+      {
+        p_operation: body.operation,
+        p_branch: body.branch,
+        p_items: body.items,
+        p_kind: body.kind ?? null,
+        p_value: body.value ?? null,
+        p_total: body.total,
+        p_customer: body.customer || null,
+        p_phone: body.phone || null,
+      },
+    );
+    if (error)
+      throw new LinkError(
+        409,
+        "Verifica la sesión, la sucursal, el importe y la vinculación con Mercado Pago.",
+      );
+    const r = await checkoutRecord(claim.id);
+    if (claim.new) {
+      try {
+        const token = await sellerToken(r.business_id, r.collector_id);
+        const preference = await provider("/checkout/preferences", token, {
+          external_reference: r.id,
+          items: [
+            {
+              id: r.id,
+              title: (r.snapshot.business + " · " + r.concept).slice(0, 240),
+              quantity: 1,
+              currency_id: "MXN",
+              unit_price: Number(r.amount),
+            },
+          ],
+          marketplace_fee: 0,
+          expires: true,
+          expiration_date_from: r.created_at,
+          expiration_date_to: r.expires_at,
+          notification_url:
+            origin +
+            "/api/mercadopago/enlaces/webhook?source_news=webhooks&request=" +
+            r.id,
+        });
+        const url = checkoutUrl(
+          process.env.VERCEL_ENV === "preview"
+            ? preference.sandbox_init_point
+            : preference.init_point,
+        );
+        if (
+          !preference.id ||
+          String(preference.collector_id) !== r.collector_id ||
+          preference.external_reference !== r.id
+        )
+          throw new Error();
+        const saved = await supabaseAdmin
+          .from("pos_payment_requests")
+          .update({
+            preference_id: preference.id,
+            checkout_url: url,
+            status: "pending",
+          })
+          .eq("id", r.id)
+          .eq("status", "creating");
+        if (saved.error) throw new Error();
+      } catch {
+        // A timeout can follow provider creation. Never issue a second preference blindly.
+        await supabaseAdmin
+          .from("pos_payment_requests")
+          .update({ status: "review" })
+          .eq("id", r.id)
+          .eq("status", "creating");
+        throw new LinkError(
+          502,
+          "Revisa la solicitud " + r.id + " antes de intentar otro cobro.",
+        );
+      }
+    }
+    return Response.json({ id: r.id });
+  } catch (e) {
+    return responseError(e);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const { id } = await request.json();
+    const r = await authorizedRequest(request, id);
+    const claimed = await supabaseAdmin
+      .from("pos_payment_requests")
+      .update({ last_checked_at: new Date().toISOString() })
+      .eq("id", r.id)
+      .or(
+        "last_checked_at.is.null,last_checked_at.lt." +
+          new Date(Date.now() - 10000).toISOString(),
+      )
+      .select("id")
+      .maybeSingle();
+    if (!claimed.data)
+      throw new LinkError(
+        429,
+        "Espera unos segundos antes de consultar nuevamente.",
+      );
+    const token = await sellerToken(r.business_id, r.collector_id);
+    const result = await provider(
+      "/v1/payments/search?sort=date_last_updated&criteria=desc&external_reference=" +
+        encodeURIComponent(id),
+      token,
+    );
+    for (const payment of result.results ?? [])
+      await verifyPayment(id, String(payment.id));
+    if (!result.results?.length && Date.parse(r.expires_at) <= Date.now())
+      await supabaseAdmin
+        .from("pos_payment_requests")
+        .update({ status: "expired" })
+        .eq("id", id)
+        .in("status", ["pending", "rejected"]);
+    return Response.json({ id });
+  } catch (e) {
+    return responseError(e);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { id } = await request.json();
+    const r = await authorizedRequest(request, id);
+    if (!r.preference_id || !["pending", "rejected"].includes(r.status))
+      throw new LinkError(409, "Revisa el estado actual de la solicitud.");
+    const token = await sellerToken(r.business_id, r.collector_id);
+    const end = new Date().toISOString();
+    const pref = await provider(
+      "/checkout/preferences/" + encodeURIComponent(r.preference_id),
+      token,
+      {
+        expires: true,
+        expiration_date_from: r.created_at,
+        expiration_date_to: end,
+      },
+      "PUT",
+    );
+    if (
+      pref.id !== r.preference_id ||
+      !pref.expires ||
+      !(Date.parse(pref.expiration_date_to) <= Date.now())
+    )
+      throw new LinkError(
+        409,
+        "Mercado Pago aún no ha confirmado el vencimiento.",
+      );
+    const { error } = await supabaseAdmin
+      .from("pos_payment_requests")
+      .update({ status: "expired", expires_at: end })
+      .eq("id", id)
+      .in("status", ["pending", "rejected"]);
+    if (error) throw new LinkError(503, "Consulta el estado de la solicitud.");
+    return Response.json({ id });
+  } catch (e) {
+    return responseError(e);
+  }
+}
