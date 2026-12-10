@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useBusinessTrial } from "../components/BusinessTrial";
 import ComparadorPlanes from "./comparador-planes";
+import { deviceLimit } from "@/lib/pos-access";
 import type { BillingInterval, CommercialPlan } from "@/lib/pricing-v1";
 
 type Suscripcion = {
@@ -153,6 +154,7 @@ function PlanContent() {
                 throw new Error("No se pudo confirmar el cambio. Actualiza la página para consultar tu plan.");
               }
               setSuscripcion(result.subscription);
+              window.dispatchEvent(new Event("pos-plan-changed"));
               setNotice("Plan de prueba actualizado. Conservas tu fecha original de vencimiento.");
             }} />
           </div>
@@ -166,6 +168,7 @@ function PlanContent() {
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
         {notice && <p role="status" className="mt-4 rounded-xl bg-green-50 p-4 text-green-800">{notice}</p>}
 
+        {suscripcion && <p className="mt-4 text-sm text-slate-600">Dispositivos: hasta {deviceLimit(suscripcion.plan_slug)} activos. Para bajar de plan, ajusta primero los recursos a sus límites; no se eliminarán tus datos automáticamente.</p>}
         {suscripcion ? <PlanActual suscripcion={suscripcion} /> : <p className="mt-8">Este negocio aún no tiene una suscripción.</p>}
 
       </div>

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { nombreRol } from "@/lib/roles";
+import { planLabel } from "@/lib/pos-access";
 
 const icons = {
   home: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
@@ -61,7 +62,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { perfil, negocio, sucursales, sucursalActiva, cambiarSucursal, cargandoSucursales,
-    cerrarSesion, puedeAdministrar, esPlatformAdmin } = useAuth();
+    cerrarSesion, canAccessModule, planSlug, esPlatformAdmin } = useAuth();
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileGroups, setMobileGroups] = useState<Record<string, boolean>>({});
@@ -166,13 +167,13 @@ export default function Navbar() {
     ] },
     { name: "Operación", items: [
       { href: "/inventario", name: "Inventario", icon: "box" },
-      { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: perfil?.role === "admin" },
-      { href: "/compras", name: "Compras", icon: "truck", visible: puedeAdministrar },
+      { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: canAccessModule("transfers") },
+      { href: "/compras", name: "Compras", icon: "truck", visible: canAccessModule("purchases") },
       { href: "/movimientos", name: "Movimientos", icon: "movement" },
-      { href: "/promociones", name: "Promociones", icon: "tag", visible: puedeAdministrar },
+      { href: "/promociones", name: "Promociones", icon: "tag", visible: canAccessModule("promotions") },
     ] },
     { name: "Administración", items: [
-      { href: "/configuracion", name: "Configuración", icon: "settings", visible: puedeAdministrar },
+      { href: "/configuracion", name: "Configuración", icon: "settings", visible: canAccessModule("settings") },
     ] },
   ];
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(item => item.visible !== false) })).filter(group => group.items.length > 0);
@@ -301,7 +302,7 @@ export default function Navbar() {
         <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); restoreMobileFocus(); }}><Icon name="close" /></button>
       </div>
       {esPlatformAdmin && !inPlatform && <div className="pos-platform">{navLink(platformItem)}</div>}
-      {!inPlatform && <><div className="pos-branch">
+      {!inPlatform && canAccessModule("branchSelector") && <><div className="pos-branch">
         <span className="pos-branch-label">Sucursal actual</span>
         {cargandoSucursales ? <span className="pos-branch-name">Cargando…</span> : sucursalActiva && sucursales.length > 1 ?
           <select aria-label="Sucursal activa" value={sucursalActiva.id} onChange={event => cambiarSucursal(event.target.value)}>
@@ -326,6 +327,7 @@ export default function Navbar() {
             <div className="pos-account-role">{esPlatformAdmin ? "Administrador de plataforma" : nombreRol(perfil.role)}</div>
           </div>
         </div>
+        {!inPlatform && planLabel(planSlug) && (canAccessModule("plan") ? <Link href="/plan" onClick={closeMobile} className="pos-side-link" title={planLabel(planSlug) ?? "Plan y uso"}><Icon name="plan"/><span className="pos-side-text">{planLabel(planSlug)}</span></Link> : <div className="pos-side-link" title={planLabel(planSlug) ?? undefined}><Icon name="plan"/><span className="pos-side-text">{planLabel(planSlug)}</span></div>)}
         <button type="button" className="pos-side-link pos-logout" onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión"><Icon name="logout" /><span className="pos-side-text">Cerrar sesión</span></button>
       </div>}
     </aside>

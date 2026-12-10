@@ -11,6 +11,7 @@ import {
 
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import { canAccess, type PosModule } from "@/lib/pos-access";
 
 export type RolUsuario =
   | "admin"
@@ -40,6 +41,9 @@ export type Sucursal = {
 };
 
 type AuthContextType = {
+  planSlug: string | null;
+  canAccessModule: (module: PosModule) => boolean;
+  refreshPlan: () => Promise<void>;
   user: User | null;
   perfil: Perfil | null;
   negocio: Negocio | null;
@@ -74,6 +78,13 @@ export function AuthProvider({
 }: {
   children: ReactNode;
 }) {
+  const [planSlug, setPlanSlug] = useState<string | null>(null);
+  const planRequest = useRef(0);
+  async function refreshPlan() {
+    const request = ++planRequest.current;
+    const { data, error } = await supabase.rpc("get_my_subscription");
+    if (request === planRequest.current) setPlanSlug(error ? null : data?.[0]?.plan_slug ?? null);
+  }
   const [user, setUser] =
     useState<User | null>(null);
 
@@ -122,6 +133,8 @@ const [
 ] = useState(false);
 
 function limpiarEstado() {
+  ++planRequest.current;
+  setPlanSlug(null);
   setUser(null);
   setPerfil(null);
   setNegocio(null);
@@ -383,9 +396,7 @@ setNegocio(
   negocioData as Negocio
 );
 
-await cargarSucursales(
-  negocioData.id
-);
+await Promise.all([refreshPlan(), cargarSucursales(negocioData.id)]);
 
 return true;
   }
@@ -501,11 +512,18 @@ useEffect(() => {
       },
       () => {
         void revalidarPuedeOperar();
+        void refreshPlan();
+        void cargarSucursales(negocio.id);
       }
     )
     .subscribe();
 
+  const onFocus = () => { void refreshPlan(); void revalidarPuedeOperar(); };
+  window.addEventListener("focus", onFocus);
+  window.addEventListener("pos-plan-changed", onFocus);
   return () => {
+    window.removeEventListener("focus", onFocus);
+    window.removeEventListener("pos-plan-changed", onFocus);
     void supabase.removeChannel(channel);
   };
 }, [negocio?.id, user?.id]);
@@ -535,6 +553,9 @@ async function cerrarSesion() {
 return (
 <AuthContext.Provider
   value={{
+    planSlug,
+    canAccessModule: module => canAccess(module, planSlug, perfil?.role),
+    refreshPlan,
     user,
     perfil,
     negocio,

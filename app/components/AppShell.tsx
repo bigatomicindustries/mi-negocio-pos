@@ -2,6 +2,8 @@
 
 import { ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { moduleForPath } from "@/lib/pos-access";
 import { BusinessTrial } from "./BusinessTrial";
 import Navbar from "./Navbar";
 import AuthGuard from "./AuthGuard";
@@ -24,6 +26,7 @@ const {
   esPlatformAdmin,
   cargando,
   cerrandoSesion,
+  canAccessModule,
 } = useAuth();
 
   const esRutaSuperAdmin =
@@ -71,6 +74,11 @@ const {
       </>
     );
   }
+
+const modulo = moduleForPath(pathname);
+if (modulo && !canAccessModule(modulo)) {
+  return <><Navbar /><main className="p-6"><h1 className="text-2xl font-bold text-slate-900">{cargando ? "Cargando acceso…" : "Esta sección no está disponible"}</h1>{!cargando && <><p className="mt-3 text-slate-600">Tu plan o perfil no permite acceder a esta sección.</p><Link className="mt-4 inline-block text-emerald-700 underline" href={canAccessModule("plan") ? "/plan" : "/"}>{canAccessModule("plan") ? "Consultar plan y uso" : "Volver al POS"}</Link></>}</main></>;
+}
 
 const mostrarBloqueoSuscripcion =
   !cargando &&

@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/context/AuthContext";
-import { supabase } from "@/lib/supabase";
-import { isBusinessPlan } from "@/lib/branch-plan";
 import PaymentSettings from "./pagos/PaymentSettings";
 import ReceiptSettingsModal from "./tickets/ReceiptSettingsModal";
 
@@ -47,39 +45,22 @@ function ThemeCard() {
 }
 
 export default function ConfiguracionPage() {
-  const { perfil, negocio, cargando, puedeAdministrar } = useAuth();
-  const admin = perfil?.role === "admin";
-  const [branchPlan,setBranchPlan] = useState<{id:string;allowed:boolean}|null>(null);
-  const [planError,setPlanError] = useState(false);
+  const { negocio, cargando, canAccessModule } = useAuth();
   const [paymentsOpen,setPaymentsOpen] = useState(false);
   const [receiptOpen,setReceiptOpen] = useState(false);
   const [paymentNotice,setPaymentNotice] = useState("");
-  useEffect(() => {
-    let active = true;
-    if (admin && negocio?.id) {
-      const id = negocio.id;
-      setPlanError(false);
-      supabase.rpc("get_my_subscription").then(({data,error}) => {
-        if (!active) return;
-        if (error) { setPlanError(true); setBranchPlan(null); return; }
-        setBranchPlan({id,allowed:isBusinessPlan(data?.[0]?.plan_slug)});
-      });
-    }
-    return () => { active = false; };
-  },[admin,negocio?.id]);
   if (cargando) return <main className="p-6 text-slate-500">Cargando configuración...</main>;
-  if (!puedeAdministrar) return <main className="p-6"><h1 className="text-2xl font-bold text-slate-900">Configuración</h1><p className="mt-2 text-slate-600">No tienes permiso para administrar esta sección.</p></main>;
+  if (!canAccessModule("settings")) return <main className="p-6"><h1 className="text-2xl font-bold text-slate-900">Configuración</h1><p className="mt-2 text-slate-600">No tienes permiso para administrar esta sección.</p></main>;
   return <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
     <div className="mx-auto max-w-6xl space-y-7">
       <header><h1 className="text-3xl font-bold text-slate-900">Configuración</h1><p className="mt-2 text-slate-500">Administra los recursos, accesos y preferencias de tu negocio.</p></header>
       {paymentNotice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{paymentNotice}</p>}
-      {admin && <section aria-labelledby="settings-admin"><h2 id="settings-admin" className="mb-4 text-lg font-semibold text-slate-900">Administración del negocio</h2>
+      {canAccessModule("devices") && <section aria-labelledby="settings-admin"><h2 id="settings-admin" className="mb-4 text-lg font-semibold text-slate-900">Administración del negocio</h2>
         <div className={settingsGrid}>
-          {branchPlan?.id === negocio?.id && branchPlan?.allowed && <SettingsCard href="/sucursales" icon="store" title="Sucursales" description="Administra las ubicaciones y sucursales de tu negocio."/>}
-          <SettingsCard href="/usuarios" icon="users" title="Empleados" description="Gestiona los usuarios, roles y permisos de acceso."/>
+          {canAccessModule("branches") && <SettingsCard href="/sucursales" icon="store" title="Sucursales" description="Administra las ubicaciones y sucursales de tu negocio."/>}
+          {canAccessModule("employees") && <SettingsCard href="/usuarios" icon="users" title="Empleados" description="Gestiona los usuarios, roles y permisos de acceso."/>}
           <SettingsCard href="/dispositivos" icon="device" title="Dispositivos" description="Registra y vincula teléfonos y tabletas."/>
         </div>
-        {planError && <p role="alert" className="mt-3 text-sm text-slate-500">No se pudo verificar el acceso a Sucursales. Recarga la página para volver a intentarlo.</p>}
       </section>}
       <section aria-labelledby="settings-ops"><h2 id="settings-ops" className="mb-4 text-lg font-semibold text-slate-900">Operación y pagos</h2>
         <div className={settingsGrid}>
@@ -91,7 +72,7 @@ export default function ConfiguracionPage() {
         <h2 id="settings-appearance" className="mb-4 text-lg font-semibold text-slate-900">Apariencia</h2>
         <div className={settingsGrid}><ThemeCard /></div>
       </section>
-      {admin && <section aria-labelledby="settings-plan"><h2 id="settings-plan" className="mb-4 text-lg font-semibold text-slate-900">Suscripción</h2><div className={settingsGrid}><SettingsCard href="/plan" icon="plan" title="Plan y uso" description="Consulta tu suscripción, límites y uso de recursos."/></div></section>}
+      {canAccessModule("plan") && <section aria-labelledby="settings-plan"><h2 id="settings-plan" className="mb-4 text-lg font-semibold text-slate-900">Suscripción</h2><div className={settingsGrid}><SettingsCard href="/plan" icon="plan" title="Plan y uso" description="Consulta tu suscripción, límites y uso de recursos."/></div></section>}
     </div>
     {receiptOpen && <ReceiptSettingsModal key={negocio?.id} onClose={message=>{setReceiptOpen(false);if(message)setPaymentNotice(message);}}/>}
     {paymentsOpen && <PaymentSettings key={negocio?.id} modal onClose={message => {setPaymentsOpen(false);if(message) setPaymentNotice(message);}}/>}

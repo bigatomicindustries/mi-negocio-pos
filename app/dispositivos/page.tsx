@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { deviceLimit } from "@/lib/pos-access";
 
 type Dispositivo = {
   id: string;
@@ -21,7 +22,9 @@ type Dispositivo = {
 };
 
 export default function DispositivosPage() {
-  const { perfil, sucursales } = useAuth();
+  const { perfil, sucursales, sucursalActiva, planSlug, canAccessModule } = useAuth();
+  const limite = deviceLimit(planSlug);
+  const multisucursal = canAccessModule("branchSelector");
   const router = useRouter();
 
   const [nombreDispositivo, setNombreDispositivo] = useState("");
@@ -77,6 +80,8 @@ useEffect(() => {
     (sucursal) => sucursal.active
   );
 
+  const activos = dispositivos.filter(d => d.status === "active").length;
+  const alLimite = limite === 0 || activos >= limite;
   const cargarDispositivos = useCallback(async () => {
     setCargandoDispositivos(true);
     setErrorDispositivos("");
@@ -197,7 +202,8 @@ useEffect(() => {
 }
 
   async function registrarDispositivo() {
-    if (registrandoDispositivo) return;
+    if (registrandoDispositivo || alLimite) return;
+    const branchId = multisucursal ? sucursalId : sucursalActiva?.id ?? "";
 
     setErrorFormulario("");
 
@@ -215,14 +221,14 @@ useEffect(() => {
       return;
     }
 
-    if (!sucursalId) {
+    if (!branchId) {
       setErrorFormulario("Selecciona una sucursal.");
       return;
     }
 
     if (
       !sucursalesDisponibles.some(
-        (sucursal) => sucursal.id === sucursalId
+        (sucursal) => sucursal.id === branchId
       )
     ) {
       setErrorFormulario(
@@ -237,7 +243,7 @@ useEffect(() => {
       const { data: deviceId, error } = await supabase.rpc(
         "register_pos_device",
         {
-          p_branch_id: sucursalId,
+          p_branch_id: branchId,
           p_name: nombre,
           p_platform: plataforma,
         }
@@ -323,6 +329,8 @@ useEffect(() => {
         <p className="mt-2 text-slate-600">
           Administra los teléfonos y tabletas registrados en tu negocio.
         </p>
+        <p className="mt-2 text-sm font-semibold text-slate-700">{limite ? `${activos} de ${limite} dispositivos activos` : "Verificando límite del plan…"}</p>
+        {alLimite && limite > 0 && <p className="mt-2 text-sm text-slate-600">Has alcanzado el límite de tu plan. Consulta <a href="/plan" className="underline">Plan y uso</a> o desvincula un dispositivo.</p>}
       </div>
 
       {/* REGISTRAR DISPOSITIVO */}
@@ -341,7 +349,7 @@ useEffect(() => {
 
           <button
             type="button"
-            disabled={registrandoDispositivo}
+            disabled={registrandoDispositivo || cargandoDispositivos || (alLimite && !mostrarFormulario)}
             onClick={() => {
               setErrorFormulario("");
               setMostrarFormulario((actual) => !actual);
@@ -400,7 +408,7 @@ useEffect(() => {
               </select>
             </div>
 
-            <div>
+            {multisucursal && <div>
               <label
                 htmlFor="sucursal-dispositivo"
                 className="mb-2 block text-sm font-semibold text-slate-700"
@@ -426,7 +434,7 @@ useEffect(() => {
                   </option>
                 ))}
               </select>
-            </div>
+            </div>}
 
             <div className="md:col-span-2">
               <p className="text-sm text-slate-500">
@@ -580,9 +588,7 @@ useEffect(() => {
                   <th className="px-4 py-4 font-semibold">
                     Plataforma
                   </th>
-                  <th className="px-4 py-4 font-semibold">
-                    Sucursal
-                  </th>
+                  {multisucursal && <th className="px-4 py-4 font-semibold">Sucursal</th>}
                   <th className="px-4 py-4 font-semibold">
                     Estado
                   </th>
@@ -620,11 +626,7 @@ useEffect(() => {
                           : "iPhone / iPad"}
                       </td>
 
-                      <td className="px-4 py-4 text-slate-700">
-                        {obtenerNombreSucursal(
-                          dispositivo.branch_id
-                        )}
-                      </td>
+                      {multisucursal && <td className="px-4 py-4 text-slate-700">{obtenerNombreSucursal(dispositivo.branch_id)}</td>}
 
                       <td className="px-4 py-4">
                         <span

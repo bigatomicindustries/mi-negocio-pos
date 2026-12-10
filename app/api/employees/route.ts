@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { canAccess } from "@/lib/pos-access";
 
 type RolEmpleado = "admin" | "manager" | "cashier";
 
@@ -295,7 +296,7 @@ const plan = Array.isArray(suscripcion.plans)
   ? suscripcion.plans[0]
   : suscripcion.plans;
 
-if (!plan) {
+if (!plan || !canAccess("employees", plan.slug, perfil.role)) {
   return NextResponse.json(
     {
       error:
@@ -314,7 +315,8 @@ const {
     count: "exact",
     head: true,
   })
-  .eq("business_id", perfil.business_id);
+  .eq("business_id", perfil.business_id)
+  .eq("active", true);
 
 if (usuariosError) {
   console.error(
