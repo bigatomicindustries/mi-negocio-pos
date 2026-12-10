@@ -59,5 +59,5 @@ export default function DownloadContacts({ businessId, disabled }: { businessId:
       setError("No se pudo descargar el directorio. Inténtalo de nuevo.");
     } finally { setBusy(false); }
   }
-  return <div><button type="button" disabled={busy || disabled} onClick={download} className="rounded-xl border px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-40">{busy ? "Preparando archivo…" : "Descargar contactos CSV"}</button>{error && <p role="alert">{error}</p>}</div>;
+  return <div className="crm-contacts-export"><button type="button" aria-label={busy ? "Preparando archivo…" : "Descargar contactos CSV"} disabled={busy || disabled} onClick={download} className="rounded-xl border px-4 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-40"><span className="crm-export-desktop">{busy ? "Preparando archivo…" : "Descargar contactos CSV"}</span><span className="crm-export-mobile"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>{busy ? "Preparando…" : "CSV"}</span></button>{error && <p role="alert">{error}</p>}</div>;
 }
