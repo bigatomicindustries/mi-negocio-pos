@@ -44,4 +44,24 @@ BEGIN
 END;
 \$test\$;
 SQL
-echo "PASS: concurrent last-unit sale and concurrent purchase cancellation"
+purchase_op=$(psql -X -At -c 'select gen_random_uuid()')
+buy="SELECT public.register_purchase('QA-race-purchase',NULL,NULL,jsonb_build_array(jsonb_build_object('product_id','$product','quantity',4,'unit_cost',3)),NULL,'$branch','$purchase_op');"
+run purchase a "$buy" & a=$!
+run purchase b "$buy" & b=$!
+wait "$a";wait "$b"
+read -r bought item < <(psql -X -At -F ' ' -c "select p.id,i.id from public.purchases p join public.purchase_items i on i.purchase_id=p.id where p.business_id='$business' and p.number='QA-race-purchase'")
+return_op=$(psql -X -At -c 'select gen_random_uuid()')
+ret="SELECT public.register_purchase_return('QA-race-return','$bought',NULL,jsonb_build_array(jsonb_build_object('purchase_item_id','$item','quantity',2)),NULL,'$branch','$return_op');"
+run return a "$ret" & a=$!
+run return b "$ret" & b=$!
+wait "$a";wait "$b"
+psql -X -v ON_ERROR_STOP=1 <<SQL
+DO \$test\$
+BEGIN
+  ASSERT (SELECT count(*) FROM public.purchases WHERE business_id='$business' AND number='QA-race-purchase')=1,'one concurrent purchase';
+  ASSERT (SELECT count(*) FROM public.purchase_returns WHERE purchase_id='$bought')=1,'one concurrent return';
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id='$branch' AND product_id='$product')=2,'concurrent operations applied once';
+END;
+\$test\$;
+SQL
+echo "PASS: concurrent sales, cancellation, purchase and supplier return"

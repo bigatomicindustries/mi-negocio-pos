@@ -60,6 +60,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261209182807_pos_receipt_settings.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210211000_pos_reports.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210214500_pos_dashboard_pagination.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210221000_web_purchase_idempotency.sql
       - name: Real SQL integration tests
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql

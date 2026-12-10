@@ -339,6 +339,77 @@ BEGIN
     ASSERT cardinality(seen)=1207, 'history >1000 no omissions';
   END;
   RESET ROLE;
+  RESET ROLE;
+  DECLARE
+    purchase_op uuid:=gen_random_uuid();
+    return_op uuid:=gen_random_uuid();
+    rejected_op uuid:=gen_random_uuid();
+    bought jsonb; returned jsonb; rejected jsonb; replayed jsonb;
+    bought_id uuid; item_id uuid; cash_id uuid; stock_before numeric;
+    other_manager uuid:=gen_random_uuid();
+    purchase_items jsonb; return_items jsonb;
+  BEGIN
+    SELECT stock INTO stock_before FROM public.branch_inventory WHERE branch_id=br AND product_id=product;
+    INSERT INTO auth.users(id,email,aud,role,email_confirmed_at) VALUES(other_manager,other_manager::text||'@example.test','authenticated','authenticated',now());
+    INSERT INTO public.profiles(id,full_name,role,business_id) VALUES(other_manager,'QA manager','manager',b);
+    INSERT INTO public.profile_branches(profile_id,branch_id,business_id) VALUES(other_manager,br,b);
+    SET LOCAL ROLE authenticated;
+    PERFORM set_config('request.jwt.claim.sub',u::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+    cash_id:=session_id;
+    purchase_items:=jsonb_build_array(jsonb_build_object('product_id',product,'quantity',4,'unit_cost',5));
+    bought:=public.register_purchase('QA-once-'||b,NULL,'original',purchase_items,cash_id,br,purchase_op);
+    ASSERT bought->>'status'='committed','purchase committed';
+    bought_id:=(bought->>'id')::uuid;
+    replayed:=public.register_purchase('QA-once-'||b,NULL,'original',purchase_items,cash_id,br,purchase_op);
+    ASSERT replayed=bought,'purchase replay exact';
+    BEGIN
+      PERFORM public.register_purchase('QA-once-'||b,NULL,'modified',purchase_items,cash_id,br,purchase_op);
+      RAISE EXCEPTION 'changed purchase accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN unique_violation THEN NULL; END;
+    RESET ROLE;
+    SELECT pi.id INTO STRICT item_id FROM public.purchase_items pi WHERE pi.purchase_id=bought_id;
+    ASSERT (SELECT count(*) FROM public.cash_movements WHERE reference_id=bought_id)=1,'one expense';
+    ASSERT (SELECT count(*) FROM public.inventory_movements WHERE reference_id=item_id AND movement_type='purchase')=1,'one stock entry';
+    SET LOCAL ROLE authenticated;
+    return_items:=jsonb_build_array(jsonb_build_object('purchase_item_id',item_id,'quantity',2));
+    returned:=public.register_purchase_return('QA-ret-once-'||b,bought_id,'original',return_items,cash_id,br,return_op);
+    ASSERT returned->>'status'='committed','return committed';
+    ASSERT public.register_purchase_return('QA-ret-once-'||b,bought_id,'original',return_items,cash_id,br,return_op)=returned,'return replay exact';
+    BEGIN
+      PERFORM public.register_purchase_return('QA-ret-once-'||b,bought_id,'modified',return_items,cash_id,br,return_op);
+      RAISE EXCEPTION 'changed return accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN unique_violation THEN NULL; END;
+    rejected:=public.register_purchase_return('QA-rejected-'||b,bought_id,NULL,jsonb_build_array(jsonb_build_object('purchase_item_id',item_id,'quantity',999)),cash_id,br,rejected_op);
+    ASSERT rejected->>'status'='rejected','terminal rejection';
+    ASSERT public.register_purchase_return('QA-rejected-'||b,bought_id,NULL,jsonb_build_array(jsonb_build_object('purchase_item_id',item_id,'quantity',999)),cash_id,br,rejected_op)=rejected,'rejected replay stable';
+    PERFORM set_config('request.jwt.claim.sub',other_manager::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',other_manager,'role','authenticated')::text,true);
+    BEGIN
+      PERFORM public.register_purchase('QA-once-'||b,NULL,'original',purchase_items,cash_id,br,purchase_op);
+      RAISE EXCEPTION 'other user replay accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN unique_violation THEN NULL; END;
+    PERFORM set_config('request.jwt.claim.sub',cashier::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+    BEGIN
+      PERFORM public.register_purchase('QA-once-'||b,NULL,'original',purchase_items,cash_id,br,purchase_op);
+      RAISE EXCEPTION 'cashier accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM set_config('request.jwt.claim.sub',u::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+    BEGIN
+      PERFORM public.register_purchase('QA-once-'||b,NULL,'original',purchase_items,cash_id,other_br,purchase_op);
+      RAISE EXCEPTION 'foreign branch accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM public.close_cash_session(cash_id,100);
+    ASSERT public.register_purchase('QA-once-'||b,NULL,'original',purchase_items,cash_id,br,purchase_op)=bought,'purchase replay after close';
+    ASSERT public.register_purchase_return('QA-ret-once-'||b,bought_id,'original',return_items,cash_id,br,return_op)=returned,'return replay after close';
+    RESET ROLE;
+    ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=stock_before+2,'exact stock once';
+    ASSERT (SELECT count(*) FROM public.purchases WHERE id=bought_id)=1,'one purchase';
+    ASSERT (SELECT count(*) FROM public.purchase_returns pr WHERE pr.purchase_id=bought_id)=1,'one supplier return';
+    ASSERT (SELECT count(*) FROM public.cash_movements WHERE reference_id=(returned->>'id')::uuid)=1,'one supplier refund';
+  END;
   RAISE NOTICE 'Operational suite passed: sales, purchases, returns, cash and permissions';
 END;
 $test$;
