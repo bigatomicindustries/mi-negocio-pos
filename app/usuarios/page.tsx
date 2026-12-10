@@ -1,6 +1,7 @@
 "use client";
 
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
+import CrmModal from "@/components/crm/CrmModal";
 
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabase";
@@ -55,6 +56,23 @@ const [sucursalesEditadas, setSucursalesEditadas] =
 
 const [guardandoSucursales, setGuardandoSucursales] =
   useState(false);
+
+const nuevoEmpleadoDirty = nuevoNombre !== "" || nuevoEmail !== "" ||
+  nuevaPassword !== "" || nuevoRol !== "cashier" ||
+  (sucursalActiva ? nuevasSucursales.length !== 1 || nuevasSucursales[0] !== sucursalActiva.id : nuevasSucursales.length !== 0);
+
+function cerrarNuevoEmpleado() {
+  if (creandoEmpleado) return;
+  if (nuevoEmpleadoDirty && !window.confirm("¿Descartar los datos del nuevo empleado?")) return;
+  setMostrarNuevoEmpleado(false);
+  setNuevoNombre("");
+  setNuevoEmail("");
+  setNuevaPassword("");
+  setNuevoRol("cashier");
+  setNuevasSucursales([]);
+  setError("");
+}
+
 
 useEffect(() => {
   if (!perfil) return;
@@ -371,7 +389,7 @@ onClick={() => {
 
         {/* MENSAJES */}
 
-        {error && (
+        {error && !mostrarNuevoEmpleado && (
           <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
             {error}
           </div>
@@ -632,171 +650,83 @@ onClick={() => {
 
         {/* MODAL NUEVO EMPLEADO */}
 
-{mostrarNuevoEmpleado && (
-  <div
-    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onClick={() => {
-      if (!creandoEmpleado) {
-        setMostrarNuevoEmpleado(false);
-      }
-    }}
-  >
-    <div
-      className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
-        Nuevo empleado
-      </p>
-
-      <h2 className="mt-1 text-2xl font-bold text-slate-900">
-        Crear cuenta
-      </h2>
-
-      <p className="mt-2 text-sm text-slate-500">
-        El empleado podrá iniciar sesión en el POS con este correo
-        y contraseña.
-      </p>
-
-      <label className="mt-6 block text-sm font-medium text-slate-700">
-        Nombre
-      </label>
-
-      <input
-        type="text"
-        value={nuevoNombre}
-        onChange={(e) => setNuevoNombre(e.target.value)}
-        placeholder="Ej. Juan Pérez"
-        autoFocus
-        disabled={creandoEmpleado}
-        className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500 disabled:bg-slate-100"
-      />
-
-      <label className="mt-5 block text-sm font-medium text-slate-700">
-        Correo
-      </label>
-
-      <input
-        type="email"
-        value={nuevoEmail}
-        onChange={(e) => setNuevoEmail(e.target.value)}
-        placeholder="empleado@negocio.com"
-        disabled={creandoEmpleado}
-        className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500 disabled:bg-slate-100"
-      />
-
-      <label className="mt-5 block text-sm font-medium text-slate-700">
-        Contraseña temporal
-      </label>
-
-      <input
-        type="password"
-        value={nuevaPassword}
-        onChange={(e) => setNuevaPassword(e.target.value)}
-        placeholder="Mínimo 8 caracteres"
-        disabled={creandoEmpleado}
-        className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500 disabled:bg-slate-100"
-      />
-
-      <p className="mt-2 text-xs text-slate-400">
-        Deberás compartir esta contraseña con el empleado de forma
-        privada.
-      </p>
-
-      <label className="mt-5 block text-sm font-medium text-slate-700">
-        Rol
-      </label>
-
-      <select
-        value={nuevoRol}
-        onChange={(e) => setNuevoRol(e.target.value as Rol)}
-        disabled={creandoEmpleado}
-        className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-green-500 disabled:bg-slate-100"
-      >
-        <option value="cashier">Cajero</option>
-        <option value="manager">Gerente</option>
-        <option value="admin">Administrador</option>
-      </select>
-
-<div>
-  <label className="mb-2 block text-sm font-semibold text-slate-700">
-    Sucursales
-  </label>
-
-  <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-    {sucursales.map((sucursal) => {
-      const seleccionada =
-        nuevasSucursales.includes(sucursal.id);
-
-      return (
-        <label
-          key={sucursal.id}
-          className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 hover:bg-slate-50"
-        >
-          <input
-            type="checkbox"
-            checked={seleccionada}
-            disabled={creandoEmpleado}
-            onChange={() => {
-              setNuevasSucursales(
-                seleccionada
-                  ? nuevasSucursales.filter(
-                      (id) => id !== sucursal.id
-                    )
-                  : [
-                      ...nuevasSucursales,
-                      sucursal.id,
-                    ]
-              );
-            }}
-            className="h-4 w-4"
-          />
-
-          <div>
-            <p className="text-sm font-semibold text-slate-800">
-              {sucursal.name}
-            </p>
-
-            {sucursal.is_main && (
-              <p className="text-xs text-slate-500">
-                Sucursal principal
-              </p>
-            )}
-          </div>
-        </label>
-      );
-    })}
-  </div>
-
-  {nuevasSucursales.length === 0 && (
-    <p className="mt-2 text-xs text-red-600">
-      Selecciona al menos una sucursal.
-    </p>
-  )}
-</div>
-
-      <button
-        type="button"
-        onClick={crearEmpleado}
-        disabled={creandoEmpleado}
-        className="mt-7 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
-      >
-        {creandoEmpleado
-          ? "Creando empleado..."
-          : "Crear empleado"}
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setMostrarNuevoEmpleado(false)}
-        disabled={creandoEmpleado}
-        className="mt-2 w-full rounded-xl px-5 py-3 font-medium text-slate-500 transition hover:bg-slate-50 disabled:opacity-50"
-      >
+<CrmModal
+  open={mostrarNuevoEmpleado}
+  size="sm"
+  title="Nuevo empleado"
+  description="Configura su acceso al POS."
+  busy={creandoEmpleado}
+  onClose={cerrarNuevoEmpleado}
+  backdropDismiss={{ dirty: nuevoEmpleadoDirty, preserveLayout: true }}
+  alert={error && <p className="break-words text-sm text-red-700">{error}</p>}
+  footer={
+    <div className="flex flex-wrap justify-end gap-2">
+      <button type="button" onClick={cerrarNuevoEmpleado} disabled={creandoEmpleado}
+        className="min-h-11 flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 sm:flex-none">
         Cancelar
       </button>
+      <button type="submit" form="nuevo-empleado-form" disabled={creandoEmpleado}
+        className="min-h-11 flex-1 rounded-xl bg-green-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-green-700 disabled:opacity-50 sm:flex-none">
+        {creandoEmpleado ? "Creando empleado..." : "Crear empleado"}
+      </button>
     </div>
-  </div>
-)}
+  }
+>
+  <form id="nuevo-empleado-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!creandoEmpleado) void crearEmpleado(); }} className="grid gap-4">
+    <label className="block text-sm font-medium text-slate-700">
+      Nombre
+      <input type="text" value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)}
+        placeholder="Ej. Juan Pérez" autoComplete="name" disabled={creandoEmpleado}
+        className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-green-500 disabled:bg-slate-100" />
+    </label>
+    <label className="block text-sm font-medium text-slate-700">
+      Correo
+      <input type="email" value={nuevoEmail} onChange={(e) => setNuevoEmail(e.target.value)}
+        placeholder="empleado@negocio.com" autoComplete="email" disabled={creandoEmpleado}
+        className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-green-500 disabled:bg-slate-100" />
+    </label>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <label className="block min-w-0 text-sm font-medium text-slate-700">
+        Contraseña temporal
+        <input type="password" value={nuevaPassword} onChange={(e) => setNuevaPassword(e.target.value)}
+          placeholder="Mínimo 8 caracteres" autoComplete="new-password" disabled={creandoEmpleado}
+          aria-describedby="nuevo-empleado-password-help"
+          className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-green-500 disabled:bg-slate-100" />
+        <span id="nuevo-empleado-password-help" className="mt-1.5 block text-xs font-normal text-slate-500">
+          Comparte esta contraseña de forma privada.
+        </span>
+      </label>
+      <label className="block min-w-0 text-sm font-medium text-slate-700">
+        Rol
+        <select value={nuevoRol} onChange={(e) => setNuevoRol(e.target.value as Rol)} disabled={creandoEmpleado}
+          className="mt-1.5 min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-green-500 disabled:bg-slate-100">
+          <option value="cashier">Cajero</option>
+          <option value="manager">Gerente</option>
+          <option value="admin">Administrador</option>
+        </select>
+      </label>
+    </div>
+    <fieldset className="min-w-0" disabled={creandoEmpleado}>
+      <legend className="mb-2 text-sm font-semibold text-slate-700">Sucursales</legend>
+      <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 p-1">
+        {sucursales.map((sucursal) => (
+          <label key={sucursal.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-50">
+            <input type="checkbox" checked={nuevasSucursales.includes(sucursal.id)}
+              onChange={(e) => setNuevasSucursales(actuales => e.target.checked
+                ? [...actuales, sucursal.id] : actuales.filter(id => id !== sucursal.id))}
+              className="h-4 w-4 shrink-0 accent-green-600" />
+            <span className="min-w-0 break-words text-sm font-semibold text-slate-800">
+              {sucursal.name}
+              {sucursal.is_main && <span className="block text-xs font-normal text-slate-500">Sucursal principal</span>}
+            </span>
+          </label>
+        ))}
+        {!sucursales.length && <p className="p-3 text-sm text-slate-500">No hay sucursales disponibles.</p>}
+      </div>
+      {nuevasSucursales.length === 0 && <p className="mt-2 text-xs text-red-600">Selecciona al menos una sucursal.</p>}
+    </fieldset>
+  </form>
+</CrmModal>
 
 {/* MODAL EDITAR SUCURSALES */}
 
