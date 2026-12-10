@@ -368,7 +368,7 @@ BEGIN
       RAISE EXCEPTION 'changed purchase accepted' USING ERRCODE='XX000';
     EXCEPTION WHEN unique_violation THEN NULL; END;
     RESET ROLE;
-    SELECT id INTO STRICT item_id FROM public.purchase_items WHERE purchase_id=bought_id;
+    SELECT pi.id INTO STRICT item_id FROM public.purchase_items pi WHERE pi.purchase_id=bought_id;
     ASSERT (SELECT count(*) FROM public.cash_movements WHERE reference_id=bought_id)=1,'one expense';
     ASSERT (SELECT count(*) FROM public.inventory_movements WHERE reference_id=item_id AND movement_type='purchase')=1,'one stock entry';
     SET LOCAL ROLE authenticated;
@@ -407,7 +407,7 @@ BEGIN
     RESET ROLE;
     ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=stock_before+2,'exact stock once';
     ASSERT (SELECT count(*) FROM public.purchases WHERE id=bought_id)=1,'one purchase';
-    ASSERT (SELECT count(*) FROM public.purchase_returns WHERE purchase_id=bought_id)=1,'one supplier return';
+    ASSERT (SELECT count(*) FROM public.purchase_returns pr WHERE pr.purchase_id=bought_id)=1,'one supplier return';
     ASSERT (SELECT count(*) FROM public.cash_movements WHERE reference_id=(returned->>'id')::uuid)=1,'one supplier refund';
   END;
   RAISE NOTICE 'Operational suite passed: sales, purchases, returns, cash and permissions';
