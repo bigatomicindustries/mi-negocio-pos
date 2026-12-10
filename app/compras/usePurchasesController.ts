@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,savePendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
+import { runProtectedOperation } from "@/lib/pos-operation-lock";
 import { useAuth } from "@/context/AuthContext";
 
 import type { Compra, Producto, ItemDevolucion, ItemCompraGuardado, Proveedor, SesionCaja } from "./types";
@@ -130,6 +131,8 @@ useEffect(()=>{
 async function submitPurchaseOperation(candidate:PendingPurchase|null){
   if(!pendingKey||!pendingReady||!puedeAdministrar||operationInFlight.current)return;
   const key=pendingKey;
+  const retryId=candidate?undefined:pending?.args.p_client_operation_id;
+  if(!candidate&&!retryId)return;
   operationInFlight.current=true;setPendingBusy(true);setGuardando(candidate?.kind==="purchase");setRegistrandoDevolucion(candidate?.kind==="return");setError("");setConfirmation("");
   const current=()=>scopeRef.current===key;
   const run=async()=>{
@@ -138,8 +141,12 @@ async function submitPurchaseOperation(candidate:PendingPurchase|null){
       if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setCompraSeleccionada(null);setError("Ya existe una operación pendiente. Confírmala antes de registrar otra.");}
       return;
     }
+    if(!candidate&&op?.args.p_client_operation_id!==retryId){
+      if(current()){setPendingState({key,operation:op,error:""});setError("La operación pendiente cambió o ya fue confirmada. Verifica el historial antes de continuar.");}
+      return;
+    }
     if(!op){
-      if(!candidate){if(current())setPendingState({key,operation:null,error:""});return;}
+      if(!candidate)return;
       savePendingPurchase(window.localStorage,key,candidate);op=candidate;
     }
     if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
@@ -155,10 +162,7 @@ async function submitPurchaseOperation(candidate:PendingPurchase|null){
     }
   };
   try{
-    // Do not create a new operation without the cross-tab lock. A retry is safe by UUID.
-    if(navigator.locks)await navigator.locks.request(key,run);
-    else if(!candidate)await run();
-    else throw new Error("Este navegador no permite proteger operaciones simultáneas. Usa un navegador actualizado.");
+    await runProtectedOperation(navigator.locks,key,candidate?"new":"retry",run);
   }catch(e){
     if(current()){
       try{setPendingState({key,operation:readPendingPurchase(window.localStorage,key),error:""});}
