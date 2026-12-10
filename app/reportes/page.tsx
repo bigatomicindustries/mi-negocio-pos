@@ -1,0 +1,96 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import { supabase } from "@/lib/supabase";
+
+type Summary = { net:number; tickets:number; refunds:number; gross_sales:number; discounts:number; average_ticket:number; cost:number; gross_profit:number; profit_after_losses:number; inventory_value:number; average_inventory_value:number; rotation:number|null; losses:number; loss_movements:number; cash_shortages:number; cash_overages:number; return_count:number; line_difference:number };
+type Product = { product_id:string|null; name:string; unit:string; quantity:number; net:number; cost:number; profit:number };
+type Group = { name:string; net:number; tickets:number; refunds:number };
+type Day = {day:string; net:number; tickets:number};
+type Hour = {hour:number; sales:number; tickets:number};
+type Report = {summary:Summary; daily:Day[]; hourly:Hour[]; products:Product[]; quantity_products:Product[]; profit_products:Product[]; employees:Group[]; branches:Group[]; cash:{sales_cash:number;entries:number;exits:number;net_cash:number;card_net:number;transfer_net:number}};
+const money = (n:number) => new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n);
+const number = (n:number) => new Intl.NumberFormat("es-MX",{maximumFractionDigits:3}).format(n);
+const panel = "rounded-2xl border border-slate-200 bg-white p-5";
+function today() { return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }
+function Metric({label,value,detail}:{label:string;value:string;detail:string}) {return <article className={panel}><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900 break-words">{value}</p><p className="mt-2 text-xs text-slate-500">{detail}</p></article>}
+function Bars({rows}:{rows:{label:string;value:number}[]}) {
+  const max = Math.max(1,...rows.map(r=>Math.abs(r.value)));
+  return <div className="space-y-2">{rows.map((r,i)=><div key={i} className="grid grid-cols-[4.5rem_1fr_6.5rem] items-center gap-2 text-xs"><span className="text-slate-600">{r.label}</span><div className="h-3 rounded bg-slate-100"><div className={"h-3 rounded "+(r.value<0?"bg-red-500":"bg-emerald-600")} style={{width:Math.abs(r.value)/max*100+"%"}}/></div><span className="text-right tabular-nums">{money(r.value)}</span></div>)}</div>
+}
+function Table({head,rows}:{head:string[];rows:(string|number)[][]}) { return rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-max text-sm"><thead><tr className="border-b border-slate-200 text-left text-slate-500">{head.map(h=><th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i} className="border-b border-slate-100">{r.map((v,j)=><td key={j} className="px-3 py-3 tabular-nums">{v}</td>)}</tr>)}</tbody></table></div> : <p className="py-5 text-sm text-slate-500">Sin operaciones en este periodo.</p> }
+function Section({title,children}:{title:string;children:React.ReactNode}) {return <section className={panel}><h2 className="mb-4 text-lg font-bold text-slate-900">{title}</h2>{children}</section>}
+export default function ReportsPage() {
+  const {canAccessModule,cargando,cargandoSucursales,sucursales,sucursalActiva,negocio,perfil}=useAuth();
+  const allowed=canAccessModule("reports");
+  const [from,setFrom]=useState(()=>today().slice(0,7)+"-01");
+  const [to,setTo]=useState(today);
+  const [branch,setBranch]=useState("");
+  const [revision,setRevision]=useState(0);
+  const [result,setResult]=useState<{key:string;data:Report|null;error:string}|null>(null);
+  const selected=branch && sucursales.some(s=>s.id===branch)?branch:"";
+  const key=JSON.stringify([negocio?.id,perfil?.id,from,to,selected,revision]);
+  useEffect(()=>{
+    if(cargando||cargandoSucursales||!allowed||!negocio?.id||!perfil?.id) return;
+    let active=true;
+    async function load(){
+      if(!from||!to||from>to||to>today()||(Date.parse(to)-Date.parse(from))/86400000>365){if(active)setResult({key,data:null,error:"Selecciona fechas válidas, de hasta 366 días y sin fechas futuras."});return;}
+      try{
+        const {data,error}=await supabase.rpc("get_pos_reports",{p_from:from,p_to:to,p_branch_id:selected||null});
+        if(error||!data) throw error??new Error("Sin respuesta del servidor");
+        if(active)setResult({key,data:data as Report,error:""});
+      }catch(e){if(active)setResult({key,data:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar los reportes."});}
+    }
+    void load(); return ()=>{active=false};
+  },[key,from,to,selected,allowed,cargando,cargandoSucursales,negocio?.id,perfil?.id]);
+  if(cargando||cargandoSucursales)return <main className="p-6">Cargando acceso…</main>;
+  if(!allowed)return <main className="p-6">No tienes permiso para consultar reportes.</main>;
+  const report=result?.key===key?result.data:null;
+  const error=result?.key===key?result.error:"";
+  const s=report?.summary;
+  const groupRows=(rows:Group[])=>rows.map(r=>[r.name,number(r.tickets),money(r.refunds),money(r.net)]);
+  return <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl space-y-6">
+    <header><h1 className="text-3xl font-semibold text-slate-900">Reportes</h1><p className="mt-2 text-slate-500">Inteligencia comercial · Ventas, rentabilidad, inventario y caja.</p></header>
+    <section className={panel+" flex flex-wrap items-end gap-4"}>
+      <label className="flex flex-col gap-1 text-sm font-medium">Desde<input className="rounded-xl border border-slate-300 p-2" type="date" value={from} max={to||today()} onChange={e=>setFrom(e.target.value)}/></label>
+      <label className="flex flex-col gap-1 text-sm font-medium">Hasta<input className="rounded-xl border border-slate-300 p-2" type="date" value={to} min={from} max={today()} onChange={e=>setTo(e.target.value)}/></label>
+      <label className="flex flex-col gap-1 text-sm font-medium">Sucursal<select className="rounded-xl border border-slate-300 p-2" value={selected} onChange={e=>setBranch(e.target.value)}><option value="">Todas las autorizadas</option>{sucursales.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+      {sucursalActiva&&<button className="rounded-xl border border-slate-300 px-4 py-2 text-sm" onClick={()=>setBranch(sucursalActiva.id)}>Sucursal actual</button>}
+      <button className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" onClick={()=>setRevision(v=>v+1)}>Actualizar</button>
+    </section>
+    <p className="text-xs text-slate-500">Fechas en horario de Ciudad de México. Las devoluciones se contabilizan el día en que se registran.</p>
+    {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s?<p role="status" className="p-5 text-slate-500">Cargando reportes…</p>:<>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric label="Ventas netas" value={money(s.net)} detail={"Devoluciones: "+money(s.refunds)}/>
+        <Metric label="Utilidad operativa estimada" value={money(s.profit_after_losses)} detail="Margen bruto menos mermas y faltantes registrados. No incluye todos los gastos ni impuestos."/>
+        <Metric label="Ticket promedio" value={money(s.average_ticket)} detail={number(s.tickets)+" ventas; antes de devoluciones posteriores"}/>
+        <Metric label="Valor de inventario actual" value={money(s.inventory_value)} detail="Existencias actuales a costo vigente, independiente del periodo."/>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric label="Ventas antes de devoluciones" value={money(s.gross_sales)} detail={"Descuentos aplicados: "+money(s.discounts)}/>
+        <Metric label="Costo neto de ventas" value={money(s.cost)} detail="Costos históricos menos productos devueltos."/>
+        <Metric label="Utilidad bruta" value={money(s.gross_profit)} detail="Ventas netas menos costo neto."/>
+        <Metric label="Rotación de inventario estimada" value={s.rotation===null?"No disponible":number(s.rotation)+"×"} detail="Costo neto / inventario promedio estimado a costo vigente."/>
+      </div>
+      {Math.abs(s.line_difference)>0.01&&<p role="status" className="rounded-xl border border-amber-300 p-3 text-sm text-amber-800">Hay una diferencia de {money(s.line_difference)} entre los totales de ventas y las partidas históricas. La rentabilidad por producto puede no conciliar con el resumen.</p>}
+      <Section title="Comportamiento de ventas · ventas netas por día"><div className="max-h-[28rem] overflow-y-auto"><Bars rows={report.daily.map(d=>({label:d.day.slice(5),value:d.net}))}/></div></Section>
+      <Section title="Productos más vendidos por ingresos netos (hasta 100)"><Table head={["Producto","Unidad","Cantidad neta","Ventas netas"]} rows={report.products.map(p=>[p.name,p.unit,number(p.quantity),money(p.net)])}/></Section>
+      <Section title="Productos más vendidos por cantidad neta (hasta 100 por unidad)"><Table head={["Producto","Unidad","Cantidad neta","Ventas netas"]} rows={report.quantity_products.map(p=>[p.name,({piece:"Pieza",kg:"kg",g:"g",liter:"Litro",meter:"Metro"} as Record<string,string>)[p.unit]??p.unit,number(p.quantity),money(p.net)])}/><p className="mt-3 text-xs text-slate-500">Ranking separado por unidad; no se comparan piezas con kilogramos.</p></Section>
+      <Section title="Rentabilidad por producto (hasta 100)"><Table head={["Producto","Ventas netas","Costo neto","Utilidad bruta","Margen"]} rows={report.profit_products.map(p=>[p.name,money(p.net),money(p.cost),money(p.profit),p.net>0?number(p.profit/p.net*100)+"%":"—"])}/></Section>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Section title="Ventas por empleado"><Table head={["Empleado","Tickets","Devoluciones","Ventas netas"]} rows={groupRows(report.employees)}/><p className="mt-3 text-xs text-slate-500">Devoluciones atribuidas al vendedor original.</p></Section>
+        <Section title="Comparación de sucursales"><Table head={["Sucursal","Tickets","Devoluciones","Ventas netas"]} rows={groupRows(report.branches)}/></Section>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Section title="Ventas por día"><Table head={["Fecha","Tickets","Ventas netas"]} rows={report.daily.map(d=>[d.day,number(d.tickets),money(d.net)])}/></Section>
+        <Section title="Ventas por hora"><Bars rows={report.hourly.map(h=>({label:String(h.hour).padStart(2,"0")+":00",value:h.sales}))}/><p className="mt-3 text-xs text-slate-500">Importes cobrados antes de devoluciones, agrupados por hora de venta.</p></Section>
+      </div>
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Section title="Devoluciones y pérdidas"><Table head={["Concepto","Importe"]} rows={[[number(s.return_count)+" devoluciones",money(s.refunds)],[number(s.loss_movements)+" ajustes negativos (merma estimada)",money(s.losses)],["Faltantes de arqueo",money(s.cash_shortages)],["Sobrantes de arqueo",money(s.cash_overages)]]}/></Section>
+        <Section title="Rotación de inventario"><Table head={["Concepto","Valor"]} rows={[["Inventario actual",money(s.inventory_value)],["Inventario promedio estimado",money(s.average_inventory_value)],["Costo neto de ventas",money(s.cost)],["Rotación del periodo",s.rotation===null?"No disponible":number(s.rotation)+"×"]]}/><p className="mt-3 text-xs text-slate-500">Promedio de existencias inicial y final reconstruidas desde movimientos, valoradas al costo vigente. No equivale a un historial contable valorizado.</p></Section>
+      </div>
+      <Section title="Flujo de efectivo y pagos registrados"><Table head={["Concepto","Importe"]} rows={[["Ventas en efectivo",money(report.cash.sales_cash)],["Entradas de caja",money(report.cash.entries)],["Salidas de caja (incluyen devoluciones)",money(report.cash.exits)],["Flujo neto de caja",money(report.cash.net_cash)],["Tarjeta neta registrada",money(report.cash.card_net)],["Transferencia neta registrada",money(report.cash.transfer_net)]]}/><p className="mt-3 text-xs text-slate-500">El flujo de caja excluye fondos de apertura y retiros de cierre. Tarjetas y transferencias son registros del POS, no depósitos bancarios conciliados.</p></Section>
+    </>}
+  </div></main>;
+}
