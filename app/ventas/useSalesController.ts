@@ -257,6 +257,7 @@ const efectivoInsuficiente = efectivo < total;
 // =========================
 
 function abrirCobro() {
+  if (!quoteReady) { alert("Espera a que se verifique el precio de la venta."); return; }
   if (!pendingReady || pendingSale) { alert("Verifica las ventas por conciliar antes de cobrar."); return; }
   try {
     requireNewOperationLock(navigator.locks);

@@ -22,6 +22,7 @@ const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCE
 const cancellations = [];
 const purchaseAttempts=[];const purchaseReceipts=new Map();
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
+const quoteAttempts=[];
 const recoveryJournal=new Map(); let loseSaleResponse=false;
 const catalogRequests=[];let saleStock=2;
 const extraProducts=Array.from({length:55},(_,i)=>({stock:3,minimum_stock:0,product:{id:"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"ZZ extra "+String(i+1).padStart(2,"0"),barcode:String(100000000000+i),sale_price:15,sale_unit:"piece"}}));
@@ -102,7 +103,7 @@ try {
     }
     if(path==="/rest/v1/business_payment_settings") return send({bank_name:null,account_holder:null,clabe:null,account_number:null,transfer_enabled:false});
     if(path==="/rest/v1/rpc/quote_pos_sale"){
-      const q=req.postDataJSON();
+      const q=req.postDataJSON();quoteAttempts.push(q);
       const lines=q.p_items.map(i=>({product_id:i.product_id,quantity:i.quantity,unit_price:15,base_price:15,subtotal:15*i.quantity}));
       const total=lines.reduce((sum,i)=>sum+i.subtotal,0);
       return send({subtotal:total,total,discount:0,promotions:[],lines});
@@ -324,7 +325,32 @@ try {
   await payButton.click();
   const payment=salePage.getByRole("dialog",{name:"Cobrar venta",exact:true});
   await payment.getByPlaceholder("0.00").fill("20");
-  await payment.getByRole("button",{name:"Confirmar cobro",exact:true}).click();
+  const confirmQuoteButton=payment.getByRole("button",{name:"Confirmar cobro",exact:true});
+  const manualDiscount=payment.getByRole("spinbutton",{name:"Descuento manual",exact:true});
+  const quoteBeforeBurst=quoteAttempts.length;
+  // Three actual input edits within the debounce window.
+  await manualDiscount.fill("1");
+  await manualDiscount.fill("2");
+  await manualDiscount.fill("3");
+  assert.equal(await confirmQuoteButton.isDisabled(),true);
+  await payment.getByText("Calculando promociones…",{exact:true}).waitFor({state:"hidden"});
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,1,"rapid discount edits should produce one RPC");
+  assert.equal(quoteAttempts.at(-1).p_manual_value,3);
+  assert.equal(await confirmQuoteButton.isEnabled(),true);
+  await manualDiscount.fill("3.0");
+  await salePage.waitForTimeout(350);
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,1,"identical normalized discount must not requote");
+  await manualDiscount.fill("101");
+  assert.equal(await confirmQuoteButton.isDisabled(),true);
+  await salePage.waitForTimeout(350);
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,1,"invalid discount must not issue a quote");
+  await manualDiscount.fill("3");
+  await payment.getByText("Calculando promociones…",{exact:true}).waitFor({state:"hidden"});
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,2,"returning from invalid input requires a fresh quote");
+  await manualDiscount.fill("");
+  await confirmQuoteButton.click();
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,3,"clearing discount requires a fresh quote");
+  console.log("PASS: quote debounce, normalized deduplication, invalidation and checkout guard");
   const completed=salePage.getByRole("dialog",{name:"Venta completada",exact:true});
   await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
   assert.equal(saleAttempts.length,1);
