@@ -64,6 +64,8 @@ export default function Navbar() {
     cerrarSesion, puedeAdministrar, esPlatformAdmin } = useAuth();
   const [collapsed, setCollapsed] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileGroups, setMobileGroups] = useState<Record<string, boolean>>({});
+  const mobileOpener = useRef<HTMLButtonElement | null>(null);
   const sidebar = useRef<HTMLElement>(null);
   const mobileToggle = useRef<HTMLButtonElement>(null);
   const backgroundPress = useRef<{ x:number; y:number; scrollTop:number } | null>(null);
@@ -89,6 +91,8 @@ export default function Navbar() {
     toggleSidebar();
   }
   const closeMobile = () => setMobileOpen(false);
+  const restoreMobileFocus = () => (mobileOpener.current ?? mobileToggle.current)?.focus();
+  const openMobile = (event: MouseEvent<HTMLButtonElement>) => { mobileOpener.current = event.currentTarget; setMobileGroups({}); setMobileOpen(true); };
   const inPlatform = esPlatformAdmin && isCurrent(pathname, "/superadmin");
   const businessName = negocio?.name || "Mi Negocio";
   const sidebarName = inPlatform ? "SUPERADMIN" : businessName;
@@ -102,7 +106,7 @@ export default function Navbar() {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setMobileOpen(false);
-        mobileToggle.current?.focus();
+        (mobileOpener.current ?? mobileToggle.current)?.focus();
       } else if (event.key === "Tab") {
         const nodes = Array.from(sidebar.current?.querySelectorAll<HTMLElement>("a[href],button:not([disabled]),select:not([disabled])") || [])
           .filter(node => node.getClientRects().length > 0);
@@ -231,7 +235,7 @@ export default function Navbar() {
         .pos-top-link svg { width:15px; height:15px; }
       }
       @media (max-width:350px) { .pos-top-link svg { display:none; } }
-      .pos-desktop-toggle { display:none; }
+      .pos-desktop-toggle,.pos-mobile-only,.pos-mobile-more,.pos-mobile-group-toggle { display:none; }
       .pos-backdrop { display:none; }
       @media (min-width:1100px) {
         body:has(#pos-sidebar) { padding-left:248px; }
@@ -271,17 +275,20 @@ export default function Navbar() {
         aria-expanded={!collapsed} aria-controls="pos-sidebar" title={collapsed ? "Expandir navegación" : "Contraer navegación"}
         onClick={toggleSidebar}><Icon name="panel" /></button>
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
-        aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={() => setMobileOpen(true)}><Icon name="menu" /></button>
+        aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={openMobile}><Icon name="menu" /></button>
       {!inPlatform && <span className="pos-topbar-name" title={businessName}>{businessName}</span>}
+      {inPlatform && <span className="pos-topbar-name pos-mobile-only">Superadmin</span>}
       <nav className="pos-top-links" aria-label="Accesos principales">
+        {inPlatform && <><Link href="/superadmin" className="pos-top-link pos-mobile-only" aria-current={pathname === "/superadmin" ? "page" : undefined} onClick={closeMobile}><Icon name="home"/><span>Inicio</span></Link><Link href="/superadmin/negocios" className="pos-top-link pos-mobile-only" aria-current={isCurrent(pathname, "/superadmin/negocios") ? "page" : undefined} onClick={closeMobile}><Icon name="store"/><span>Negocios</span></Link></>}
         {topLinks.map(item => <Link key={item.href} href={item.href} onClick={closeMobile}
           aria-current={isCurrent(pathname, item.href) ? "page" : item.href === "/" && inSalesModule ? "location" : undefined}
           className="pos-top-link" title={item.name}>
           <Icon name={item.icon} /><span>{item.name}</span>
         </Link>)}
+        <button type="button" className="pos-top-link pos-mobile-more" aria-label="Más opciones" aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={openMobile}><Icon name="menu"/><span>Más</span></button>
       </nav>
     </header>
-    <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }} />
+    <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); restoreMobileFocus(); }} />
     <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación"
       onPointerDown={startBackgroundPress} onPointerMove={trackBackgroundPress}
       onPointerCancel={() => { backgroundPress.current = null; }}
@@ -291,7 +298,7 @@ export default function Navbar() {
         <Link href={inPlatform ? "/superadmin" : "/"} className="pos-brand" onClick={closeMobile} title={sidebarName} aria-label={sidebarName}>
           <span className="pos-brand-mark" aria-hidden="true">{sidebarName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{sidebarName}</span>
         </Link>
-        <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); mobileToggle.current?.focus(); }}><Icon name="close" /></button>
+        <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); restoreMobileFocus(); }}><Icon name="close" /></button>
       </div>
       {esPlatformAdmin && !inPlatform && <div className="pos-platform">{navLink(platformItem)}</div>}
       {!inPlatform && <><div className="pos-branch">
@@ -303,9 +310,14 @@ export default function Navbar() {
       </div>
       <button type="button" className="pos-branch-compact" onClick={() => setCollapsed(false)} title={sucursalActiva?.name || "Sucursal actual"} aria-label="Expandir selector de sucursal"><Icon name="store" /></button></>}
       <nav className="pos-side-scroll" aria-label="Navegación principal">
-        {visibleGroups.map(group => <div className="pos-group" key={group.name}>
-          <p className="pos-group-title">{group.name}</p><div className="pos-group-links">{group.items.map(navLink)}</div>
-        </div>)}
+        {visibleGroups.map((group, index) => {
+          const groupOpen = mobileGroups[group.name] ?? (index === 0 || group.items.some(item => inPlatform && item.href === "/superadmin" ? pathname === "/superadmin" : isCurrent(pathname, item.href)));
+          return <div className="pos-group" key={group.name} data-mobile-expanded={groupOpen}>
+            <p className="pos-group-title">{group.name}</p>
+            <button type="button" className="pos-mobile-group-toggle" aria-expanded={groupOpen} aria-controls={`pos-group-${index}`} onClick={() => setMobileGroups(previous => ({ ...previous, [group.name]: !groupOpen }))}><span>{group.name}</span><Icon name="chevron"/></button>
+            <div id={`pos-group-${index}`} className="pos-group-links">{group.items.map(navLink)}</div>
+          </div>;
+        })}
       </nav>
       {perfil && <div className="pos-account">
         <div className="pos-account-info" title={accountName}>

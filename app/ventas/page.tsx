@@ -1081,7 +1081,7 @@ ${formatoDinero(item.subtotal)}`;
 
     {/* BARRA CARRITO MÓVIL */}
 {cart.length > 0 && (
-  <div className="fixed bottom-4 left-4 right-4 z-40 lg:hidden">
+  <div className="pos-mobile-cart fixed bottom-4 left-4 right-4 z-40 lg:hidden">
     <button
       type="button"
       onClick={() => setMostrarCarritoMovil(true)}
