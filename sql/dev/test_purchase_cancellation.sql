@@ -35,16 +35,16 @@ DECLARE
   replay jsonb;
   closed public.cash_sessions;
 BEGIN
-  SELECT id INTO STRICT plan FROM public.plans WHERE active ORDER BY (slug IN ('business','business-v1')) DESC, id LIMIT 1;
+  SELECT id INTO STRICT plan FROM public.plans WHERE active AND max_users>=2 ORDER BY max_users DESC, id LIMIT 1;
   INSERT INTO auth.users(id,email,aud,role,email_confirmed_at)
     VALUES (u,u::text||'@example.test','authenticated','authenticated',now()),
            (cashier,cashier::text||'@example.test','authenticated','authenticated',now());
   INSERT INTO public.businesses(id,name,slug) VALUES
     (b,'QA operational fixture',b::text),(other_b,'QA isolated fixture',other_b::text);
-  INSERT INTO public.profiles(id,full_name,role,business_id) VALUES
-    (u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b);
   INSERT INTO public.subscriptions(business_id,plan_id,status,current_period_ends_at)
     VALUES (b,plan,'active',now()+interval '30 days');
+  INSERT INTO public.profiles(id,full_name,role,business_id) VALUES
+    (u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b);
   INSERT INTO public.branches(id,business_id,name,is_main) VALUES
     (br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
   INSERT INTO public.profile_branches(profile_id,branch_id,business_id) VALUES
