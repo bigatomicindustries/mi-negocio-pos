@@ -455,6 +455,55 @@ BEGIN
     ASSERT (public.get_pos_reports((start_today AT TIME ZONE 'America/Mexico_City')::date,(start_today AT TIME ZONE 'America/Mexico_City')::date,br2)->'summary'->>'net')::numeric=10,'reports dashboard net agrees';
     RESET ROLE;
   END;
+  -- Separate tenant: deliberately insert interleaved sales in non-chronological order.
+  DECLARE
+    recent_business uuid:=gen_random_uuid();
+    recent_user uuid:=gen_random_uuid();
+    branch_a uuid:=gen_random_uuid();
+    branch_b uuid:=gen_random_uuid();
+    branch_inactive uuid:=gen_random_uuid();
+    tie1 uuid:=gen_random_uuid(); tie2 uuid:=gen_random_uuid();
+    first_id uuid:=gen_random_uuid(); second_id uuid:=gen_random_uuid(); fifth_id uuid:=gen_random_uuid();
+    day_start timestamptz:=((now() AT TIME ZONE 'America/Mexico_City')::date)::timestamp AT TIME ZONE 'America/Mexico_City';
+    actual uuid[]; expected uuid[]; recent jsonb;
+  BEGIN
+    INSERT INTO auth.users(id,email,aud,role,email_confirmed_at) VALUES(recent_user,recent_user::text||'@example.test','authenticated','authenticated',now());
+    INSERT INTO public.businesses(id,name,slug,timezone) VALUES(recent_business,'QA recent sales',recent_business::text,'America/Mexico_City');
+    INSERT INTO public.subscriptions(business_id,plan_id,status,current_period_ends_at) VALUES(recent_business,plan,'active',now()+interval '30 days');
+    INSERT INTO public.profiles(id,full_name,role,business_id) VALUES(recent_user,'QA recent admin','admin',recent_business);
+    INSERT INTO public.branches(id,business_id,name,is_main,active) VALUES
+      (branch_a,recent_business,'QA branch A',true,true),(branch_b,recent_business,'QA branch B',false,true),(branch_inactive,recent_business,'QA branch inactive',false,false);
+    INSERT INTO public.profile_branches(profile_id,branch_id,business_id) VALUES
+      (recent_user,branch_a,recent_business),(recent_user,branch_b,recent_business),(recent_user,branch_inactive,recent_business);
+    INSERT INTO public.sales(id,business_id,branch_id,number,total,subtotal,paid_amount,payment_method,user_id,created_at) VALUES
+      (fifth_id,recent_business,branch_a,'QA-recent-fifth',10,10,10,'card',recent_user,day_start+interval '3 hours'),
+      (tie1,recent_business,branch_a,'QA-recent-tie-a',10,10,10,'card',recent_user,day_start+interval '4 hours'),
+      (second_id,recent_business,branch_a,'QA-recent-second',10,10,10,'card',recent_user,day_start+interval '5 hours'),
+      (gen_random_uuid(),recent_business,branch_a,'QA-recent-old-a',10,10,10,'card',recent_user,day_start+interval '2 hours'),
+      (gen_random_uuid(),recent_business,branch_a,'QA-recent-old-b',10,10,10,'card',recent_user,day_start+interval '1 hour'),
+      (gen_random_uuid(),recent_business,branch_a,'QA-recent-old-c',10,10,10,'card',recent_user,day_start),
+      (first_id,recent_business,branch_b,'QA-recent-first',10,10,10,'card',recent_user,day_start+interval '6 hours'),
+      (tie2,recent_business,branch_b,'QA-recent-tie-b',10,10,10,'card',recent_user,day_start+interval '4 hours'),
+      (gen_random_uuid(),recent_business,branch_b,'QA-recent-yesterday',10,10,10,'card',recent_user,day_start-interval '1 microsecond'),
+      (gen_random_uuid(),recent_business,branch_b,'QA-recent-tomorrow',10,10,10,'card',recent_user,day_start+interval '24 hours'),
+      (gen_random_uuid(),recent_business,branch_inactive,'QA-recent-inactive',10,10,10,'card',recent_user,day_start+interval '7 hours');
+    SET LOCAL ROLE authenticated;
+    PERFORM set_config('request.jwt.claim.sub',recent_user::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',recent_user,'role','authenticated')::text,true);
+    recent:=public.get_pos_dashboard(branch_a,true)->'recent_sales';
+    SELECT array_agg((x.value->>'id')::uuid ORDER BY x.ordinality) INTO actual FROM jsonb_array_elements(recent) WITH ORDINALITY x(value,ordinality);
+    expected:=ARRAY[first_id,second_id,greatest(tie1,tie2),least(tie1,tie2),fifth_id];
+    ASSERT actual=expected,'global newest five across both active branches, timestamp and UUID tie-break';
+    ASSERT public.get_pos_dashboard(branch_b,true)->'recent_sales'=recent,'global result independent of selected branch';
+    recent:=public.get_pos_dashboard(branch_a,false)->'recent_sales';
+    ASSERT jsonb_array_length(recent)=5 AND recent->0->>'id'=second_id::text AND recent->1->>'id'=tie1::text,'single branch newest five';
+    ASSERT NOT EXISTS(SELECT 1 FROM jsonb_array_elements(recent) x WHERE x->>'branch_id'<>branch_a::text),'single branch isolation';
+    recent:=public.get_pos_dashboard(branch_b,false)->'recent_sales';
+    ASSERT jsonb_array_length(recent)=2 AND recent->0->>'id'=first_id::text AND recent->1->>'id'=tie2::text,'single branch and day boundaries';
+    RESET ROLE;
+    PERFORM set_config('request.jwt.claim.sub',u::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+  END;
   RAISE NOTICE 'Operational suite passed: sales, purchases, returns, cash and permissions';
 END;
 $test$;
