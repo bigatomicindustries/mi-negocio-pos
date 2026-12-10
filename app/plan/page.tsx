@@ -139,11 +139,7 @@ function PlanContent() {
         {/* ENCABEZADO */}
 
         <div>
-          <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
-            {negocio?.name || "Mi negocio"}
-          </p>
-
-          <div className="mt-2 flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3">
             <h1 className="text-3xl font-bold text-slate-900">Plan y uso</h1>
             <ComparadorPlanes suscripcion={suscripcion} ventasHabilitadas={enabled} obtenerCheckout={obtenerCheckout} cambiarPlanPrueba={async plan => {
               let result;
