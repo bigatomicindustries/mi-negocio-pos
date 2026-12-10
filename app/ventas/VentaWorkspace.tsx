@@ -692,7 +692,7 @@ ${formatoDinero(item.subtotal)}`;
 
         {onRequestClose ? <div className="pos-quick-sale-heading">
           <div>
-          <h1 className="text-3xl font-bold" id={onRequestClose ? "pos-quick-sale-title" : undefined}>
+          <h1 className="text-3xl font-bold" id="pos-quick-sale-title">
             Nueva venta
           </h1>
 
