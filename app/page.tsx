@@ -19,6 +19,7 @@ type Venta = {
   payment_method: "cash" | "card" | "transfer";
   created_at: string;
   cash_session_id: string | null;
+  branch_id: string;
 
   user_id: string | null;
   user_name: string | null;
@@ -114,7 +115,9 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   const branchId=sucursalActiva?.id;
   const scopeKey=JSON.stringify([negocio?.id,perfil?.id,branchId,all,puedeAdministrar]);
   const current=dashboard?.key===scopeKey?dashboard.data:null;
+  // PostgreSQL already selects the globally newest five, including a stable ID tie-break.
   const ventas=current?.recent_sales??[];
+  const branchNames=new Map((current?.branch_alerts??[]).map(branch=>[branch.id,branch.name]));
   const productosStockBajo=current?.low_stock??[];
   const caja=current?.cash??null;
   const cajasSucursales=current?.branch_cash??[];
@@ -586,7 +589,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
 
           {/* ÚLTIMAS VENTAS */}
 
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <section aria-label="Últimas ventas" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
             <div className="border-b border-slate-200 px-6 py-5">
               <h2 className="font-bold text-slate-900">
@@ -594,7 +597,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
               </h2>
 
               <p className="mt-1 text-sm text-slate-500">
-                Ventas realizadas hoy.
+                {all?"Las cinco más recientes de tus sucursales, de hoy.":"Las cinco ventas más recientes de hoy."}
               </p>
             </div>
 
@@ -605,12 +608,12 @@ const [ventaSeleccionada, setVentaSeleccionada] =
                 </p>
               </div>
             ) : (
-              ventas.slice(0, 5).map((venta) => (
+              ventas.map((venta) => (
   <button
     key={venta.id}
     type="button"
     onClick={() => void abrirVenta(venta)}
-    className="flex w-full items-center justify-between border-b border-slate-200 px-6 py-4 text-left transition hover:bg-slate-50 last:border-b-0"
+    className="flex w-full items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 text-left transition hover:bg-slate-50 last:border-b-0"
   >
                   <div>
                     <p className="font-semibold text-slate-900">
@@ -621,6 +624,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
                       {formatoHora(
                         venta.created_at
                       )}
+                      {all&&branchNames.get(venta.branch_id)&&<> · {branchNames.get(venta.branch_id)}</>}
                     </p>
                   </div>
 
@@ -639,7 +643,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
               ))
             )}
 
-          </div>
+          </section>
 
           {/* ALERTAS DE INVENTARIO */}
 

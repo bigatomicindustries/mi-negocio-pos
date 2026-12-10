@@ -9,6 +9,9 @@ const actor = "10000000-0000-4000-8000-000000000001";
 const business = "10000000-0000-4000-8000-000000000002";
 const branch = "10000000-0000-4000-8000-000000000003";
 const product = "10000000-0000-4000-8000-000000000004";
+const secondBranch = "10000000-0000-4000-8000-000000000019";
+const recentGlobal=[5,4,3,2,1].map((n,i)=>({id:"qa-recent-"+n,number:"QA-RECENT-"+n,total:15,created_at:"2026-12-10T"+(18-i)+":00:00Z",payment_method:"cash",user_id:actor,user_name:"QA admin",user_role:"admin",branch_id:i%2===0?secondBranch:branch}));
+const dashboardRequests=[];
 const user = { id: actor, aud: "authenticated", role: "authenticated", email: "qa@example.test",
   app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const claims = Buffer.from(JSON.stringify({ sub:actor, aud:"authenticated", role:"authenticated", exp:Math.floor(Date.now()/1000)+3600 })).toString("base64url");
@@ -62,7 +65,7 @@ try {
       if(q.p_before_id){assert.equal(q.p_before_id,"qa-sale-49");return send({rows:rows.slice(50),has_more:false});}
       return send({rows:rows.slice(0,50),has_more:true});
     }
-    if(path==="/rest/v1/rpc/get_pos_dashboard") return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,gross_sales:18100,discounts:25,sales_after_discounts:18075,refunds:75,return_count:2,net_sales:18000,sales_cost:6025,returned_cost:25,net_cost:6000,average_ticket:15,gross_profit:12000,sales_reconciliation_difference:0,recent_sales:[],inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]});
+    if(path==="/rest/v1/rpc/get_pos_dashboard") { const q=req.postDataJSON();dashboardRequests.push(q);return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,gross_sales:18100,discounts:25,sales_after_discounts:18075,refunds:75,return_count:2,net_sales:18000,sales_cost:6025,returned_cost:25,net_cost:6000,average_ticket:15,gross_profit:12000,sales_reconciliation_difference:0,recent_sales:q.p_all?recentGlobal:recentGlobal.filter(s=>s.branch_id===branch),inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[{id:branch,name:"QA branch",cantidad:0},...(q.p_all?[{id:secondBranch,name:"QA second branch",cantidad:0}]:[])],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]}); }
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
@@ -163,6 +166,20 @@ try {
   await salePage.setViewportSize({width:390,height:844});
   assert.equal(await breakdown.evaluate(el=>el.open),false);
   console.log("PASS: four compact KPIs and collapsed financial breakdown on desktop/mobile");
+  const recent= salePage.getByRole("region",{name:"Últimas ventas"});
+  await recent.getByRole("button").first().waitFor();
+  assert.equal(await recent.getByRole("button").count(),2);
+  await salePage.getByRole("button",{name:"Todas las sucursales",exact:true}).click();
+  await recent.getByRole("button").filter({hasText:"QA-RECENT-5"}).waitFor();
+  assert.equal(await recent.getByRole("button").count(),5);
+  assert.deepEqual(await recent.getByRole("button").locator("p").filter({hasText:/^QA-RECENT-/}).allTextContents(),["QA-RECENT-5","QA-RECENT-4","QA-RECENT-3","QA-RECENT-2","QA-RECENT-1"]);
+  assert.match(await recent.getByRole("button").first().innerText(),/QA second branch/);
+  assert.equal(dashboardRequests.at(-1).p_all,true);
+  await salePage.getByRole("button",{name:"QA branch",exact:true}).click();
+  await recent.getByRole("button").filter({hasText:"QA-RECENT-4"}).waitFor();
+  assert.equal(await recent.getByRole("button").count(),2);
+  assert.equal(dashboardRequests.at(-1).p_all,false);
+  console.log("PASS: recent sales preserve global chronological order and branch filter");
   await launcher.click();
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();
