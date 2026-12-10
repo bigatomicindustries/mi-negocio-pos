@@ -22,8 +22,8 @@ type Dispositivo = {
 };
 
 export default function DispositivosPage() {
-  const { perfil } = useAuth();
-  return <DispositivosContent key={JSON.stringify([perfil?.id, perfil?.business_id, perfil?.role])} />;
+  const { perfil, negocio } = useAuth();
+  return <DispositivosContent key={JSON.stringify([perfil?.id, negocio?.id, perfil?.role])} />;
 }
 
 function DispositivosContent() {
