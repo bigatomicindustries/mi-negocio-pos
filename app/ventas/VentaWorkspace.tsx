@@ -166,8 +166,6 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
       <CompletedSaleDialog
         negocio={negocio}
         procesandoCobro={procesandoCobro}
-        pendingSale={pendingSale}
-        pendingReady={pendingReady}
         ventaCompletada={ventaCompletada}
         whatsappTransferencia={whatsappTransferencia}
         subtotal={subtotal}

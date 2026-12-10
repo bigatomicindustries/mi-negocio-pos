@@ -287,7 +287,8 @@ function cerrarCobroDesdeFondo() {
 }
 
 function cerrarVentaCompletada() {
-  if (!pendingReady || pendingSale || procesandoCobro || cobroEnCurso.current) return;
+  // The ticket is already reconciled; closing it must not hide access to recovery/repair.
+  if (procesandoCobro || cobroEnCurso.current) return;
   setVentaCompletada(null);
   setEfectivoRecibido("");
   setWhatsappTransferencia("");

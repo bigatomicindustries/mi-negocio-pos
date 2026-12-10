@@ -4,9 +4,9 @@ import { ticketQuantity } from "@/lib/confirmedTicket";
 import type { ConfirmedTicketItem } from "@/lib/confirmedTicket";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "negocio" | "procesandoCobro" | "pendingSale" | "pendingReady" | "ventaCompletada" | "whatsappTransferencia" | "subtotal" | "total" | "discount" | "cerrarVentaCompletada" | "enviarTicketWhatsApp" | "formatoDinero">;
+type Props = Pick<SalesController, "negocio" | "procesandoCobro" | "ventaCompletada" | "whatsappTransferencia" | "subtotal" | "total" | "discount" | "cerrarVentaCompletada" | "enviarTicketWhatsApp" | "formatoDinero">;
 
-export default function CompletedSaleDialog({ negocio, procesandoCobro, pendingSale, pendingReady, ventaCompletada, whatsappTransferencia, subtotal, total, discount, cerrarVentaCompletada, enviarTicketWhatsApp, formatoDinero }: Props) {
+export default function CompletedSaleDialog({ negocio, procesandoCobro, ventaCompletada, whatsappTransferencia, subtotal, total, discount, cerrarVentaCompletada, enviarTicketWhatsApp, formatoDinero }: Props) {
   return (
     <>
 {ventaCompletada && (
@@ -128,7 +128,7 @@ export default function CompletedSaleDialog({ negocio, procesandoCobro, pendingS
       <div className="mt-6 space-y-3">
         <button
           onClick={cerrarVentaCompletada}
-          disabled={!pendingReady || !!pendingSale || procesandoCobro}
+          disabled={procesandoCobro}
           className="w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Nueva venta
