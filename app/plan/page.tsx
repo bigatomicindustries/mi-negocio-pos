@@ -53,7 +53,7 @@ function PlanContent() {
   const params = useSearchParams();
   const preapproval = params.get("preapproval_id");
   const checkout = params.get("checkout_v1");
-  const { perfil, negocio } = useAuth();
+  const { perfil } = useAuth();
   const [suscripcion, setSuscripcion] = useState<Suscripcion | null>(null);
   const [subscriptionLoaded, setSubscriptionLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
