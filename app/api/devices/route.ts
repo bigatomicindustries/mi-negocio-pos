@@ -2,6 +2,7 @@ import { isDevicePairingEnabled } from "@/lib/deviceEnvironment";
 import { NextResponse } from "next/server";
 import { createSupabaseUserClient } from "@/lib/supabaseUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { parseDevicePage, parseDeviceUsage, sliceDevicePage } from "@/lib/device-list";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,7 @@ function esEntornoDev(): boolean {
 }
 
 export async function GET(request: Request) {
-  // 1. Impedir que este endpoint opere en producción.
+  // 1. Respetar la habilitación de vinculación del entorno.
   if (!esEntornoDev()) {
     return respuestaError(
       "La consulta de dispositivos todavía no está habilitada.",
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
   if (!accessToken || accessToken.trim() !== accessToken) {
     return respuestaError("Token de acceso inválido.", 401);
   }
+
+  const pagination = parseDevicePage(new URL(request.url).searchParams);
+  if (!pagination) return respuestaError("Paginación o filtro inválido.", 400);
 
   try {
     // 3. Crear un cliente con los permisos del usuario.
@@ -108,15 +112,24 @@ export async function GET(request: Request) {
     //
     // IMPORTANTE:
     // Filtrar siempre por el negocio del administrador autenticado.
-    const { data: dispositivos, error: dispositivosError } =
-      await supabaseAdmin
-        .from("pos_devices")
-        .select(
-          "id, name, platform, status, branch_id, created_at, linked_at, last_sync_at, revoked_at"
-        )
-        .eq("business_id", perfil.business_id)
-        .order("created_at", { ascending: false })
-        .limit(100);
+    let query = supabaseAdmin
+      .from("pos_devices")
+      .select("id, name, platform, status, branch_id, created_at, linked_at, last_sync_at, revoked_at")
+      .eq("business_id", perfil.business_id);
+    if (pagination.status !== "all") query = query.eq("status", pagination.status);
+
+    // The authenticated RPC is authoritative, independent of page and filter.
+    const [usage, list] = await Promise.all([
+      supabaseUser.rpc("get_my_device_usage"),
+      query.order("created_at", { ascending: false }).order("id", { ascending: false })
+        .range(pagination.from, pagination.to),
+    ]);
+    const activeCount = parseDeviceUsage(usage.data);
+    if (usage.error || activeCount === null) {
+      console.error("Error consultando uso de dispositivos:", usage.error);
+      return respuestaError("No se pudo verificar el uso de dispositivos del plan.", 500);
+    }
+    const { data: dispositivos, error: dispositivosError } = list;
 
     if (dispositivosError) {
       console.error(
@@ -134,7 +147,8 @@ export async function GET(request: Request) {
     // Nunca devolver claves públicas, tokens ni información sensible.
     return NextResponse.json(
       {
-        dispositivos: dispositivos ?? [],
+        ...sliceDevicePage(dispositivos ?? [], pagination),
+        activeCount,
       },
       {
         status: 200,

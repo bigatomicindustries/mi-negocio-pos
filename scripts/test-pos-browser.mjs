@@ -182,6 +182,40 @@ try {
   await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
   await accessPage.close();
   console.log("PASS: plan and role navigation, settings and direct route guards");
+  const devicePage=await context.newPage();
+  const deviceRows=Array.from({length:105},(_,i)=>({id:"revoked-"+i,name:"QA revoked "+i,platform:"android",status:"revoked",branch_id:branch,created_at:"2026-12-10T12:00:00Z",linked_at:null,last_sync_at:null,revoked_at:"2026-12-10T12:01:00Z"}));
+  const oldActive={...deviceRows[0],id:"old-active",name:"QA old active",status:"active",created_at:"2025-01-01T12:00:00Z",revoked_at:null};
+  let failUsage=false;
+  await devicePage.route("**/api/devices?*",async route=>{
+    const url=new URL(route.request().url());
+    const status=url.searchParams.get("status"),page=Number(url.searchParams.get("page"));
+    const rows=[...deviceRows,oldActive].filter(d=>d.status===status);
+    return route.fulfill({status:failUsage?500:200,contentType:"application/json",body:JSON.stringify(failUsage?{error:"No se pudo verificar el uso de dispositivos del plan."}:{dispositivos:rows.slice(page*25,page*25+25),activeCount:1,page,status,hasMore:rows.length>(page+1)*25})});
+  });
+  await devicePage.goto(base+"/dispositivos");
+  await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).waitFor({timeout:45000});
+  assert.equal(await devicePage.getByRole("button",{name:"Nuevo dispositivo",exact:true}).isDisabled(),true);
+  assert.ok(await devicePage.getByText("QA old active",{exact:true}).isVisible());
+  await devicePage.getByRole("button",{name:"Historial de desvinculados",exact:true}).click();
+  await devicePage.getByText("QA revoked 24",{exact:true}).waitFor();
+  assert.equal(await devicePage.getByText("QA old active",{exact:true}).count(),0);
+  assert.ok(await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).isVisible());
+  for(let i=1;i<=4;i++){
+    await devicePage.getByRole("button",{name:"Siguiente",exact:true}).click();
+    await devicePage.getByText("QA revoked "+(i*25),{exact:true}).waitFor();
+  }
+  await devicePage.getByText("QA revoked 104",{exact:true}).waitFor();
+  assert.equal(await devicePage.getByRole("button",{name:"Siguiente",exact:true}).isDisabled(),true);
+  assert.ok(await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).isVisible());
+  failUsage=true;
+  await devicePage.getByRole("button",{name:"Actualizar",exact:true}).click();
+  await devicePage.getByText("Uso de dispositivos no disponible",{exact:true}).waitFor();
+  assert.equal(await devicePage.getByRole("button",{name:"Nuevo dispositivo",exact:true}).isDisabled(),true);
+  failUsage=false;
+  await devicePage.getByRole("button",{name:"Actualizar",exact:true}).click();
+  await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).waitFor();
+  await devicePage.close();
+  console.log("PASS: device usage independent of 105 revoked rows, paginated history, fail-closed usage");
   const contactsPage=await context.newPage();
   await contactsPage.setViewportSize({width:390,height:844});
   await contactsPage.goto(base+"/crm?seccion=contactos");
