@@ -29,6 +29,10 @@ export function readPendingSale(storage: StorageLike, key: string): PendingWebSa
 export function savePendingSale(storage: StorageLike, key: string, operation: PendingWebSale): void {
   if (readPendingSale(storage, key)) throw new Error("Ya hay una operación pendiente");
   storage.setItem(key, JSON.stringify(operation));
+  const saved = readPendingSale(storage, key);
+  if (saved?.args.p_client_operation_id !== operation.args.p_client_operation_id) {
+    throw new Error("No se pudo guardar la operación pendiente");
+  }
 }
 
 export function clearPendingSale(storage: StorageLike, key: string, operationId: string): void {

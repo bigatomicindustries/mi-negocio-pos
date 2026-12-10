@@ -5,3 +5,7 @@ La versión web guarda en localStorage una única operación pendiente por negoc
 PostgreSQL serializa UUID por negocio con advisory lock de transacción, guarda respuesta original (incluso rechazo definitivo) en tabla privada con RLS, verifica usuario, rol, sucursal y solicitud exacta. Reintentos confirmados no vuelven a tocar inventario, costo ni caja; pueden recuperar el resultado tras cierre de caja. Rechazos conocidos revierten la subtransacción y se guardan como respuesta terminal. Errores inciertos mantienen pendiente. Firmas antiguas se conservan durante despliegue, sin idempotencia si se usan directamente. No se modifican registros históricos.
 
 Pruebas: suite operacional con rollback, carreras concurrentes de compra/devolución en CI, persistencia local y navegador con pérdida simulada de respuesta.
+
+## Bloqueo compartido de operaciones web
+
+Ventas y compras/devoluciones usan `lib/pos-operation-lock.ts` con las mismas reglas: bloqueo exclusivo por la clave pendiente existente, sin esperar en cola (si otra pestaña lo tiene, se informa al usuario), y sin crear operaciones nuevas en navegadores sin Web Locks. Los reintentos sin Web Locks solo recuperan el UUID pendiente mostrado al usuario; ambos controladores vuelven a leer localStorage y rechazan un UUID distinto antes del RPC. Las ventas también verifican la lectura del pendiente tras guardarlo. Se conservan claves, payloads y RPC existentes. Esto protege operaciones simultáneas en el mismo ámbito de almacenamiento, no deduplica ventas distintas entre dispositivos, usuarios o sucursales.

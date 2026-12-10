@@ -3,6 +3,7 @@ import { commitSale,loadConfirmedSaleItems } from "./sales-checkout-service";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPendingSale, savePendingSale, clearPendingSale, type PendingWebSale } from "@/lib/pendingWebSale";
+import { OperationLockError, runProtectedOperation, requireNewOperationLock } from "@/lib/pos-operation-lock";
 
 import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
 import { supabase } from "@/lib/supabase";
@@ -237,6 +238,12 @@ const efectivoInsuficiente = efectivo < total;
 // =========================
 
 function abrirCobro() {
+  try {
+    requireNewOperationLock(navigator.locks);
+  } catch (error) {
+    alert(error instanceof Error ? error.message : "No se pudo proteger el cobro.");
+    return;
+  }
   tipoDescuentoAlAbrir.current = manualKind;
   setMetodoPago("cash");
   setEfectivoRecibido("");
@@ -275,6 +282,8 @@ async function cobrarVenta(retry = false) {
   }
 
   const key = pendingKey;
+  const retryId = retry ? pendingSale?.args.p_client_operation_id : undefined;
+  if (retry && !retryId) return;
   const branchId = sucursalActiva.id;
   cobroEnCurso.current = true;
   setProcesandoCobro(true);
@@ -287,9 +296,9 @@ async function cobrarVenta(retry = false) {
       setMostrarPago(false);
       return;
     }
-    if (!operation && retry) {
-      setPendingSale(null);
-      alert("La operación ya no está pendiente en este navegador. Verifica el historial.");
+    if (retry && operation?.args.p_client_operation_id !== retryId) {
+      setPendingSale(operation);
+      alert("La operación pendiente cambió o ya fue confirmada. Verifica el historial antes de continuar.");
       return;
     }
     if (!operation) {
@@ -376,9 +385,7 @@ async function cobrarVenta(retry = false) {
   };
 
   try {
-    // Web Locks serializes tabs of the same browser where available.
-    if (navigator.locks) await navigator.locks.request(key, run);
-    else await run();
+    await runProtectedOperation(navigator.locks, key, retry ? "retry" : "new", run);
   } catch (error) {
     console.error("Error inesperado al confirmar la venta:", error);
     try {
@@ -386,7 +393,7 @@ async function cobrarVenta(retry = false) {
     } catch {
       setPendingStorageError("No se puede acceder a la operación local. Verifica el historial antes de cobrar.");
     }
-    alert("No se pudo confirmar el resultado. Revisa la operación pendiente antes de volver a cobrar.");
+    alert(error instanceof OperationLockError ? error.message : "No se pudo confirmar el resultado. Revisa la operación pendiente antes de volver a cobrar.");
   } finally {
     cobroEnCurso.current = false;
     setProcesandoCobro(false);
