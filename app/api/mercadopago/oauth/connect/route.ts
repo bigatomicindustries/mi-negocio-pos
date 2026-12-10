@@ -29,11 +29,12 @@ export async function POST(request: Request) {
 
     const redirectUri =
       process.env.MERCADOPAGO_OAUTH_REDIRECT_URI;
+    const clientSecret = process.env.MERCADOPAGO_CLIENT_SECRET;
 
     if (
       !supabaseUrl ||
       !anonKey ||
-      !clientId ||
+      !clientId || !clientSecret ||
       !redirectUri
     ) {
       console.error(
@@ -152,6 +153,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const { data: business } = await supabase.from("businesses").select("active").eq("id", perfil.business_id).maybeSingle();
+    if (!business?.active) return NextResponse.json({error:"Negocio no disponible."},{status:403});
     // =====================================================
     // 5. GENERAR STATE + PKCE
     // =====================================================
@@ -235,6 +238,7 @@ export async function POST(request: Request) {
     // Como ya creamos response para poder añadir cookies,
     // actualizamos su body creando la respuesta definitiva.
 
+    const proof = crypto.createHmac("sha256", clientSecret).update(JSON.stringify([state, codeVerifier, perfil.business_id, user.id])).digest("hex");
     const finalResponse = NextResponse.json({
       success: true,
       authorization_url: authorizationUrl,
@@ -264,6 +268,8 @@ export async function POST(request: Request) {
       cookieOptions
     );
 
+    finalResponse.cookies.set("mp_oauth_proof", proof, cookieOptions);
+    finalResponse.headers.set("Cache-Control", "no-store");
     return finalResponse;
   } catch (error) {
     console.error(

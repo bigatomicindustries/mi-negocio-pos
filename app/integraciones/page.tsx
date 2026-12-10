@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 
 type MercadoPagoStatus = {
   connected: boolean;
+  reconnect_required?: boolean;
   mercadopago_user_id?: string;
   expires_at?: string | null;
   connected_at?: string | null;
@@ -25,11 +26,18 @@ type MercadoPagoTerminal = {
 type MercadoPagoTerminalsResponse = {
   terminals: MercadoPagoTerminal[];
   total: number;
+  assignments?: {branch_id:string;terminal_id:string;store_id:string|null;pos_id:string|null}[];
 };
 
 export default function IntegracionesPage() {
   const router = useRouter();
-  const { perfil, negocio } = useAuth();
+  const { perfil, negocio, sucursales } = useAuth();
+  const [assignments, setAssignments] = useState<{branch_id:string;terminal_id:string;store_id:string|null;pos_id:string|null}[]>([]);
+  const [selection,setSelection] = useState<Record<string,string>>({});
+  const [saving,setSaving] = useState(false);
+  const [notice,setNotice] = useState("");
+  const [oauthNotice,setOauthNotice] = useState("");
+  useEffect(()=>{const params=new URLSearchParams(window.location.search);const state=params.get("mp_connection");if(state){setOauthNotice(state==="success"?"Cuenta de producción autorizada correctamente.":state==="cancelled"?"Autorización cancelada.":"No se completó la autorización: "+(params.get("reason")??"error")+". Inténtalo nuevamente.");window.history.replaceState(null,"",window.location.pathname);}},[]);
 
   const [conectando, setConectando] =
     useState(false);
@@ -165,6 +173,8 @@ export default function IntegracionesPage() {
         );
       }
 
+      setAssignments(Array.isArray(data.assignments)?data.assignments:[]);
+      setSelection({});
       setTerminales(
         Array.isArray(data.terminals)
           ? data.terminals
@@ -187,6 +197,12 @@ export default function IntegracionesPage() {
     }
   }
 
+  async function saveLink(branchId:string,terminalId:string,action:"link"|"unlink"){
+    if(saving)return;
+    if(action==="unlink"&&!window.confirm("¿Quitar la asignación de esta terminal del POS?"))return;
+    setSaving(true);setNotice("");
+    try{const session=await obtenerSesion();const res=await fetch("/api/mercadopago/terminals",{method:"POST",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":"application/json"},body:JSON.stringify({branchId,terminalId,action})});const body=await res.json();if(!res.ok)throw new Error(body.error??"No se guardó la asignación.");await cargarTerminales(session.access_token);setNotice(action==="link"?"Terminal física vinculada a la sucursal.":"Asignación eliminada.");}catch(e){setNotice(e instanceof Error?e.message:"No se pudo guardar.");}finally{setSaving(false);}
+  }
   async function conectarMercadoPago() {
     try {
       setConectando(true);
@@ -303,6 +319,8 @@ export default function IntegracionesPage() {
           </p>
         </div>
 
+        {oauthNotice && <p role="status" className="mt-5 rounded-xl border p-4">{oauthNotice}</p>}
+        {estadoMercadoPago?.reconnect_required && <p className="mt-5 rounded-xl border border-amber-300 p-4">La autorización anterior necesita renovarse para confirmar el modo de producción.</p>}
         {error && (
           <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
             {error}
@@ -428,6 +446,14 @@ export default function IntegracionesPage() {
               </div>
             </div>
 
+            {conectado && <section className="mt-7 border-t border-slate-200 pt-6">
+              <h3 className="font-semibold">Vincular terminal física por sucursal</h3>
+              <p className="mt-1 text-sm text-slate-600">Selecciona una terminal de tu cuenta real. La asignación se guarda en el servidor. No activa cobros automáticos todavía ni cambia el modo del equipo.</p>
+              <button type="button" disabled={cargandoEstado||saving} onClick={()=>void cargarEstadoMercadoPago()} className="mt-3 rounded-lg border px-4 py-2 text-sm">Actualizar terminales</button>
+              {notice && <p role="status" className="mt-3 text-sm">{notice}</p>}
+              {errorTerminales ? <p className="mt-3 text-sm text-red-700">No se puede verificar la cuenta o sus terminales. Renueva la conexión si es necesario.</p> : sucursales.filter(b=>b.active).map(branch=>{const assigned=assignments.find(a=>a.branch_id===branch.id);const chosen=selection[branch.id]??assigned?.terminal_id??"";const available=terminales.find(t=>t.id===assigned?.terminal_id);return <div key={branch.id} className="mt-3 rounded-xl border p-4"><p className="font-semibold">{branch.name}</p>{assigned&&<p className="mt-1 text-xs break-all">{available?"Vinculada: ":"No disponible en la cuenta: "}{assigned.terminal_id} {available?.operating_mode??""}</p>}<label className="mt-3 block text-sm">Terminal de Mercado Pago<select className="mt-1 w-full rounded-lg border p-2" disabled={saving||cargandoTerminales} value={chosen} onChange={e=>setSelection(v=>({...v,[branch.id]:e.target.value}))}><option value="">Seleccionar terminal</option>{assigned&&!available&&<option value={assigned.terminal_id} disabled>{assigned.terminal_id} (no disponible)</option>}{terminales.map(t=><option key={t.id} value={t.id}>{t.id} · {t.operating_mode??"Sin modo"}</option>)}</select></label><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={saving||cargandoTerminales||!terminales.some(t=>t.id===chosen)||chosen===assigned?.terminal_id} onClick={()=>void saveLink(branch.id,chosen,"link")} className="rounded-lg bg-slate-900 px-4 py-2 text-white disabled:opacity-40">Vincular terminal</button>{assigned&&<button type="button" disabled={saving} className="rounded-lg border px-4 py-2" onClick={()=>void saveLink(branch.id,assigned.terminal_id,"unlink")}>Desvincular</button>}</div>{available&&available.operating_mode!=="PDV"&&<p className="mt-2 text-xs text-amber-700">Para el futuro cobro integrado será necesario configurar esta terminal en modo PDV. No cambies el modo si aún realizas cobros manuales.</p>}</div>})}
+              {!terminales.length && !cargandoTerminales && <p className="mt-3 text-sm">Inicia sesión en la terminal Point con tu cuenta real, asigna la sucursal y caja en Mercado Pago y actualiza la lista.</p>}
+            </section>}
             {/* TERMINALES POINT */}
 
             {conectado && (
@@ -552,7 +578,7 @@ export default function IntegracionesPage() {
                             <div className="shrink-0">
                               {modoPDV ? (
                                 <span className="text-sm font-semibold text-green-700">
-                                  Lista para integrar
+                                  Modo PDV detectado
                                 </span>
                               ) : (
                                 <span className="text-sm font-semibold text-amber-700">
@@ -570,7 +596,7 @@ export default function IntegracionesPage() {
             )}
           </div>
         </div>
-        <PointSandbox key={negocio?.id} />
+        <details className="mt-6"><summary className="cursor-pointer text-sm text-slate-600">Herramientas de pruebas (opcional)</summary><PointSandbox key={negocio?.id} /></details>
       </div>
     </main>
   );
