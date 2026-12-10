@@ -9,8 +9,58 @@ export default function DetalleVenta(props:Props){
   if(!controller)return null;
   const { venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion }=controller;
   return <>
-    <SaleDetailsDialog venta={venta} items={items} onCerrar={onCerrar} puedeAdministrar={puedeAdministrar} negocio={negocio} detalleDevolucion={detalleDevolucion} cargandoDevolucion={cargandoDevolucion} inicioClickExterior={inicioClickExterior} abrirModalDevolucion={abrirModalDevolucion} cerrarDetalleDesdeExterior={cerrarDetalleDesdeExterior} itemsVenta={itemsVenta} costoVenta={costoVenta} utilidadVenta={utilidadVenta} formatoDinero={formatoDinero} formatoFecha={formatoFecha} reimprimirTicket={reimprimirTicket} />
-    <SaleReturnDialog venta={venta} items={items} detalleDevolucion={detalleDevolucion} mostrarModalDevolucion={mostrarModalDevolucion} cantidadesDevolucion={cantidadesDevolucion} errorDevolucion={errorDevolucion} inicioClickExterior={inicioClickExterior} cerrarDevolucionDesdeExterior={cerrarDevolucionDesdeExterior} cerrarModalDevolucion={cerrarModalDevolucion} abrirConfirmacionDevolucion={abrirConfirmacionDevolucion} cambiarCantidadDevolucion={cambiarCantidadDevolucion} itemsSeleccionadosDevolucion={itemsSeleccionadosDevolucion} totalDevolucion={totalDevolucion} formatoDinero={formatoDinero} />
-    <ConfirmSaleReturnDialog venta={venta} items={items} detalleDevolucion={detalleDevolucion} cantidadesDevolucion={cantidadesDevolucion} mostrarConfirmacionDevolucion={mostrarConfirmacionDevolucion} motivoDevolucion={motivoDevolucion} setMotivoDevolucion={setMotivoDevolucion} procesandoDevolucion={procesandoDevolucion} setErrorDevolucion={setErrorDevolucion} requestIdDevolucionRef={requestIdDevolucionRef} inicioClickExterior={inicioClickExterior} cerrarConfirmacionDesdeExterior={cerrarConfirmacionDesdeExterior} cerrarConfirmacionDevolucion={cerrarConfirmacionDevolucion} procesarDevolucion={procesarDevolucion} itemsSeleccionadosDevolucion={itemsSeleccionadosDevolucion} totalDevolucion={totalDevolucion} formatoDinero={formatoDinero} />
+    <SaleDetailsDialog
+        venta={venta}
+        items={items}
+        onCerrar={onCerrar}
+        puedeAdministrar={puedeAdministrar}
+        negocio={negocio}
+        detalleDevolucion={detalleDevolucion}
+        cargandoDevolucion={cargandoDevolucion}
+        inicioClickExterior={inicioClickExterior}
+        abrirModalDevolucion={abrirModalDevolucion}
+        cerrarDetalleDesdeExterior={cerrarDetalleDesdeExterior}
+        itemsVenta={itemsVenta}
+        costoVenta={costoVenta}
+        utilidadVenta={utilidadVenta}
+        formatoDinero={formatoDinero}
+        formatoFecha={formatoFecha}
+        reimprimirTicket={reimprimirTicket}
+      />
+    <SaleReturnDialog
+        venta={venta}
+        items={items}
+        detalleDevolucion={detalleDevolucion}
+        mostrarModalDevolucion={mostrarModalDevolucion}
+        cantidadesDevolucion={cantidadesDevolucion}
+        errorDevolucion={errorDevolucion}
+        inicioClickExterior={inicioClickExterior}
+        cerrarDevolucionDesdeExterior={cerrarDevolucionDesdeExterior}
+        cerrarModalDevolucion={cerrarModalDevolucion}
+        abrirConfirmacionDevolucion={abrirConfirmacionDevolucion}
+        cambiarCantidadDevolucion={cambiarCantidadDevolucion}
+        itemsSeleccionadosDevolucion={itemsSeleccionadosDevolucion}
+        totalDevolucion={totalDevolucion}
+        formatoDinero={formatoDinero}
+      />
+    <ConfirmSaleReturnDialog
+        venta={venta}
+        items={items}
+        detalleDevolucion={detalleDevolucion}
+        cantidadesDevolucion={cantidadesDevolucion}
+        mostrarConfirmacionDevolucion={mostrarConfirmacionDevolucion}
+        motivoDevolucion={motivoDevolucion}
+        setMotivoDevolucion={setMotivoDevolucion}
+        procesandoDevolucion={procesandoDevolucion}
+        setErrorDevolucion={setErrorDevolucion}
+        requestIdDevolucionRef={requestIdDevolucionRef}
+        inicioClickExterior={inicioClickExterior}
+        cerrarConfirmacionDesdeExterior={cerrarConfirmacionDesdeExterior}
+        cerrarConfirmacionDevolucion={cerrarConfirmacionDevolucion}
+        procesarDevolucion={procesarDevolucion}
+        itemsSeleccionadosDevolucion={itemsSeleccionadosDevolucion}
+        totalDevolucion={totalDevolucion}
+        formatoDinero={formatoDinero}
+      />
   </>;
 }

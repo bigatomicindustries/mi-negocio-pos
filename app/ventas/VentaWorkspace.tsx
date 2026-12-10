@@ -54,14 +54,120 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
           {/* PRODUCTOS */}
           {/* ===================== */}
 
-          <ProductCatalog sucursalActiva={sucursalActiva} cameraOpen={cameraOpen} setCameraOpen={setCameraOpen} scanStatus={scanStatus} setScanStatus={setScanStatus} cart={cart} loading={loading} error={error} search={search} setSearch={setSearch} productosFiltrados={productosFiltrados} procesarEscaneo={procesarEscaneo} agregarProducto={agregarProducto} formatoDinero={formatoDinero} />
-          <DesktopSaleCart cart={cart} setCart={setCart} cantidadesKg={cantidadesKg} setCantidadesKg={setCantidadesKg} setQuoteRetry={setQuoteRetry} quote={quote} quoteError={quoteError} quoteReady={quoteReady} manualInvalid={manualInvalid} appliedManualKind={appliedManualKind} aumentarCantidad={aumentarCantidad} disminuirCantidad={disminuirCantidad} eliminarProducto={eliminarProducto} vaciarCarrito={vaciarCarrito} total={total} discount={discount} totalProductos={totalProductos} abrirCobro={abrirCobro} formatoDinero={formatoDinero} />
+          <ProductCatalog
+        sucursalActiva={sucursalActiva}
+        cameraOpen={cameraOpen}
+        setCameraOpen={setCameraOpen}
+        scanStatus={scanStatus}
+        setScanStatus={setScanStatus}
+        cart={cart}
+        loading={loading}
+        error={error}
+        search={search}
+        setSearch={setSearch}
+        productosFiltrados={productosFiltrados}
+        procesarEscaneo={procesarEscaneo}
+        agregarProducto={agregarProducto}
+        formatoDinero={formatoDinero}
+      />
+          <DesktopSaleCart
+        cart={cart}
+        setCart={setCart}
+        cantidadesKg={cantidadesKg}
+        setCantidadesKg={setCantidadesKg}
+        setQuoteRetry={setQuoteRetry}
+        quote={quote}
+        quoteError={quoteError}
+        quoteReady={quoteReady}
+        manualInvalid={manualInvalid}
+        appliedManualKind={appliedManualKind}
+        aumentarCantidad={aumentarCantidad}
+        disminuirCantidad={disminuirCantidad}
+        eliminarProducto={eliminarProducto}
+        vaciarCarrito={vaciarCarrito}
+        total={total}
+        discount={discount}
+        totalProductos={totalProductos}
+        abrirCobro={abrirCobro}
+        formatoDinero={formatoDinero}
+      />
         </div>
       </div>
     </main>
-      <MobileSaleCart cart={cart} setCart={setCart} cantidadesKg={cantidadesKg} setCantidadesKg={setCantidadesKg} mostrarCarritoMovil={mostrarCarritoMovil} setMostrarCarritoMovil={setMostrarCarritoMovil} setQuoteRetry={setQuoteRetry} quote={quote} quoteError={quoteError} quoteReady={quoteReady} manualInvalid={manualInvalid} appliedManualKind={appliedManualKind} aumentarCantidad={aumentarCantidad} disminuirCantidad={disminuirCantidad} eliminarProducto={eliminarProducto} vaciarCarrito={vaciarCarrito} total={total} discount={discount} totalProductos={totalProductos} abrirCobro={abrirCobro} formatoDinero={formatoDinero} />
-      <SalePaymentDialog puedeAdministrar={puedeAdministrar} procesandoCobro={procesandoCobro} pendingSale={pendingSale} pendingReady={pendingReady} cart={cart} mostrarPago={mostrarPago} metodoPago={metodoPago} setMetodoPago={setMetodoPago} efectivoRecibido={efectivoRecibido} setEfectivoRecibido={setEfectivoRecibido} paymentSettings={paymentSettings} whatsappTransferencia={whatsappTransferencia} setWhatsappTransferencia={setWhatsappTransferencia} errorTransferencia={errorTransferencia} setErrorTransferencia={setErrorTransferencia} manualKind={manualKind} setManualKind={setManualKind} manualValue={manualValue} setManualValue={setManualValue} setQuoteRetry={setQuoteRetry} quote={quote} quoteError={quoteError} quoteReady={quoteReady} manualInvalid={manualInvalid} appliedManualKind={appliedManualKind} total={total} discount={discount} efectivo={efectivo} cambio={cambio} efectivoInsuficiente={efectivoInsuficiente} cerrarCobro={cerrarCobro} cerrarCobroDesdeFondo={cerrarCobroDesdeFondo} cobrarVenta={cobrarVenta} enviarDatosTransferencia={enviarDatosTransferencia} formatoDinero={formatoDinero} />
-      <CompletedSaleDialog negocio={negocio} procesandoCobro={procesandoCobro} pendingSale={pendingSale} pendingReady={pendingReady} ventaCompletada={ventaCompletada} whatsappTransferencia={whatsappTransferencia} subtotal={subtotal} total={total} discount={discount} cerrarVentaCompletada={cerrarVentaCompletada} enviarTicketWhatsApp={enviarTicketWhatsApp} formatoDinero={formatoDinero} />
+      <MobileSaleCart
+        cart={cart}
+        setCart={setCart}
+        cantidadesKg={cantidadesKg}
+        setCantidadesKg={setCantidadesKg}
+        mostrarCarritoMovil={mostrarCarritoMovil}
+        setMostrarCarritoMovil={setMostrarCarritoMovil}
+        setQuoteRetry={setQuoteRetry}
+        quote={quote}
+        quoteError={quoteError}
+        quoteReady={quoteReady}
+        manualInvalid={manualInvalid}
+        appliedManualKind={appliedManualKind}
+        aumentarCantidad={aumentarCantidad}
+        disminuirCantidad={disminuirCantidad}
+        eliminarProducto={eliminarProducto}
+        vaciarCarrito={vaciarCarrito}
+        total={total}
+        discount={discount}
+        totalProductos={totalProductos}
+        abrirCobro={abrirCobro}
+        formatoDinero={formatoDinero}
+      />
+      <SalePaymentDialog
+        puedeAdministrar={puedeAdministrar}
+        procesandoCobro={procesandoCobro}
+        pendingSale={pendingSale}
+        pendingReady={pendingReady}
+        cart={cart}
+        mostrarPago={mostrarPago}
+        metodoPago={metodoPago}
+        setMetodoPago={setMetodoPago}
+        efectivoRecibido={efectivoRecibido}
+        setEfectivoRecibido={setEfectivoRecibido}
+        paymentSettings={paymentSettings}
+        whatsappTransferencia={whatsappTransferencia}
+        setWhatsappTransferencia={setWhatsappTransferencia}
+        errorTransferencia={errorTransferencia}
+        setErrorTransferencia={setErrorTransferencia}
+        manualKind={manualKind}
+        setManualKind={setManualKind}
+        manualValue={manualValue}
+        setManualValue={setManualValue}
+        setQuoteRetry={setQuoteRetry}
+        quote={quote}
+        quoteError={quoteError}
+        quoteReady={quoteReady}
+        manualInvalid={manualInvalid}
+        appliedManualKind={appliedManualKind}
+        total={total}
+        discount={discount}
+        efectivo={efectivo}
+        cambio={cambio}
+        efectivoInsuficiente={efectivoInsuficiente}
+        cerrarCobro={cerrarCobro}
+        cerrarCobroDesdeFondo={cerrarCobroDesdeFondo}
+        cobrarVenta={cobrarVenta}
+        enviarDatosTransferencia={enviarDatosTransferencia}
+        formatoDinero={formatoDinero}
+      />
+      <CompletedSaleDialog
+        negocio={negocio}
+        procesandoCobro={procesandoCobro}
+        pendingSale={pendingSale}
+        pendingReady={pendingReady}
+        ventaCompletada={ventaCompletada}
+        whatsappTransferencia={whatsappTransferencia}
+        subtotal={subtotal}
+        total={total}
+        discount={discount}
+        cerrarVentaCompletada={cerrarVentaCompletada}
+        enviarTicketWhatsApp={enviarTicketWhatsApp}
+        formatoDinero={formatoDinero}
+      />
     </>
   );
 }

@@ -83,15 +83,123 @@ return (
 
         {/* CONTENIDO */}
 
-        <PurchasesTable compras={compras} loading={loading} abrirCompra={abrirCompra} nombreProveedorDeCompra={nombreProveedorDeCompra} formatoFecha={formatoFecha} formatoDinero={formatoDinero} />
+        <PurchasesTable
+        compras={compras}
+        loading={loading}
+        abrirCompra={abrirCompra}
+        nombreProveedorDeCompra={nombreProveedorDeCompra}
+        formatoFecha={formatoFecha}
+        formatoDinero={formatoDinero}
+      />
 
       </div>
-      <NewPurchaseDialog productos={productos} mostrarNuevaCompra={mostrarNuevaCompra} setMostrarNuevaCompra={setMostrarNuevaCompra} busqueda={busqueda} setBusqueda={setBusqueda} itemsCompra={itemsCompra} productosFiltrados={productosFiltrados} agregarProducto={agregarProducto} cambiarCantidad={cambiarCantidad} cambiarCosto={cambiarCosto} eliminarProducto={eliminarProducto} totalCompra={totalCompra} notas={notas} setNotas={setNotas} guardando={guardando} proveedores={proveedores} proveedorId={proveedorId} setProveedorId={setProveedorId} setMostrarNuevoProveedor={setMostrarNuevoProveedor} setNombreProveedor={setNombreProveedor} setTelefonoProveedor={setTelefonoProveedor} setEmailProveedor={setEmailProveedor} sesionCaja={sesionCaja} pagarDesdeCaja={pagarDesdeCaja} setPagarDesdeCaja={setPagarDesdeCaja} setMostrarNuevoProducto={setMostrarNuevoProducto} setNombreNuevoProducto={setNombreNuevoProducto} setCodigoNuevoProducto={setCodigoNuevoProducto} setCostoNuevoProducto={setCostoNuevoProducto} setPrecioNuevoProducto={setPrecioNuevoProducto} pending={pending} blocked={blocked} formatoDinero={formatoDinero} registrarCompra={registrarCompra} />
-      <NewSupplierDialog mostrarNuevoProveedor={mostrarNuevoProveedor} setMostrarNuevoProveedor={setMostrarNuevoProveedor} nombreProveedor={nombreProveedor} setNombreProveedor={setNombreProveedor} telefonoProveedor={telefonoProveedor} setTelefonoProveedor={setTelefonoProveedor} emailProveedor={emailProveedor} setEmailProveedor={setEmailProveedor} guardandoProveedor={guardandoProveedor} crearProveedor={crearProveedor} />
-      <NewPurchaseProductDialog mostrarNuevoProducto={mostrarNuevoProducto} setMostrarNuevoProducto={setMostrarNuevoProducto} nombreNuevoProducto={nombreNuevoProducto} setNombreNuevoProducto={setNombreNuevoProducto} codigoNuevoProducto={codigoNuevoProducto} setCodigoNuevoProducto={setCodigoNuevoProducto} costoNuevoProducto={costoNuevoProducto} setCostoNuevoProducto={setCostoNuevoProducto} precioNuevoProducto={precioNuevoProducto} setPrecioNuevoProducto={setPrecioNuevoProducto} guardandoProducto={guardandoProducto} crearProducto={crearProducto} />
-      <PurchaseDetailsDialog productos={productos} compraSeleccionada={compraSeleccionada} setCompraSeleccionada={setCompraSeleccionada} itemsDetalle={itemsDetalle} setItemsDetalle={setItemsDetalle} cargandoDetalle={cargandoDetalle} setMostrarCancelarCompra={setMostrarCancelarCompra} setErrorCancelacion={setErrorCancelacion} cargandoDevolucion={cargandoDevolucion} blocked={blocked} formatoDinero={formatoDinero} formatoFecha={formatoFecha} nombreProveedorDeCompra={nombreProveedorDeCompra} abrirDevolucion={abrirDevolucion} />
-      <SupplierReturnDialog productos={productos} compraSeleccionada={compraSeleccionada} sesionCaja={sesionCaja} mostrarDevolucion={mostrarDevolucion} setMostrarDevolucion={setMostrarDevolucion} itemsDevolucion={itemsDevolucion} setItemsDevolucion={setItemsDevolucion} confirmandoDevolucion={confirmandoDevolucion} setConfirmandoDevolucion={setConfirmandoDevolucion} registrandoDevolucion={registrandoDevolucion} reembolsoACaja={reembolsoACaja} setReembolsoACaja={setReembolsoACaja} notasDevolucion={notasDevolucion} setNotasDevolucion={setNotasDevolucion} pending={pending} blocked={blocked} formatoDinero={formatoDinero} registrarDevolucion={registrarDevolucion} totalDevolucion={totalDevolucion} />
-      <CancelPurchaseDialog compraSeleccionada={compraSeleccionada} mostrarCancelarCompra={mostrarCancelarCompra} setMostrarCancelarCompra={setMostrarCancelarCompra} cancelandoCompra={cancelandoCompra} errorCancelacion={errorCancelacion} cancelarCompra={cancelarCompra} />
+      <NewPurchaseDialog
+        productos={productos}
+        mostrarNuevaCompra={mostrarNuevaCompra}
+        setMostrarNuevaCompra={setMostrarNuevaCompra}
+        busqueda={busqueda}
+        setBusqueda={setBusqueda}
+        itemsCompra={itemsCompra}
+        productosFiltrados={productosFiltrados}
+        agregarProducto={agregarProducto}
+        cambiarCantidad={cambiarCantidad}
+        cambiarCosto={cambiarCosto}
+        eliminarProducto={eliminarProducto}
+        totalCompra={totalCompra}
+        notas={notas}
+        setNotas={setNotas}
+        guardando={guardando}
+        proveedores={proveedores}
+        proveedorId={proveedorId}
+        setProveedorId={setProveedorId}
+        setMostrarNuevoProveedor={setMostrarNuevoProveedor}
+        setNombreProveedor={setNombreProveedor}
+        setTelefonoProveedor={setTelefonoProveedor}
+        setEmailProveedor={setEmailProveedor}
+        sesionCaja={sesionCaja}
+        pagarDesdeCaja={pagarDesdeCaja}
+        setPagarDesdeCaja={setPagarDesdeCaja}
+        setMostrarNuevoProducto={setMostrarNuevoProducto}
+        setNombreNuevoProducto={setNombreNuevoProducto}
+        setCodigoNuevoProducto={setCodigoNuevoProducto}
+        setCostoNuevoProducto={setCostoNuevoProducto}
+        setPrecioNuevoProducto={setPrecioNuevoProducto}
+        pending={pending}
+        blocked={blocked}
+        formatoDinero={formatoDinero}
+        registrarCompra={registrarCompra}
+      />
+      <NewSupplierDialog
+        mostrarNuevoProveedor={mostrarNuevoProveedor}
+        setMostrarNuevoProveedor={setMostrarNuevoProveedor}
+        nombreProveedor={nombreProveedor}
+        setNombreProveedor={setNombreProveedor}
+        telefonoProveedor={telefonoProveedor}
+        setTelefonoProveedor={setTelefonoProveedor}
+        emailProveedor={emailProveedor}
+        setEmailProveedor={setEmailProveedor}
+        guardandoProveedor={guardandoProveedor}
+        crearProveedor={crearProveedor}
+      />
+      <NewPurchaseProductDialog
+        mostrarNuevoProducto={mostrarNuevoProducto}
+        setMostrarNuevoProducto={setMostrarNuevoProducto}
+        nombreNuevoProducto={nombreNuevoProducto}
+        setNombreNuevoProducto={setNombreNuevoProducto}
+        codigoNuevoProducto={codigoNuevoProducto}
+        setCodigoNuevoProducto={setCodigoNuevoProducto}
+        costoNuevoProducto={costoNuevoProducto}
+        setCostoNuevoProducto={setCostoNuevoProducto}
+        precioNuevoProducto={precioNuevoProducto}
+        setPrecioNuevoProducto={setPrecioNuevoProducto}
+        guardandoProducto={guardandoProducto}
+        crearProducto={crearProducto}
+      />
+      <PurchaseDetailsDialog
+        productos={productos}
+        compraSeleccionada={compraSeleccionada}
+        setCompraSeleccionada={setCompraSeleccionada}
+        itemsDetalle={itemsDetalle}
+        setItemsDetalle={setItemsDetalle}
+        cargandoDetalle={cargandoDetalle}
+        setMostrarCancelarCompra={setMostrarCancelarCompra}
+        setErrorCancelacion={setErrorCancelacion}
+        cargandoDevolucion={cargandoDevolucion}
+        blocked={blocked}
+        formatoDinero={formatoDinero}
+        formatoFecha={formatoFecha}
+        nombreProveedorDeCompra={nombreProveedorDeCompra}
+        abrirDevolucion={abrirDevolucion}
+      />
+      <SupplierReturnDialog
+        productos={productos}
+        compraSeleccionada={compraSeleccionada}
+        sesionCaja={sesionCaja}
+        mostrarDevolucion={mostrarDevolucion}
+        setMostrarDevolucion={setMostrarDevolucion}
+        itemsDevolucion={itemsDevolucion}
+        setItemsDevolucion={setItemsDevolucion}
+        confirmandoDevolucion={confirmandoDevolucion}
+        setConfirmandoDevolucion={setConfirmandoDevolucion}
+        registrandoDevolucion={registrandoDevolucion}
+        reembolsoACaja={reembolsoACaja}
+        setReembolsoACaja={setReembolsoACaja}
+        notasDevolucion={notasDevolucion}
+        setNotasDevolucion={setNotasDevolucion}
+        pending={pending}
+        blocked={blocked}
+        formatoDinero={formatoDinero}
+        registrarDevolucion={registrarDevolucion}
+        totalDevolucion={totalDevolucion}
+      />
+      <CancelPurchaseDialog
+        compraSeleccionada={compraSeleccionada}
+        mostrarCancelarCompra={mostrarCancelarCompra}
+        setMostrarCancelarCompra={setMostrarCancelarCompra}
+        cancelandoCompra={cancelandoCompra}
+        errorCancelacion={errorCancelacion}
+        cancelarCompra={cancelarCompra}
+      />
     </main>
   );
 }

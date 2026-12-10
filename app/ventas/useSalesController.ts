@@ -4,12 +4,11 @@ import { commitSale,loadConfirmedSaleItems } from "./sales-checkout-service";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPendingSale, savePendingSale, clearPendingSale, type PendingWebSale } from "@/lib/pendingWebSale";
 
-import { imprimirTicket } from "@/lib/imprimirTicket";
 import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 
-import type { Product, CartItem, PromoQuote, PaymentSettings } from "./types";
+import type { Product, CartItem, PaymentSettings } from "./types";
 import { inventarioSucursal } from "./sales-inventory-service";
 import { useSaleQuote } from "./useSaleQuote";
 import { addToCart,incrementCart,decrementCart } from "./sales-cart-rules";

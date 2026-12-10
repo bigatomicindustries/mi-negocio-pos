@@ -60,8 +60,7 @@ quantity:
 }
 
 export function incrementCart(currentCart:CartItem[],id:string):CartItem[]{
-  return
-    currentCart.map((item) => {
+  return currentCart.map((item) => {
       if (item.id !== id) {
         return item;
       }
@@ -82,13 +81,11 @@ const nuevaCantidad =
         ...item,
         quantity: nuevaCantidad,
       };
-    })
-;
+    });
 }
 
 export function decrementCart(currentCart:CartItem[],id:string):CartItem[]{
-  return
-    currentCart
+  return currentCart
       .map((item) => {
         if (item.id !== id) {
           return item;
@@ -107,6 +104,5 @@ const nuevaCantidad =
           quantity: nuevaCantidad,
         };
       })
-      .filter((item) => item.quantity > 0)
-;
+      .filter((item) => item.quantity > 0);
 }
