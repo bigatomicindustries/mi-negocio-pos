@@ -265,6 +265,80 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
   END;
   RESET ROLE;
+  SET LOCAL ROLE authenticated;
+  DECLARE
+    dash jsonb;
+    page jsonb;
+    items record;
+  BEGIN
+    PERFORM set_config('request.jwt.claim.sub',u::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+    dash:=public.get_pos_dashboard(br,false);
+    ASSERT (dash->>'sales_count')::int=2 AND (dash->>'income')::numeric=165, 'dashboard today gross sales';
+    ASSERT (dash->>'gross_profit')::numeric=110, 'dashboard cost';
+    ASSERT (dash->>'inventory_count')::int=1, 'dashboard inventory';
+    ASSERT (public.get_pos_inventory_summary(br)->>'value')::numeric=440, 'inventory summary value';
+    ASSERT (SELECT cost_price FROM public.get_pos_inventory_rows(br) WHERE id=product)=5, 'inventory row cost';
+    page:=public.get_pos_sales_page(br,NULL,NULL,1);
+    ASSERT jsonb_array_length(page->'rows')=1 AND (page->>'has_more')::boolean, 'history first page';
+    page:=public.get_pos_sales_page(br,(page->'rows'->0->>'created_at')::timestamptz,(page->'rows'->0->>'id')::uuid,1);
+    ASSERT jsonb_array_length(page->'rows')=1 AND NOT (page->>'has_more')::boolean, 'history next page';
+    SELECT * INTO items FROM public.get_pos_sale_items(sale_id) WHERE id=sale_item_id;
+    ASSERT items.unit_cost=5, 'exact line cost';
+    BEGIN
+      PERFORM public.get_pos_dashboard(other_br,false);
+      RAISE EXCEPTION 'foreign dashboard accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    BEGIN
+      PERFORM public.get_pos_sales_page(other_br,NULL,NULL,50);
+      RAISE EXCEPTION 'foreign history accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM set_config('request.jwt.claim.sub',cashier::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+    ASSERT public.get_pos_dashboard(br,false)->'gross_profit'='null'::jsonb, 'cashier cost hidden';
+    ASSERT (SELECT unit_cost FROM public.get_pos_sale_items(sale_id) WHERE id=sale_item_id)=0, 'cashier item cost hidden';
+    ASSERT (SELECT cost_price FROM public.get_pos_inventory_rows(br) WHERE id=product)=0, 'cashier inventory cost hidden';
+    BEGIN
+      PERFORM public.get_pos_dashboard(br,true);
+      RAISE EXCEPTION 'cashier global dashboard accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END;
+  RESET ROLE;
+  -- Synthetic volume beyond PostgREST's typical 1000-row cap, same timestamp exercises cursor tie-break.
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub',u::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+  session_id := (public.open_cash_session(100,br)).id;
+  RESET ROLE;
+  INSERT INTO public.sales(business_id,branch_id,number,total,subtotal,paid_amount,payment_method,user_id,cash_session_id)
+    SELECT b,br,'QA-bulk-'||g,10,10,10,'cash',u,session_id FROM generate_series(1,1205) g;
+  INSERT INTO public.cash_movements(business_id,branch_id,cash_session_id,movement_type,amount,concept,user_id)
+    SELECT b,br,session_id,'income',1,'QA bulk income',u FROM generate_series(1,1205);
+  INSERT INTO public.sale_items(sale_id,business_id,product_id,name,quantity,unit_price,unit_cost,subtotal)
+    SELECT s.id,b,product,'QA product',1,10,5,10 FROM public.sales s WHERE s.business_id=b AND s.number LIKE 'QA-bulk-%';
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub',u::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+  DECLARE
+    dash jsonb; page jsonb; cursor_at timestamptz; cursor_id uuid; seen uuid[]:='{}'; item jsonb;
+  BEGIN
+    dash:=public.get_pos_dashboard(br,false);
+    ASSERT (dash->>'sales_count')::int=1207 AND (dash->>'income')::numeric=12215, 'dashboard >1000 sales';
+    ASSERT (dash->>'gross_profit')::numeric=6135, 'dashboard >1000 costs';
+    ASSERT jsonb_array_length(dash->'recent_sales')=5, 'dashboard bounded recent rows';
+    ASSERT (dash->>'cash_sales_count')::int=1205 AND (dash->>'cash_expected')::numeric=13355, 'dashboard >1000 cash sales and movements';
+    LOOP
+      page:=public.get_pos_sales_page(br,cursor_at,cursor_id,50);
+      FOR item IN SELECT value FROM jsonb_array_elements(page->'rows') LOOP
+        cursor_at:=(item->>'created_at')::timestamptz;cursor_id:=(item->>'id')::uuid;
+        ASSERT NOT cursor_id=ANY(seen), 'duplicate history row';
+        seen:=array_append(seen,cursor_id);
+      END LOOP;
+      EXIT WHEN NOT (page->>'has_more')::boolean;
+    END LOOP;
+    ASSERT cardinality(seen)=1207, 'history >1000 no omissions';
+  END;
+  RESET ROLE;
   RAISE NOTICE 'Operational suite passed: sales, purchases, returns, cash and permissions';
 END;
 $test$;

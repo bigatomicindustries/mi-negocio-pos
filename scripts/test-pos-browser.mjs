@@ -53,6 +53,15 @@ try {
     if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
+    if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
+    if(path==="/rest/v1/rpc/get_pos_sales_page") {
+      const q=req.postDataJSON();
+      assert.equal(q.p_limit,50);
+      const rows=Array.from({length:51},(_,i)=>({id:"qa-sale-"+i,number:"QA-V-"+(i+1),total:15,subtotal:15,discount:0,paid_amount:15,change_due:0,payment_method:"cash",created_at:"2026-12-10T12:00:00Z",user_id:actor,user_name:"QA admin",user_role:"admin"}));
+      if(q.p_before_id){assert.equal(q.p_before_id,"qa-sale-49");return send({rows:rows.slice(50),has_more:false});}
+      return send({rows:rows.slice(0,50),has_more:true});
+    }
+    if(path==="/rest/v1/rpc/get_pos_dashboard") return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,average_ticket:15,gross_profit:12050,recent_sales:[],inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]});
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
@@ -123,6 +132,7 @@ try {
   await salePage.goto(base+"/");
   const launcher=salePage.locator(".pos-new-sale");
   await launcher.waitFor({timeout:45000});
+  await salePage.getByText("1205",{exact:true}).first().waitFor();
   await launcher.click();
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();
@@ -148,6 +158,18 @@ try {
   assert.equal(await quickSale.count(),0);
   await salePage.close();
   console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");
+  const historyPage=await context.newPage();
+  await historyPage.goto(base+"/historial");
+  await historyPage.getByText("QA-V-50",{exact:true}).waitFor({timeout:45000});
+  assert.equal(await historyPage.getByText("QA-V-51",{exact:true}).count(),0);
+  await historyPage.getByRole("button",{name:"Siguiente",exact:true}).click();
+  await historyPage.getByText("QA-V-51",{exact:true}).waitFor();
+  assert.equal(await historyPage.getByText("QA-V-50",{exact:true}).count(),0);
+  assert.equal(await historyPage.getByRole("button",{name:"Siguiente",exact:true}).isDisabled(),true);
+  await historyPage.getByRole("button",{name:"Anterior",exact:true}).click();
+  await historyPage.getByText("QA-V-50",{exact:true}).waitFor();
+  await historyPage.close();
+  console.log("PASS: history cursor navigation, first, next and previous page");
   const page=await context.newPage();
   await page.goto(base+"/compras");
   const row1=page.getByRole("button",{name:/QA-CANCEL/});
