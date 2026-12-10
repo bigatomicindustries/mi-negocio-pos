@@ -7,6 +7,7 @@ import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import DetalleVenta from "./components/DetalleVenta";
 import { useAuth } from "@/context/AuthContext";
+import { loadSaleItems } from "@/lib/pos-dashboard";
 
 type Venta = {
   id: string;
@@ -51,38 +52,25 @@ type SesionCaja = {
   status: "open" | "closed";
 };
 
-type MovimientoCaja = {
-  id: string;
-  cash_session_id: string;
-  movement_type: "income" | "expense";
-  amount: number;
-  concept: string;
-  reference_id: string | null;
-  created_at: string;
-};
+type Dashboard = { day:string; timezone:string; sales_count:number; income:number; average_ticket:number; gross_profit:number|null; recent_sales:Venta[]; inventory_count:number; low_stock_count:number; low_stock:Producto[]; branch_alerts:{id:string;name:string;cantidad:number}[]; cash:SesionCaja|null; cash_sales_count:number; cash_expected:number; branch_cash:{branch_id:string;name:string;session:SesionCaja|null}[] };
 
 export default function Home() {
 const {
   negocio,
+  perfil,
   puedeAdministrar,
   puedeOperar,
   cargando: cargandoAuth,
-  sucursales,
   sucursalActiva,
   cargandoSucursales,
 } = useAuth();
 const [vistaDashboard, setVistaDashboard] =
   useState<"branch" | "all">("branch");
-  const [ventas, setVentas] = useState<Venta[]>([]);
-  const [items, setItems] = useState<ItemVenta[]>([]);
-  const [productos, setProductos] = useState<Producto[]>([]);
-  const [caja, setCaja] = useState<SesionCaja | null>(null);
-  const [cajasSucursales, setCajasSucursales] = useState<
-  Array<{
-    branch_id: string;
-    session: SesionCaja | null;
-  }>
->([]);
+  const [dashboard,setDashboard]=useState<{key:string;data:Dashboard}|null>(null);
+  const [items,setItems]=useState<ItemVenta[]>([]);
+  const detailRequest=useRef(0);
+  const [detailLoading,setDetailLoading]=useState(false);
+  const [detailError,setDetailError]=useState("");
 const [ventaSeleccionada, setVentaSeleccionada] =
   useState<Venta | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,409 +88,55 @@ const [ventaSeleccionada, setVentaSeleccionada] =
     setQuickSaleOpen(false);
     if (quickSaleChanged.current) setDashboardRevision(value => value + 1);
   }
-const [ventasCaja, setVentasCaja] = useState<Venta[]>([]);
+  const all=vistaDashboard==="all"&&puedeAdministrar;
+  const branchId=sucursalActiva?.id;
+  const scopeKey=JSON.stringify([negocio?.id,perfil?.id,branchId,all,puedeAdministrar]);
+  const current=dashboard?.key===scopeKey?dashboard.data:null;
+  const ventas=current?.recent_sales??[];
+  const productosStockBajo=current?.low_stock??[];
+  const caja=current?.cash??null;
+  const cajasSucursales=current?.branch_cash??[];
+  const cajasAbiertas=cajasSucursales.filter(item=>item.session!==null).length;
+  const cajasCerradas=cajasSucursales.length-cajasAbiertas;
+  const alertasPorSucursal=current?.branch_alerts??[];
+  const ingresos=current?.income??0;
+  const utilidadBruta=current?.gross_profit??0;
+  const ticketPromedio=current?.average_ticket??0;
+  const efectivoEsperadoCaja=current?.cash_expected??0;
+  const timezone=current?.timezone??"America/Mexico_City";
 
-const [movimientosCaja, setMovimientosCaja] =
-  useState<MovimientoCaja[]>([]);
-
-const cajasAbiertas = cajasSucursales.filter(
-  (item) => item.session !== null
-).length;
-
-const cajasCerradas =
-  cajasSucursales.length - cajasAbiertas;
-
-useEffect(() => {
-  if (cargandoAuth || cargandoSucursales) return;
-
-if (!sucursalActiva?.id) {
-  setVentas([]);
-  setItems([]);
-  setProductos([]);
-  setCaja(null);
-  setVentasCaja([]);
-  setMovimientosCaja([]);
-  setLoading(false);
-  return;
-}
-
-const branchId = sucursalActiva.id;
-
-async function cargarDashboard() {
-    try {
-      setLoading(true);
-      setError("");
-
-      // HOY
-
-        const ahora = new Date();
-
-        const inicioDia = new Date(
-          ahora.getFullYear(),
-          ahora.getMonth(),
-          ahora.getDate()
-        );
-
-        const finDia = new Date(
-          ahora.getFullYear(),
-          ahora.getMonth(),
-          ahora.getDate() + 1
-        );
-
-// VENTAS DE HOY
-
-let ventasTodas: Venta[] = [];
-
-if (vistaDashboard === "all" && puedeAdministrar) {
-  const resultados = await Promise.all(
-    sucursales.map((sucursal) =>
-      supabase.rpc("get_sales_history", {
-        p_branch_id: sucursal.id,
-      })
-    )
-  );
-
-  const errorVentas = resultados.find(
-    (resultado) => resultado.error
-  )?.error;
-
-  if (errorVentas) throw errorVentas;
-
-  ventasTodas = resultados.flatMap(
-    (resultado) => (resultado.data as Venta[]) ?? []
-  );
-} else {
-  const { data, error } = await supabase.rpc(
-    "get_sales_history",
-    {
-      p_branch_id: branchId,
+  useEffect(()=>{
+    if(cargandoAuth||cargandoSucursales)return;
+    let active=true;
+    async function load(){
+      setLoading(true); setError("");
+      if(!branchId){setDashboard(null);setLoading(false);return;}
+      try {
+        const {data,error}=await supabase.rpc("get_pos_dashboard",{p_branch_id:branchId,p_all:all});
+        if(error||!data)throw error??new Error("Resumen no disponible");
+        if(active)setDashboard({key:scopeKey,data:data as Dashboard});
+      } catch(e) {
+        if(active){setDashboard(null);setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el dashboard.");}
+      } finally {if(active)setLoading(false);}
     }
-  );
-
-  if (error) throw error;
-
-  ventasTodas = (data as Venta[]) ?? [];
-}
-
-const ventasHoy = ((ventasTodas as Venta[]) ?? []).filter(
-  (venta) => {
-    const fechaVenta = new Date(venta.created_at);
-
-    return (
-      fechaVenta >= inicioDia &&
-      fechaVenta < finDia
-    );
+    void load();
+    return ()=>{active=false;};
+  },[cargandoAuth,cargandoSucursales,branchId,all,scopeKey,dashboardRevision]);
+  useEffect(()=>{
+    detailRequest.current++;
+    setVentaSeleccionada(null);setItems([]);setDetailLoading(false);setDetailError("");
+  },[scopeKey]);
+  async function abrirVenta(venta:Venta){
+    const request=++detailRequest.current;
+    setDetailLoading(true);setDetailError("");setVentaSeleccionada(null);setItems([]);
+    try{
+      const rows=await loadSaleItems(venta.id);
+      if(request===detailRequest.current){setItems(rows);setVentaSeleccionada(venta);}
+    }catch(e){
+      if(request===detailRequest.current)setDetailError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el detalle.");
+    }finally{if(request===detailRequest.current)setDetailLoading(false);}
   }
-);
-
-setVentas(ventasHoy);
-
-        // ITEMS DE LAS VENTAS DE HOY
-
-if (ventasHoy.length > 0) {
-  const idsVentas = ventasHoy.map(
-    (venta) => venta.id
-  );
-
-  const { data: itemsData, error: itemsError } =
-    await supabase
-.from("sale_items")
-.select(
-  "id, sale_id, product_id, name, quantity, unit_price, subtotal, sale_unit"
-)
-.in("sale_id", idsVentas);
-
-  if (itemsError) throw itemsError;
-
-  if (puedeAdministrar) {
-    const {
-      data: costosData,
-      error: costosError,
-    } = await supabase.rpc("get_sale_item_costs", {
-      p_sale_ids: idsVentas,
-    });
-
-    if (costosError) throw costosError;
-
-    const costosPorVentaProducto =
-      new Map<string, number>();
-
-    (costosData ?? []).forEach(
-      (item: {
-        sale_id: string;
-        product_id: string | null;
-        unit_cost: number;
-      }) => {
-        const clave =
-          `${item.sale_id}:${item.product_id ?? "null"}`;
-
-        costosPorVentaProducto.set(
-          clave,
-          Number(item.unit_cost)
-        );
-      }
-    );
-
-    const itemsConCosto: ItemVenta[] =
-      (itemsData ?? []).map((item) => ({
-        ...item,
-        unit_cost:
-          costosPorVentaProducto.get(
-            `${item.sale_id}:${item.product_id ?? "null"}`
-          ) ?? 0,
-      }));
-
-    setItems(itemsConCosto);
-  } else {
-    const itemsSinCosto: ItemVenta[] =
-      (itemsData ?? []).map((item) => ({
-        ...item,
-        unit_cost: 0,
-      }));
-
-    setItems(itemsSinCosto);
-  }
-} else {
-  setItems([]);
-}
-
-// INVENTARIO
-
-let consultaInventario = supabase
-  .from("branch_inventory")
-  .select(`
-    branch_id,
-    stock,
-    minimum_stock,
-    products!inner (
-      id,
-      name
-    )
-  `);
-
-if (!(vistaDashboard === "all" && puedeAdministrar)) {
-  consultaInventario = consultaInventario.eq(
-    "branch_id",
-    branchId
-  );
-}
-
-const { data: inventarioData, error: productosError } =
-  await consultaInventario;
-
-if (productosError) throw productosError;
-
-const productosData: Producto[] = (inventarioData ?? []).map(
-  (item) => {
-    const producto = Array.isArray(item.products)
-      ? item.products[0]
-      : item.products;
-
-    return {
-      id: producto.id,
-      name: producto.name,
-      stock: Number(item.stock),
-      minimum_stock: Number(item.minimum_stock),
-      branch_id: item.branch_id,
-    };
-  }
-);
-
-setProductos(productosData);
-
-// CAJA ABIERTA
-
-let cajaData: SesionCaja | null = null;
-
-if (vistaDashboard === "all" && puedeAdministrar) {
-  const resultadosCajas = await Promise.all(
-    sucursales.map(async (sucursal) => {
-      const { data, error } = await supabase
-        .from("cash_sessions")
-        .select(
-          "id, opening_amount, opened_at, status"
-        )
-        .eq("branch_id", sucursal.id)
-        .eq("status", "open")
-        .maybeSingle();
-
-      if (error) throw error;
-
-      return {
-        branch_id: sucursal.id,
-        session: data as SesionCaja | null,
-      };
-    })
-  );
-
-  setCajasSucursales(resultadosCajas);
-  setCaja(null);
-} else {
-  const { data, error } = await supabase
-    .from("cash_sessions")
-    .select(
-      "id, opening_amount, opened_at, status"
-    )
-    .eq("branch_id", branchId)
-    .eq("status", "open")
-    .maybeSingle();
-
-  if (error) throw error;
-
-  cajaData = data as SesionCaja | null;
-
-  setCaja(cajaData);
-  setCajasSucursales([]);
-}
-
-        if (cajaData) {
-  // Ventas pertenecientes a la caja actualmente abierta
-  const { data: ventasCajaData, error: ventasCajaError } =
-    await supabase
-      .from("sales")
-      .select(
-        "id, number, total, paid_amount, change_due, payment_method, created_at, cash_session_id"
-      )
-      .eq("cash_session_id", cajaData.id)
-      .order("created_at", { ascending: false });
-
-  if (ventasCajaError) throw ventasCajaError;
-
-  setVentasCaja(
-    ((ventasCajaData as Venta[]) ?? [])
-  );
-
-  // Entradas y salidas pertenecientes a esta caja
-  const {
-    data: movimientosData,
-    error: movimientosError,
-  } = await supabase.rpc("get_cash_movements", {
-    p_cash_session_id: cajaData.id,
-  });
-
-  if (movimientosError) throw movimientosError;
-
-  setMovimientosCaja(
-    (movimientosData as MovimientoCaja[]) ?? []
-  );
-} else {
-  setVentasCaja([]);
-  setMovimientosCaja([]);
-}
-
-      } catch (error: any) {
-        console.error(
-          "Error al cargar dashboard:",
-          error
-        );
-
-        setError(
-          error?.message ||
-            "No se pudo cargar el dashboard."
-        );
-      } finally {
-        setLoading(false);
-      }
-    }
-
-cargarDashboard();
-
-}, [
-  cargandoAuth,
-  cargandoSucursales,
-  sucursalActiva?.id,
-  puedeAdministrar,
-  vistaDashboard,
-  dashboardRevision,
-]);
-
-  // -----------------------------
-  // CÁLCULOS
-  // -----------------------------
-
-  const ingresos = ventas.reduce(
-    (suma, venta) =>
-      suma + Number(venta.total),
-    0
-  );
-
-  const costoProductos = items.reduce(
-    (suma, item) =>
-      suma +
-      Number(item.unit_cost) *
-        Number(item.quantity),
-    0
-  );
-
-  const utilidadBruta =
-    ingresos - costoProductos;
-
-  const ticketPromedio =
-    ventas.length > 0
-      ? ingresos / ventas.length
-      : 0;
-
-     const ventasEfectivoCaja = ventasCaja.filter(
-  (venta) => venta.payment_method === "cash"
-);
-
-const efectivoRecibidoCaja = ventasEfectivoCaja.reduce(
-  (suma, venta) =>
-    suma + Number(venta.paid_amount),
-  0
-);
-
-const cambioEntregadoCaja = ventasEfectivoCaja.reduce(
-  (suma, venta) =>
-    suma + Number(venta.change_due),
-  0
-);
-
-const efectivoNetoCaja =
-  efectivoRecibidoCaja - cambioEntregadoCaja;
-
-const entradasCaja = movimientosCaja
-  .filter(
-    (movimiento) =>
-      movimiento.movement_type === "income"
-  )
-  .reduce(
-    (suma, movimiento) =>
-      suma + Number(movimiento.amount),
-    0
-  );
-
-const salidasCaja = movimientosCaja
-  .filter(
-    (movimiento) =>
-      movimiento.movement_type === "expense"
-  )
-  .reduce(
-    (suma, movimiento) =>
-      suma + Number(movimiento.amount),
-    0
-  );
-
-const efectivoEsperadoCaja =
-  Number(caja?.opening_amount ?? 0) +
-  efectivoNetoCaja +
-  entradasCaja -
-  salidasCaja;
-
-  const productosStockBajo =
-    productos.filter(
-      (producto) =>
-        Number(producto.stock) <=
-        Number(producto.minimum_stock)
-    );
-
-    const alertasPorSucursal = sucursales.map((sucursal) => ({
-  id: sucursal.id,
-  name: sucursal.name,
-  cantidad: productosStockBajo.filter(
-    (producto) => producto.branch_id === sucursal.id
-  ).length,
-}));
+  function cerrarDetalle(){detailRequest.current++;setVentaSeleccionada(null);setItems([]);setDashboardRevision(v=>v+1);}
 
   const formatoDinero = (cantidad: number) =>
     new Intl.NumberFormat("es-MX", {
@@ -514,12 +148,13 @@ const efectivoEsperadoCaja =
     new Date(fecha).toLocaleTimeString(
       "es-MX",
       {
+        timeZone: timezone,
         hour: "numeric",
         minute: "2-digit",
       }
     );
 
-  if (loading) {
+  if (loading || cargandoAuth || cargandoSucursales || (branchId && !current && !error)) {
     return (
       <main className="min-h-screen bg-slate-50 px-6 py-12">
         <div className="mx-auto max-w-6xl">
@@ -588,7 +223,7 @@ const efectivoEsperadoCaja =
                 <rect x="3" y="5" width="18" height="16" rx="2"/>
                 <path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>
               </svg>
-              <time>{new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long" }).format(new Date())}, {new Date().getFullYear()}</time>
+              <time>{current ? new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year:"numeric", timeZone:"UTC" }).format(new Date(current.day+"T12:00:00Z")) : "—"}</time>
             </div>
           </div>
         </header>
@@ -597,7 +232,7 @@ const efectivoEsperadoCaja =
 
         {error && (
           <div className="mt-8 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-red-700">
-            {error}
+            {error} <button className="ml-2 underline" onClick={()=>setDashboardRevision(v=>v+1)}>Reintentar</button>
           </div>
         )}
 
@@ -611,17 +246,17 @@ const efectivoEsperadoCaja =
             </p>
 
             <p className="mt-2 text-3xl font-semibold text-slate-900">
-              {ventas.length}
+              {current?.sales_count ?? "—"}
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
-              Ingresos
+              Ingresos antes de devoluciones
             </p>
 
             <p className="mt-2 text-3xl font-semibold text-slate-900">
-              {formatoDinero(ingresos)}
+              {current ? formatoDinero(ingresos) : "—"}
             </p>
           </div>
 
@@ -639,7 +274,7 @@ const efectivoEsperadoCaja =
                   : "text-red-600"
               }`}
             >
-              {formatoDinero(utilidadBruta)}
+              {current ? formatoDinero(utilidadBruta) : "—"}
             </p>
   </div>
 )}
@@ -650,7 +285,7 @@ const efectivoEsperadoCaja =
             </p>
 
             <p className="mt-2 text-3xl font-semibold text-slate-900">
-              {formatoDinero(ticketPromedio)}
+              {current ? formatoDinero(ticketPromedio) : "—"}
             </p>
           </div>
 
@@ -797,9 +432,9 @@ const efectivoEsperadoCaja =
       </div>
 
       <div className="mt-5 divide-y">
-        {sucursales.map((sucursal) => {
+        {cajasSucursales.map((sucursal) => {
           const estadoSucursal = cajasSucursales.find(
-            (item) => item.branch_id === sucursal.id
+            (item) => item.branch_id === sucursal.branch_id
           );
 
           const abierta = Boolean(
@@ -808,7 +443,7 @@ const efectivoEsperadoCaja =
 
           return (
             <div
-              key={sucursal.id}
+              key={sucursal.branch_id}
               className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
             >
               <div className="flex items-center gap-3">
@@ -871,7 +506,7 @@ const efectivoEsperadoCaja =
             </p>
 
             <p className="mt-1 text-sm text-slate-500">
-              Ventas en esta caja: {ventasCaja.length}
+              Ventas en esta caja: {current?.cash_sales_count ?? 0}
             </p>
 
             <p className="mt-3 text-sm text-slate-500">
@@ -909,12 +544,12 @@ const efectivoEsperadoCaja =
 
   <p
     className={`mt-2 text-3xl font-semibold ${
-      productosStockBajo.length > 0
+      (current?.low_stock_count ?? 0) > 0
         ? "text-red-600"
         : "text-green-600"
     }`}
   >
-    {productosStockBajo.length}
+    {current?.low_stock_count ?? "—"}
   </p>
 
   {vistaDashboard === "all" ? (
@@ -942,7 +577,7 @@ const efectivoEsperadoCaja =
     </div>
   ) : (
     <p className="mt-1 text-sm text-slate-400">
-      de {productos.length} productos
+      de {current?.inventory_count ?? "—"} productos
     </p>
   )}
 </div>
@@ -978,7 +613,7 @@ const efectivoEsperadoCaja =
               </p>
             </div>
 
-            {ventas.length === 0 ? (
+            {!current ? <p className="p-6 text-slate-500">Resumen no disponible.</p> : ventas.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <p className="text-slate-500">
                   Aún no hay ventas hoy.
@@ -989,7 +624,7 @@ const efectivoEsperadoCaja =
   <button
     key={venta.id}
     type="button"
-    onClick={() => setVentaSeleccionada(venta)}
+    onClick={() => void abrirVenta(venta)}
     className="flex w-full items-center justify-between border-b border-slate-200 px-6 py-4 text-left transition hover:bg-slate-50 last:border-b-0"
   >
                   <div>
@@ -1035,7 +670,7 @@ const efectivoEsperadoCaja =
               </p>
             </div>
 
-            {productosStockBajo.length === 0 ? (
+            {!current ? <p className="p-6 text-slate-500">Resumen no disponible.</p> : productosStockBajo.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <p className="font-medium text-green-600">
                   Inventario saludable
@@ -1050,7 +685,7 @@ const efectivoEsperadoCaja =
                 .slice(0, 5)
                 .map((producto) => (
                   <div
-                    key={producto.id}
+                    key={producto.branch_id+":"+producto.id}
                     className="flex items-center justify-between border-b border-slate-200 px-6 py-4 last:border-b-0"
                   >
                     <div>
@@ -1083,10 +718,12 @@ const efectivoEsperadoCaja =
 
       </div>
 
+      {detailLoading && <p role="status" className="fixed bottom-4 right-4 rounded-xl bg-white p-4 shadow">Cargando detalle…</p>}
+      {detailError && <p role="alert" className="fixed bottom-4 right-4 rounded-xl bg-red-50 p-4 text-red-800">{detailError}</p>}
       <DetalleVenta
         venta={ventaSeleccionada}
         items={items}
-        onCerrar={() => setVentaSeleccionada(null)}
+        onCerrar={cerrarDetalle}
       />
       {quickSaleOpen && puedeOperar && <QuickSalePanel onClose={closeQuickSale} onSaleCommitted={() => { quickSaleChanged.current = true; }} />}
 

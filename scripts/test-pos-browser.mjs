@@ -53,6 +53,7 @@ try {
     if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
+    if(path==="/rest/v1/rpc/get_pos_dashboard") return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,average_ticket:15,gross_profit:12050,recent_sales:[],inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]});
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
@@ -123,6 +124,7 @@ try {
   await salePage.goto(base+"/");
   const launcher=salePage.locator(".pos-new-sale");
   await launcher.waitFor({timeout:45000});
+  await salePage.getByText("1205",{exact:true}).first().waitFor();
   await launcher.click();
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();
