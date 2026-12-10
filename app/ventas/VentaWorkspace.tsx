@@ -678,7 +678,7 @@ ${formatoDinero(item.subtotal)}`;
   // =========================
 
   function requestClose() {
-    if (!onRequestClose || cobroEnCurso.current || procesandoCobro || pendingSale || pendingStorageError || !pendingReady) return;
+    if (!onRequestClose || cobroEnCurso.current || procesandoCobro || pendingSale) return;
     if (cart.length > 0 && !window.confirm("Hay productos en el carrito. ¿Quieres cerrar y descartar esta venta sin cobrar?")) return;
     onRequestClose();
   }
@@ -700,7 +700,7 @@ ${formatoDinero(item.subtotal)}`;
             Selecciona los productos de esta venta
           </p>
           </div>
-          <button type="button" aria-label="Cerrar nueva venta" className="pos-quick-sale-close" onClick={requestClose} disabled={procesandoCobro || !!pendingSale || !!pendingStorageError || !pendingReady}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+          <button type="button" aria-label="Cerrar nueva venta" className="pos-quick-sale-close" onClick={requestClose} disabled={procesandoCobro || !!pendingSale}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
         </div> : <div>
           <h1 className="text-3xl font-bold">Nueva venta</h1>
           <p className="mt-2 text-slate-500">Selecciona los productos de esta venta</p>
