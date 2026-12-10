@@ -275,7 +275,12 @@ BEGIN
     PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
     dash:=public.get_pos_dashboard(br,false);
     ASSERT (dash->>'sales_count')::int=2 AND (dash->>'income')::numeric=165, 'dashboard today gross sales';
-    ASSERT (dash->>'gross_profit')::numeric=110, 'dashboard cost';
+    ASSERT (dash->>'gross_sales')::numeric=165 AND (dash->>'discounts')::numeric=0, 'dashboard gross and discounts';
+    ASSERT (dash->>'refunds')::numeric=30 AND (dash->>'return_count')::int=1 AND (dash->>'net_sales')::numeric=135, 'dashboard refunds and net';
+    ASSERT (dash->>'sales_cost')::numeric=55 AND (dash->>'returned_cost')::numeric=10 AND (dash->>'net_cost')::numeric=45, 'dashboard historical cost net';
+    ASSERT (dash->>'gross_profit')::numeric=90, 'dashboard gross profit after returns';
+    ASSERT (dash->>'average_ticket')::numeric=82.5, 'dashboard ticket before returns';
+    ASSERT (dash->>'sales_reconciliation_difference')::numeric=0, 'dashboard gross reconciliation';
     ASSERT (dash->>'inventory_count')::int=1, 'dashboard inventory';
     ASSERT (public.get_pos_inventory_summary(br)->>'value')::numeric=440, 'inventory summary value';
     ASSERT (SELECT cost_price FROM public.get_pos_inventory_rows(br) WHERE id=product)=5, 'inventory row cost';
@@ -295,7 +300,9 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN NULL; END;
     PERFORM set_config('request.jwt.claim.sub',cashier::text,true);
     PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
-    ASSERT public.get_pos_dashboard(br,false)->'gross_profit'='null'::jsonb, 'cashier cost hidden';
+    dash:=public.get_pos_dashboard(br,false);
+    ASSERT dash->'gross_profit'='null'::jsonb AND dash->'sales_cost'='null'::jsonb AND dash->'returned_cost'='null'::jsonb AND dash->'net_cost'='null'::jsonb, 'cashier cost hidden';
+    ASSERT (dash->>'net_sales')::numeric=135, 'cashier sees net sales';
     ASSERT (SELECT unit_cost FROM public.get_pos_sale_items(sale_id) WHERE id=sale_item_id)=0, 'cashier item cost hidden';
     ASSERT (SELECT cost_price FROM public.get_pos_inventory_rows(br) WHERE id=product)=0, 'cashier inventory cost hidden';
     BEGIN
@@ -324,7 +331,7 @@ BEGIN
   BEGIN
     dash:=public.get_pos_dashboard(br,false);
     ASSERT (dash->>'sales_count')::int=1207 AND (dash->>'income')::numeric=12215, 'dashboard >1000 sales';
-    ASSERT (dash->>'gross_profit')::numeric=6135, 'dashboard >1000 costs';
+    ASSERT (dash->>'net_sales')::numeric=12185 AND (dash->>'net_cost')::numeric=6070 AND (dash->>'gross_profit')::numeric=6115, 'dashboard >1000 sales and costs net';
     ASSERT jsonb_array_length(dash->'recent_sales')=5, 'dashboard bounded recent rows';
     ASSERT (dash->>'cash_sales_count')::int=1205 AND (dash->>'cash_expected')::numeric=13355, 'dashboard >1000 cash sales and movements';
     LOOP
@@ -409,6 +416,44 @@ BEGIN
     ASSERT (SELECT count(*) FROM public.purchases WHERE id=bought_id)=1,'one purchase';
     ASSERT (SELECT count(*) FROM public.purchase_returns pr WHERE pr.purchase_id=bought_id)=1,'one supplier return';
     ASSERT (SELECT count(*) FROM public.cash_movements WHERE reference_id=(returned->>'id')::uuid)=1,'one supplier refund';
+  END;
+  -- A return from an older sale belongs to the refund day, not the original sale day.
+  -- Separate fixture branch isolates negative day and discounts from all prior assertions.
+  DECLARE
+    br2 uuid:=gen_random_uuid(); old_sale uuid:=gen_random_uuid(); old_item uuid:=gen_random_uuid();
+    discounted_sale uuid:=gen_random_uuid(); refund_id uuid:=gen_random_uuid(); dash jsonb; global_dash jsonb;
+    start_today timestamptz:=((now() AT TIME ZONE 'America/Mexico_City')::date)::timestamp AT TIME ZONE 'America/Mexico_City';
+  BEGIN
+    INSERT INTO public.branches(id,business_id,name,is_main) VALUES(br2,b,'QA finance branch',false);
+    INSERT INTO public.profile_branches(profile_id,branch_id,business_id) VALUES(u,br2,b);
+    INSERT INTO public.sales(id,business_id,branch_id,number,total,subtotal,discount,paid_amount,payment_method,user_id,created_at)
+      VALUES(old_sale,b,br2,'QA-old-'||b,80,100,20,80,'card',u,start_today-interval '1 second');
+    INSERT INTO public.sale_items(id,sale_id,business_id,product_id,name,quantity,unit_price,unit_cost,subtotal)
+      VALUES(old_item,old_sale,b,product,'QA prior product',2,40,11,80);
+    INSERT INTO public.sale_returns(id,business_id,branch_id,sale_id,refund_method,total,user_id,created_at)
+      VALUES(refund_id,b,br2,old_sale,'card',80,u,start_today);
+    INSERT INTO public.sale_return_items(return_id,sale_item_id,product_id,product_name,quantity,unit_price,subtotal)
+      VALUES(refund_id,old_item,product,'QA prior product',2,40,80);
+    SET LOCAL ROLE authenticated;
+    dash:=public.get_pos_dashboard(br2,false);
+    ASSERT (dash->>'sales_count')::int=0 AND (dash->>'average_ticket')::numeric=0, 'refund-only day no tickets';
+    ASSERT (dash->>'gross_sales')::numeric=0 AND (dash->>'refunds')::numeric=80 AND (dash->>'net_sales')::numeric=-80, 'refund-only day negative net';
+    ASSERT (dash->>'returned_cost')::numeric=22 AND (dash->>'net_cost')::numeric=-22 AND (dash->>'gross_profit')::numeric=-58, 'refund-only day historical cost reversal';
+    RESET ROLE;
+    INSERT INTO public.sales(id,business_id,branch_id,number,total,subtotal,discount,paid_amount,payment_method,user_id,created_at)
+      VALUES(discounted_sale,b,br2,'QA-discount-'||b,90,100,10,90,'card',u,start_today);
+    INSERT INTO public.sale_items(sale_id,business_id,product_id,name,quantity,unit_price,unit_cost,subtotal)
+      VALUES(discounted_sale,b,product,'QA discounted product',1,90,40,90);
+    SET LOCAL ROLE authenticated;
+    dash:=public.get_pos_dashboard(br2,false);
+    ASSERT (dash->>'gross_sales')::numeric=100 AND (dash->>'discounts')::numeric=10 AND (dash->>'sales_after_discounts')::numeric=90,'gross minus discount';
+    ASSERT (dash->>'net_sales')::numeric=10 AND (dash->>'net_cost')::numeric=18 AND (dash->>'gross_profit')::numeric=-8,'discount and older refund';
+    ASSERT (dash->>'sales_reconciliation_difference')::numeric=0,'reconciled headers';
+    global_dash:=public.get_pos_dashboard(br,true);
+    ASSERT (global_dash->>'net_sales')::numeric=(public.get_pos_dashboard(br,false)->>'net_sales')::numeric+10,'all branches net';
+    ASSERT (global_dash->>'gross_profit')::numeric=(public.get_pos_dashboard(br,false)->>'gross_profit')::numeric-8,'all branches profit';
+    ASSERT (public.get_pos_reports((start_today AT TIME ZONE 'America/Mexico_City')::date,(start_today AT TIME ZONE 'America/Mexico_City')::date,br2)->'summary'->>'net')::numeric=10,'reports dashboard net agrees';
+    RESET ROLE;
   END;
   RAISE NOTICE 'Operational suite passed: sales, purchases, returns, cash and permissions';
 END;

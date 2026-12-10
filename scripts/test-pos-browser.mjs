@@ -62,7 +62,7 @@ try {
       if(q.p_before_id){assert.equal(q.p_before_id,"qa-sale-49");return send({rows:rows.slice(50),has_more:false});}
       return send({rows:rows.slice(0,50),has_more:true});
     }
-    if(path==="/rest/v1/rpc/get_pos_dashboard") return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,average_ticket:15,gross_profit:12050,recent_sales:[],inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]});
+    if(path==="/rest/v1/rpc/get_pos_dashboard") return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,gross_sales:18100,discounts:25,sales_after_discounts:18075,refunds:75,return_count:2,net_sales:18000,sales_cost:6025,returned_cost:25,net_cost:6000,average_ticket:15,gross_profit:12000,sales_reconciliation_difference:0,recent_sales:[],inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]});
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
@@ -142,7 +142,10 @@ try {
   await salePage.goto(base+"/");
   const launcher=salePage.locator(".pos-new-sale");
   await launcher.waitFor({timeout:45000});
-  await salePage.getByText("1205",{exact:true}).first().waitFor();
+  await salePage.getByRole("group",{name:"Ventas de hoy",exact:true}).getByText("1,205",{exact:true}).waitFor();
+  for(const [label,amount] of [["Ventas brutas","18,100.00"],["Descuentos","25.00"],["Devoluciones","75.00"],["Ventas netas","18,000.00"],["Costo neto de ventas","6,000.00"],["Utilidad bruta","12,000.00"]]){
+    await salePage.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
+  }
   await launcher.click();
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();
