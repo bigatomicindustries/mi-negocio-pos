@@ -70,6 +70,27 @@ try {
     }
     return send({message:"Unexpected mocked API path: "+path},404);
   });
+  const salePage=await context.newPage();
+  await salePage.setViewportSize({width:390,height:844});
+  await salePage.goto(base+"/");
+  const launcher=salePage.locator(".pos-new-sale");
+  await launcher.waitFor({timeout:45000});
+  await launcher.click();
+  const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
+  await quickSale.waitFor();
+  await quickSale.getByRole("heading",{name:"Nueva venta",exact:true}).waitFor();
+  assert.equal(new URL(salePage.url()).pathname,"/");
+  await quickSale.getByRole("button",{name:"Cerrar nueva venta"}).click();
+  await quickSale.waitFor({state:"detached"});
+  assert.equal(new URL(salePage.url()).pathname,"/");
+  await salePage.setViewportSize({width:1280,height:900});
+  assert.equal(await launcher.getAttribute("href"),"/ventas");
+  assert.equal(await launcher.locator(".pos-sale-mobile-label").isVisible(),false);
+  await launcher.click();
+  await salePage.waitForURL("**/ventas");
+  assert.equal(await quickSale.count(),0);
+  await salePage.close();
+  console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");
   const page=await context.newPage();
   await page.goto(base+"/compras");
   const row1=page.getByRole("button",{name:/QA-CANCEL/});
