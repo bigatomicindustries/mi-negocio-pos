@@ -62,6 +62,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
   useState<Venta | null>(null);
   const [itemsVenta, setItemsVenta] = useState<VentaItem[]>([]);
 
+  const [branchRevision,setBranchRevision]=useState(0);
   const [cursors,setCursors]=useState<(SalesCursor|null)[]>([null]);
   const [hasMore,setHasMore]=useState(false);
   const [revision,setRevision]=useState(0);
@@ -87,7 +88,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
       }catch(e){if(active){setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar las sucursales.");setLoading(false);}}
     }
     void load();return ()=>{active=false;};
-  },[cargandoSucursales,scopeKey,sucursalActiva?.id]);
+  },[cargandoSucursales,scopeKey,sucursalActiva?.id,branchRevision]);
   useEffect(()=>{
     if(!sucursalHistorialId||cargandoSucursales)return;
     let active=true;
@@ -170,7 +171,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
 
         {error && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-700">
-            Error: {error} <button className="ml-2 underline" onClick={()=>setRevision(v=>v+1)}>Reintentar</button>
+            Error: {error} <button className="ml-2 underline" onClick={()=>sucursalHistorialId?setRevision(v=>v+1):setBranchRevision(v=>v+1)}>Reintentar</button>
           </div>
         )}
 

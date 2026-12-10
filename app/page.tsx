@@ -415,10 +415,10 @@ const [ventaSeleccionada, setVentaSeleccionada] =
           </p>
 
           <p className="mt-3 text-2xl font-semibold text-slate-900">
-            {cajasAbiertas}{" "}
+            {current ? cajasAbiertas : "—"}{" "}
             {cajasAbiertas === 1 ? "abierta" : "abiertas"}
             {" · "}
-            {cajasCerradas}{" "}
+            {current ? cajasCerradas : "—"}{" "}
             {cajasCerradas === 1 ? "cerrada" : "cerradas"}
           </p>
         </div>
@@ -433,13 +433,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
 
       <div className="mt-5 divide-y">
         {cajasSucursales.map((sucursal) => {
-          const estadoSucursal = cajasSucursales.find(
-            (item) => item.branch_id === sucursal.branch_id
-          );
-
-          const abierta = Boolean(
-            estadoSucursal?.session
-          );
+          const abierta = Boolean(sucursal.session);
 
           return (
             <div
@@ -492,7 +486,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
           />
 
           <p className="text-2xl font-semibold">
-            {caja ? "Caja abierta" : "Caja cerrada"}
+            {!current ? "No disponible" : caja ? "Caja abierta" : "Caja cerrada"}
           </p>
         </div>
 

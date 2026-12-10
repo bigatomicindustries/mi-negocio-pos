@@ -1,4 +1,6 @@
 -- Read-only dashboard, cursor history and exact item costs. No transaction changes.
+CREATE INDEX IF NOT EXISTS sales_pos_branch_cursor_idx ON public.sales(business_id,branch_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS sales_pos_cash_session_idx ON public.sales(cash_session_id) WHERE cash_session_id IS NOT NULL;
 CREATE OR REPLACE FUNCTION public.get_pos_dashboard(p_branch_id uuid, p_all boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE

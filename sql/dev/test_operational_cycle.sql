@@ -305,8 +305,15 @@ BEGIN
   END;
   RESET ROLE;
   -- Synthetic volume beyond PostgREST's typical 1000-row cap, same timestamp exercises cursor tie-break.
-  INSERT INTO public.sales(business_id,branch_id,number,total,subtotal,paid_amount,payment_method,user_id)
-    SELECT b,br,'QA-bulk-'||g,10,10,10,'card',u FROM generate_series(1,1205) g;
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub',u::text,true);
+  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+  session_id := (public.open_cash_session(100,br)).id;
+  RESET ROLE;
+  INSERT INTO public.sales(business_id,branch_id,number,total,subtotal,paid_amount,payment_method,user_id,cash_session_id)
+    SELECT b,br,'QA-bulk-'||g,10,10,10,'cash',u,session_id FROM generate_series(1,1205) g;
+  INSERT INTO public.cash_movements(business_id,branch_id,cash_session_id,movement_type,amount,concept,user_id)
+    SELECT b,br,session_id,'income',1,'QA bulk income',u FROM generate_series(1,1205);
   INSERT INTO public.sale_items(sale_id,business_id,product_id,name,quantity,unit_price,unit_cost,subtotal)
     SELECT s.id,b,product,'QA product',1,10,5,10 FROM public.sales s WHERE s.business_id=b AND s.number LIKE 'QA-bulk-%';
   SET LOCAL ROLE authenticated;
@@ -319,6 +326,7 @@ BEGIN
     ASSERT (dash->>'sales_count')::int=1207 AND (dash->>'income')::numeric=12215, 'dashboard >1000 sales';
     ASSERT (dash->>'gross_profit')::numeric=6135, 'dashboard >1000 costs';
     ASSERT jsonb_array_length(dash->'recent_sales')=5, 'dashboard bounded recent rows';
+    ASSERT (dash->>'cash_sales_count')::int=1205 AND (dash->>'cash_expected')::numeric=13355, 'dashboard >1000 cash sales and movements';
     LOOP
       page:=public.get_pos_sales_page(br,cursor_at,cursor_id,50);
       FOR item IN SELECT value FROM jsonb_array_elements(page->'rows') LOOP
