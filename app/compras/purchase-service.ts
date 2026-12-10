@@ -1,0 +1,212 @@
+import { fetchAllPages } from "@/lib/pagination";
+import { supabase } from "@/lib/supabase";
+import type { Producto, ItemDevolucion } from "./types";
+
+export async function loadPurchases(branchId: string) {
+      const { data: comprasData, error: comprasError } =
+        await fetchAllPages((from, to) => supabase
+          .from("purchases")
+          .select(
+            `
+            id,
+            number,
+            supplier_id,
+            subtotal,
+            total,
+            status,
+            notes,
+            created_at
+            `
+          )
+          .eq("branch_id", branchId)
+          .order("created_at", { ascending: false }).order("id").range(from, to));
+
+      if (comprasError) throw comprasError;
+  return comprasData ?? [];
+}
+
+export async function loadPurchaseProducts(branchId: string): Promise<Producto[]> {
+      const {
+        data: inventarioData,
+        error: productosError,
+      } = await fetchAllPages((from, to) => supabase
+        .from("branch_inventory")
+        .select(`
+          stock,
+          product:products!inner (
+            id,
+            name,
+            barcode,
+            sale_price
+          )
+        `)
+        .eq("branch_id", branchId).order("product_id").range(from, to));
+
+      if (productosError) throw productosError;
+
+      const {
+        data: costosData,
+        error: costosError,
+      } = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
+
+      if (costosError) throw costosError;
+
+      const costosPorProducto = new Map<string, number>(
+        ((costosData ?? []) as { id: string; cost_price: number }[]).map(
+          (item: {
+            id: string;
+            cost_price: number;
+          }): [string, number] => [
+            item.id,
+            Number(item.cost_price),
+          ]
+        )
+      );
+
+      const productosConCosto: Producto[] =
+        (inventarioData ?? [])
+          .map((item: any) => ({
+            id: item.product.id,
+            name: item.product.name,
+            barcode: item.product.barcode,
+            stock: Number(item.stock),
+            sale_price: Number(item.product.sale_price),
+            cost_price:
+              costosPorProducto.get(item.product.id) ?? 0,
+          }))
+          .sort((a, b) =>
+            a.name.localeCompare(b.name, "es")
+          );
+  return productosConCosto;
+}
+
+export async function loadSuppliers() {
+      const {
+        data: proveedoresData,
+        error: proveedoresError,
+      } = await fetchAllPages((from, to) => supabase
+        .from("suppliers")
+        .select("id, name, phone, email, notes")
+        .order("name").order("id").range(from, to));
+
+      if (proveedoresError) throw proveedoresError;
+  return proveedoresData ?? [];
+}
+
+export async function loadPurchaseCash(branchId: string) {
+      const {
+        data: sesionCajaData,
+        error: sesionCajaError,
+      } = await supabase
+        .from("cash_sessions")
+        .select(
+          "id, status, opening_amount, opened_at"
+        )
+        .eq("status", "open")
+        .eq("branch_id", branchId)
+        .order("opened_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (sesionCajaError) throw sesionCajaError;
+  return sesionCajaData ?? null;
+}
+
+export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemDevolucion[]> {
+    // Items originales de esta compra
+    const { data: itemsOriginales, error: itemsError } =
+      await fetchAllPages((from, to) => supabase
+        .from("purchase_items")
+        .select(
+          "id, product_id, name, quantity, unit_cost"
+        )
+        .eq(
+          "purchase_id",
+          purchaseId
+        ).order("id").range(from, to));
+
+    if (itemsError) throw itemsError;
+
+    // Devoluciones que ya existen para esta compra
+    const { data: devoluciones, error: devolucionesError } =
+      await fetchAllPages((from, to) => supabase
+        .from("purchase_returns")
+        .select("id")
+        .eq(
+          "purchase_id",
+          purchaseId
+        ).order("id").range(from, to));
+
+    if (devolucionesError) throw devolucionesError;
+
+    let itemsYaDevueltos: {
+      purchase_item_id: string;
+      quantity: number;
+    }[] = [];
+
+    if (devoluciones && devoluciones.length > 0) {
+      const idsDevoluciones =
+        devoluciones.map((d) => d.id);
+
+      for (let i = 0; i < idsDevoluciones.length; i += 100) {
+        const { data, error } = await fetchAllPages((from, to) => supabase
+          .from("purchase_return_items")
+          .select("purchase_item_id, quantity")
+          .in("purchase_return_id", idsDevoluciones.slice(i, i + 100))
+          .order("id").range(from, to));
+        if (error) throw error;
+        itemsYaDevueltos.push(...(data ?? []));
+      }
+    }
+
+    const preparados: ItemDevolucion[] =
+      (itemsOriginales ?? []).map((item) => {
+        const cantidadDevuelta =
+          itemsYaDevueltos
+            .filter(
+              (devuelto) =>
+                devuelto.purchase_item_id === item.id
+            )
+            .reduce(
+              (total, devuelto) =>
+                total + Number(devuelto.quantity),
+              0
+            );
+
+        const disponible =
+          Number(item.quantity) - cantidadDevuelta;
+
+        return {
+          purchase_item_id: item.id,
+          product_id: item.product_id,
+          name: item.name,
+          quantity_purchased: Number(item.quantity),
+          quantity_returned: cantidadDevuelta,
+          quantity_available: disponible,
+          quantity_to_return: 0,
+          unit_cost: Number(item.unit_cost),
+        };
+      });
+  return preparados;
+}
+
+export async function loadPurchaseDetails(purchaseId: string) {
+    const { data, error } = await fetchAllPages((from, to) => supabase
+      .from("purchase_items")
+      .select(
+        `
+        id,
+        purchase_id,
+        product_id,
+        name,
+        quantity,
+        unit_cost,
+        subtotal
+        `
+      )
+      .eq("purchase_id", purchaseId)
+      .order("created_at", { ascending: true }).order("id").range(from, to));
+
+    if (error) throw error;
+  return data ?? [];
+}

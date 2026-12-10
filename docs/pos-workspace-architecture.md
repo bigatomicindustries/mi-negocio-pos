@@ -1,0 +1,7 @@
+# Responsabilidades de las pantallas del POS
+
+- Compras: page.tsx compone historial, formulario de compra, proveedor, producto, detalle, devolución y cancelación. usePurchasesController coordina estado, permisos, recuperación de operaciones pendientes y acciones. purchase-service contiene consultas paginadas de compras, inventario, proveedor, caja y partidas. usePurchaseCart y purchase-rules conservan reglas del carrito.
+- Ventas: VentaWorkspace mantiene el remount por sucursal y compone catálogo, carrito escritorio/móvil, cobro y ticket. useSalesController coordina caja, operaciones pendientes, escáner, confirmación y WhatsApp. useSaleQuote gestiona cotizaciones; sales-cart-rules son reglas puras de cantidades; sales-checkout-service envía la misma operación y lee las partidas persistidas. El RPC y el mecanismo idempotente no cambian.
+- DetalleVenta: compone detalle, devolución y confirmación; useSaleDetailController conserva los estados y manejo de cierre exterior; sale-return-service encapsula RPC; return-rules normaliza cantidad; types declara contratos compartidos.
+
+Los componentes de presentación reciben propiedades explícitas tipadas a partir de los controladores (Pick). No agregamos dependencias ni migraciones. Los RPC y payloads existentes son iguales. Las pruebas de reglas puras complementan la suite de navegador y SQL. Queda una fase futura de reducción de controladores y unificación de formularios de cantidad escritorio/móvil; esta refactorización evita alterar simultáneamente flujos críticos.
