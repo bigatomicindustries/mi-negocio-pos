@@ -489,7 +489,7 @@ export default function TableroComercialPage() {
               <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">{consejo.detalle}</p>
             </div>
           </div>
-          <Link href="/superadmin/prospectos" className="shrink-0 text-sm font-bold text-emerald-800 hover:underline">Ir a seguimiento →</Link>
+          <Link href="/superadmin/prospectos" className="shrink-0 text-sm font-bold text-emerald-800 hover:underline">Ir a seguimiento</Link>
         </section>}
 
         <div className="grid gap-4 lg:grid-cols-12">
@@ -601,7 +601,7 @@ export default function TableroComercialPage() {
                 <h2 id="agenda-titulo" className="mt-2 text-xl font-bold text-slate-900">Agenda de seguimiento</h2>
                 <p className="mt-1 text-sm text-slate-500">Prospectos abiertos de cualquier fecha de captación, filtrados por fuente.</p>
               </div>
-              <Link href="/superadmin/prospectos" className="text-sm font-bold text-emerald-700 hover:underline">Gestionar agenda →</Link>
+              <Link href="/superadmin/prospectos" className="text-sm font-bold text-emerald-700 hover:underline">Gestionar agenda</Link>
             </div>
             <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {agendaKpis.map(kpi => (
@@ -649,7 +649,7 @@ export default function TableroComercialPage() {
               <h2 id="actividad-titulo" className="mt-2 text-xl font-bold text-slate-900">Actividad comercial reciente</h2>
               <p className="mt-1 text-sm text-slate-500">Últimas 8 interacciones, independientemente del periodo de captación.</p>
             </div>
-            <Link href="/superadmin/prospectos" className="text-sm font-bold text-emerald-700 hover:underline">Registrar actividad →</Link>
+            <Link href="/superadmin/prospectos" className="text-sm font-bold text-emerald-700 hover:underline">Registrar actividad</Link>
           </div>
           {errorActividades && <p role="alert" className="px-5 py-4 text-sm text-rose-700">{errorActividades}</p>}
           {cargandoListas ? <p className="p-6 text-sm text-slate-500">Cargando historial…</p> :

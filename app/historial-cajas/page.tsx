@@ -1059,7 +1059,7 @@ const salidasCaja = movimientosSesion
   </p>
 
   <p className="mt-1 text-xs font-medium text-green-600">
-    Ver venta →
+    Ver venta
   </p>
 </div>
                 </div>

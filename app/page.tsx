@@ -773,7 +773,7 @@ const efectivoEsperadoCaja =
           href="/historial-cajas"
           className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
         >
-          Ver historial →
+          Ver historial
         </Link>
       </div>
 
@@ -870,7 +870,7 @@ const efectivoEsperadoCaja =
         href="/caja"
         className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
       >
-        Ver caja →
+        Ver caja
       </Link>
     </div>
   )}
@@ -932,7 +932,7 @@ const efectivoEsperadoCaja =
                 href="/inventario"
                 className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
               >
-                Ver inventario →
+                Ver inventario
               </Link>
 
             </div>
@@ -993,7 +993,7 @@ const efectivoEsperadoCaja =
   </p>
 
   <p className="mt-1 text-xs font-medium text-green-600">
-    Ver detalle →
+    Ver detalle
   </p>
 </div>
                 </button>
