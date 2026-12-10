@@ -142,10 +142,27 @@ try {
   await salePage.goto(base+"/");
   const launcher=salePage.locator(".pos-new-sale");
   await launcher.waitFor({timeout:45000});
-  await salePage.getByRole("group",{name:"Ventas de hoy",exact:true}).getByText("1,205",{exact:true}).waitFor();
+  const financial= salePage.getByRole("region",{name:"Indicadores financieros de hoy"});
+  const summary=financial.locator(".pos-metrics");
+  const breakdown=financial.locator("details");
+  await summary.getByRole("group",{name:"Ventas de hoy",exact:true}).getByText("1,205",{exact:true}).waitFor();
+  assert.equal(await summary.getByRole("group").count(),4);
+  assert.equal(await breakdown.evaluate(el=>el.open),false);
+  assert.equal(await breakdown.getByText("Ventas brutas",{exact:true}).isVisible(),false);
+  await breakdown.locator("summary").click();
+  assert.equal(await breakdown.evaluate(el=>el.open),true);
   for(const [label,amount] of [["Ventas brutas","18,100.00"],["Descuentos","25.00"],["Devoluciones","75.00"],["Ventas netas","18,000.00"],["Costo neto de ventas","6,000.00"],["Utilidad bruta","12,000.00"]]){
-    await salePage.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
+    await breakdown.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
   }
+  await breakdown.locator("summary").click();
+  assert.equal(await breakdown.evaluate(el=>el.open),false);
+  await salePage.setViewportSize({width:1280,height:900});
+  assert.equal(await summary.getByRole("group").count(),4);
+  const boxes=await summary.getByRole("group").evaluateAll(els=>els.map(el=>({y:el.getBoundingClientRect().y,height:el.getBoundingClientRect().height})));
+  assert.ok(boxes.every(el=>el.y===boxes[0].y&&el.height<150),"Desktop KPIs fit one compact row");
+  await salePage.setViewportSize({width:390,height:844});
+  assert.equal(await breakdown.evaluate(el=>el.open),false);
+  console.log("PASS: four compact KPIs and collapsed financial breakdown on desktop/mobile");
   await launcher.click();
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();
