@@ -1,7 +1,8 @@
 "use client";
 
 import ActionIcon from "@/components/ActionIcon";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import QuickSalePanel from "./ventas/QuickSalePanel";
 import Link from "next/link";
 import { supabase } from "../lib/supabase";
 import DetalleVenta from "./components/DetalleVenta";
@@ -64,6 +65,7 @@ export default function Home() {
 const {
   negocio,
   puedeAdministrar,
+  puedeOperar,
   cargando: cargandoAuth,
   sucursales,
   sucursalActiva,
@@ -85,6 +87,19 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   useState<Venta | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [quickSaleOpen, setQuickSaleOpen] = useState(false);
+  const [dashboardRevision, setDashboardRevision] = useState(0);
+  const quickSaleChanged = useRef(false);
+  function openQuickSale(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !puedeOperar || !window.matchMedia("(max-width: 767px)").matches) return;
+    event.preventDefault();
+    quickSaleChanged.current = false;
+    setQuickSaleOpen(true);
+  }
+  function closeQuickSale() {
+    setQuickSaleOpen(false);
+    if (quickSaleChanged.current) setDashboardRevision(value => value + 1);
+  }
 const [ventasCaja, setVentasCaja] = useState<Venta[]>([]);
 
 const [movimientosCaja, setMovimientosCaja] =
@@ -398,6 +413,7 @@ cargarDashboard();
   sucursalActiva?.id,
   puedeAdministrar,
   vistaDashboard,
+  dashboardRevision,
 ]);
 
   // -----------------------------
@@ -529,9 +545,11 @@ const efectivoEsperadoCaja =
             </div>
             <Link
               href="/ventas"
+              onClick={openQuickSale}
               className="pos-new-sale shrink-0 rounded-xl bg-green-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-green-700"
             >
-              + Nueva venta
+              <span className="pos-sale-desktop-label">+ Nueva venta</span>
+              <span className="pos-sale-mobile-label"><span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span><span className="pos-sale-cta-copy"><strong>Nueva venta</strong><small>Registrar y cobrar</small></span><span className="pos-sale-cta-plus" aria-hidden="true">+</span></span>
             </Link>
           </div>
 
@@ -649,6 +667,7 @@ const efectivoEsperadoCaja =
 
     <Link
       href="/ventas"
+      onClick={openQuickSale}
       className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
     >
       <div className="flex items-center gap-4">
@@ -1069,6 +1088,7 @@ const efectivoEsperadoCaja =
         items={items}
         onCerrar={() => setVentaSeleccionada(null)}
       />
+      {quickSaleOpen && puedeOperar && <QuickSalePanel onClose={closeQuickSale} onSaleCommitted={() => { quickSaleChanged.current = true; }} />}
 
     </main>
   );

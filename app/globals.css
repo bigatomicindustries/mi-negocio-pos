@@ -525,3 +525,38 @@ html:has(#comparador-planes[open]) {
 @media screen and (max-width: 350px) {
   :root body main :is(.pos-metrics,.pos-mobile-metrics) { grid-template-columns: minmax(0,1fr); }
 }
+
+
+/* Mobile quick-sale launcher. Desktop keeps its original link and route. */
+.pos-sale-mobile-label { display: none; }
+@media screen and (max-width: 767px) {
+  :root body .pos-new-sale { display: block; text-align: left; padding: .65rem .75rem; border-radius: 1rem; border: 1px solid rgb(0 0 0 / .08); box-shadow: 0 4px 12px rgb(0 0 0 / .12); }
+  .pos-sale-desktop-label { display: none; }
+  .pos-sale-mobile-label { display: flex; align-items: center; gap: .75rem; }
+  .pos-sale-cta-icon,.pos-sale-cta-plus { display: grid; place-items: center; flex: none; background: rgb(0 0 0 / .12); border-radius: .7rem; width: 2.65rem; height: 2.65rem; }
+  .pos-sale-cta-icon svg { width: 1.4rem; height: 1.4rem; }
+  .pos-sale-cta-copy { display: grid; gap: .15rem; flex: 1; min-width: 0; }
+  .pos-sale-cta-copy strong { font-size: 1.05rem; line-height: 1.3; font-weight: 650; }
+  .pos-sale-cta-copy small { font-size: .8rem; font-weight: 500; line-height: 1.3; }
+  .pos-sale-cta-plus { width: 2rem; height: 2rem; font-size: 1.4rem; font-weight: 500; line-height: 1; border-radius: 50%; }
+  .pos-new-sale:active { filter: brightness(.94); }
+}
+/* The panel remains usable if the phone rotates or the viewport grows mid-sale. */
+.pos-quick-sale { position: fixed; inset: 0; z-index: 48; display: flex; flex-direction: column; justify-content: flex-end; background: var(--pos-overlay, rgb(15 23 42 / .55)); outline: none; }
+.pos-quick-sale-scroll { position: relative; display: flex; flex-direction: column; min-height: 0; width: 100%; height: calc(100dvh - 12px); max-height: 100%; overflow-y: auto; overscroll-behavior: contain; background: var(--background); border-radius: 1.1rem 1.1rem 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+:root body .pos-quick-sale-main { min-height: 100%; width: 100%; padding-top: .75rem; }
+.pos-quick-sale-heading,.pos-quick-sale-fallback { display: flex; align-items: flex-start; justify-content: space-between; gap: .75rem; }
+.pos-quick-sale-heading > div { min-width: 0; }
+.pos-quick-sale-heading h1 { margin: 0; }
+.pos-quick-sale-fallback { padding: 1rem; }
+.pos-quick-sale-close { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; border: 1px solid var(--pos-border, #e2e8f0); background: var(--pos-secondary, #e2e8f0); color: var(--foreground); font-size: 1.5rem; cursor: pointer; }
+.pos-quick-sale-close:disabled { opacity: .45; cursor: not-allowed; }
+.pos-quick-sale:has(.pos-mobile-cart) .pos-quick-sale-scroll { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px)); }
+:root body .pos-quick-sale .pos-mobile-cart { bottom: calc(.75rem + env(safe-area-inset-bottom, 0px)); }
+:root body:has(.pos-quick-sale) { padding-bottom: var(--pos-mobile-nav-space, 0px); }
+@media (prefers-reduced-motion: no-preference) {
+  .pos-quick-sale { animation: pos-sale-backdrop-in 160ms ease-out; }
+  .pos-quick-sale-scroll { animation: pos-sale-sheet-in 240ms cubic-bezier(.2,.75,.25,1); }
+  @keyframes pos-sale-backdrop-in { from { background-color: transparent; } }
+  @keyframes pos-sale-sheet-in { from { translate: 0 100%; } to { translate: 0 0; } }
+}
