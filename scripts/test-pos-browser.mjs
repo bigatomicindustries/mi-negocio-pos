@@ -21,6 +21,10 @@ const makePurchase = (id, number) => ({id,number,supplier_id:null,subtotal:10,to
 const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCEL"),makePurchase("10000000-0000-4000-8000-000000000006","QA-CLOSED")];
 const cancellations = [];
 const purchaseAttempts=[];const purchaseReceipts=new Map();
+const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
+const confirmedSaleId="10000000-0000-4000-8000-000000000091";
+const confirmedItemId="10000000-0000-4000-8000-000000000092";
+const savedLine={id:confirmedItemId,name:"QA product",product_id:product,quantity:1,unit_price:15,unit_cost:5,subtotal:15,sale_unit:"piece"};
 const budgetEntries = [160,400,140].map((amount,i) => {
   const day = new Date(); day.setDate(day.getDate() + i - 2);
   const date = [day.getFullYear(),String(day.getMonth()+1).padStart(2,"0"),String(day.getDate()).padStart(2,"0")].join("-");
@@ -74,7 +78,28 @@ try {
     if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
-    if(path==="/rest/v1/branch_inventory") return list([{stock:2,product:{id:product,name:"QA product",barcode:null,sale_price:15}}]);
+    if(path==="/rest/v1/branch_inventory") return list([{stock:2,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}}]);
+    if(path==="/rest/v1/business_payment_settings") return send({bank_name:null,account_holder:null,clabe:null,account_number:null,transfer_enabled:false});
+    if(path==="/rest/v1/rpc/quote_pos_sale"){
+      const q=req.postDataJSON();
+      const lines=q.p_items.map(i=>({product_id:i.product_id,quantity:i.quantity,unit_price:15,base_price:15,subtotal:15*i.quantity}));
+      const total=lines.reduce((sum,i)=>sum+i.subtotal,0);
+      return send({subtotal:total,total,discount:0,promotions:[],lines});
+    }
+    if(path==="/rest/v1/rpc/create_pos_sale_with_promotions"){
+      const q=req.postDataJSON();saleAttempts.push(q);
+      return send({sale_id:confirmedSaleId,number:"QA-CHECKOUT",created_at:"2026-12-10T12:00:00Z",total:15,subtotal:15,discount:0,paid_amount:q.p_paid_amount,change_due:5,payment_method:q.p_payment_method,promotions:[],lines:[{product_id:product,quantity:1}]});
+    }
+    if(path==="/rest/v1/sale_items")return list([{...savedLine,sale_id:confirmedSaleId}]);
+    if(path==="/rest/v1/rpc/get_pos_sale_items"){
+      const q=req.postDataJSON();return list([{...savedLine,sale_id:q.p_sale_id}]);
+    }
+    if(path==="/rest/v1/rpc/get_sale_return_details"){
+      const q=req.postDataJSON();return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"cash",sale_total:15,total_refunded:returnedQuantity*15,remaining_refundable_amount:(1-returnedQuantity)*15,can_create_return:returnedQuantity===0,items:[{sale_item_id:confirmedItemId,product_id:product,product_name:"QA product",sale_unit:"piece",sold_quantity:1,returned_quantity:returnedQuantity,available_quantity:1-returnedQuantity,unit_price:15,available_amount:(1-returnedQuantity)*15,returnable:returnedQuantity===0}]});
+    }
+    if(path==="/rest/v1/rpc/create_sale_return"){
+      const q=req.postDataJSON();returnAttempts.push(q);returnedQuantity=1;return send({total:15});
+    }
     if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
@@ -203,6 +228,21 @@ try {
   await launcher.click();
   await salePage.waitForURL("**/ventas");
   assert.equal(await quickSale.count(),0);
+  await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  const payButton=salePage.locator("aside").getByRole("button",{name:/Cobrar/});
+  await payButton.click();
+  const payment=salePage.getByRole("dialog",{name:"Cobrar venta",exact:true});
+  await payment.getByPlaceholder("0.00").fill("20");
+  await payment.getByRole("button",{name:"Confirmar cobro",exact:true}).click();
+  const completed=salePage.getByRole("dialog",{name:"Venta completada",exact:true});
+  await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
+  assert.equal(saleAttempts.length,1);
+  assert.equal(saleAttempts[0].p_paid_amount,20);
+  assert.equal(saleAttempts[0].p_expected_total,15);
+  assert.deepEqual(saleAttempts[0].p_items,[{product_id:product,quantity:1}]);
+  await completed.getByRole("button",{name:"Nueva venta",exact:true}).click();
+  await completed.waitFor({state:"detached"});
+  console.log("PASS: checkout through separated payment and completed ticket dialogs");
   await salePage.close();
   console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");
   const historyPage=await context.newPage();
@@ -215,8 +255,24 @@ try {
   assert.equal(await historyPage.getByRole("button",{name:"Siguiente",exact:true}).isDisabled(),true);
   await historyPage.getByRole("button",{name:"Anterior",exact:true}).click();
   await historyPage.getByText("QA-V-50",{exact:true}).waitFor();
+  await historyPage.getByText("QA-V-50",{exact:true}).click();
+  const saleDetail=historyPage.getByRole("dialog",{name:"QA-V-50",exact:true});
+  await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
+  const saleReturn=historyPage.getByRole("dialog",{name:"Registrar devolución",exact:true});
+  await saleReturn.locator('input[type="number"]').fill("1");
+  await saleReturn.getByRole("button",{name:"Continuar",exact:true}).click();
+  const confirmReturn=historyPage.getByRole("dialog",{name:"Revisa antes de continuar",exact:true});
+  await confirmReturn.locator("textarea").fill("QA refactor");
+  historyPage.once("dialog",dialog=>dialog.accept());
+  await confirmReturn.getByRole("button",{name:"Confirmar devolución",exact:true}).click();
+  await confirmReturn.waitFor({state:"detached"});
+  assert.equal(returnAttempts.length,1);
+  assert.equal(returnAttempts[0].p_reason,"QA refactor");
+  assert.deepEqual(returnAttempts[0].p_items,[{sale_item_id:confirmedItemId,quantity:1}]);
+  await saleDetail.getByText("Esta venta no tiene productos disponibles para devolución.",{exact:true}).waitFor();
+  await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
   await historyPage.close();
-  console.log("PASS: history cursor navigation, first, next and previous page");
+  console.log("PASS: history cursor navigation, sale detail and return confirmation");
   const page=await context.newPage();
   await page.goto(base+"/compras");
   const row1=page.getByRole("button",{name:/QA-CANCEL/});

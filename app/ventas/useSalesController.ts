@@ -1,0 +1,539 @@
+"use client";
+import { commitSale,loadConfirmedSaleItems } from "./sales-checkout-service";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { readPendingSale, savePendingSale, clearPendingSale, type PendingWebSale } from "@/lib/pendingWebSale";
+
+import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
+import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/context/AuthContext";
+
+import type { Product, CartItem, PaymentSettings } from "./types";
+import { inventarioSucursal } from "./sales-inventory-service";
+import { useSaleQuote } from "./useSaleQuote";
+import { addToCart,incrementCart,decrementCart } from "./sales-cart-rules";
+export type SaleWorkspaceProps = { onRequestClose?: () => void; onSaleCommitted?: () => void };
+export function useSalesController({ sucursalActiva, cargandoSucursales, onRequestClose, onSaleCommitted }: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales"> & SaleWorkspaceProps) {
+  const { negocio, perfil, puedeAdministrar } = useAuth();
+  const [procesandoCobro, setProcesandoCobro] = useState(false);
+  const cobroEnCurso = useRef(false);
+  const pendingKey = negocio?.id && perfil?.id && sucursalActiva?.id
+    ? `pos:web-sale:v1:${negocio.id}:${perfil.id}:${sucursalActiva.id}`
+    : null;
+  const [pendingSale, setPendingSale] = useState<PendingWebSale | null>(null);
+  const [loadedPendingKey, setLoadedPendingKey] = useState<string | null>(null);
+  const [pendingStorageError, setPendingStorageError] = useState("");
+  useEffect(() => {
+    if (!pendingKey) return;
+    const key = pendingKey;
+    const load = () => {
+      try {
+        setPendingSale(readPendingSale(window.localStorage, key));
+        setPendingStorageError("");
+        setLoadedPendingKey(key);
+      } catch {
+        setPendingStorageError("No se pudo recuperar la operación local. No realices otro cobro hasta verificar el historial de ventas.");
+      }
+    };
+    load();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) load();
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [pendingKey]);
+  const pendingReady = !!pendingKey && loadedPendingKey === pendingKey && !pendingStorageError;
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [scanStatus, setScanStatus] = useState("");
+  const [products, setProducts] = useState<Product[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cantidadesKg, setCantidadesKg] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
+const [mostrarPago, setMostrarPago] = useState(false);
+const tipoDescuentoAlAbrir = useRef<"percent" | "fixed">("percent");
+
+const [mostrarCarritoMovil, setMostrarCarritoMovil] = useState(false);
+
+const [metodoPago, setMetodoPago] =
+  useState<"cash" | "card" | "transfer">("cash");
+
+const [efectivoRecibido, setEfectivoRecibido] = useState("");
+
+const [ventaCompletada, setVentaCompletada] =
+  useState<any>(null);
+
+const [paymentSettings, setPaymentSettings] =
+  useState<PaymentSettings | null>(null);
+
+const [whatsappTransferencia, setWhatsappTransferencia] =
+  useState("");
+
+const [errorTransferencia, setErrorTransferencia] = useState("");
+const {manualKind,setManualKind,manualValue,setManualValue,quoteRetry,setQuoteRetry,quote,quoteError,quoteReady,manualInvalid,appliedManualKind,appliedManualValue}=useSaleQuote(cart,puedeAdministrar,sucursalActiva);
+
+// =========================
+// CONFIGURACIÓN DE PAGOS
+// =========================
+
+useEffect(() => {
+  async function cargarConfiguracionPagos() {
+    const { data, error } = await supabase
+      .from("business_payment_settings")
+      .select(
+        `
+          bank_name,
+          account_holder,
+          clabe,
+          account_number,
+          transfer_enabled
+        `
+      )
+      .maybeSingle();
+
+    if (error) {
+      console.error(
+        "Error cargando configuración de pagos:",
+        error
+      );
+
+      setPaymentSettings(null);
+      return;
+    }
+
+    setPaymentSettings(data);
+  }
+
+  void cargarConfiguracionPagos();
+}, []);
+
+  // =========================
+  // CARGAR PRODUCTOS
+  // =========================
+
+useEffect(() => {
+  async function cargarProductos() {
+    if (cargandoSucursales) {
+      return;
+    }
+
+    if (!sucursalActiva) {
+      setProducts([]);
+      setCart([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      setProducts(await inventarioSucursal(sucursalActiva.id));
+    } catch {
+      setError("No se pudo cargar el inventario de la sucursal.");
+      setProducts([]);
+    }
+
+    // El carrito pertenece a la sucursal donde fue creado.
+    // Al cambiar de sucursal, se vacía para evitar mezclar inventarios.
+    setCart([]);
+
+    setLoading(false);
+  }
+
+  cargarProductos();
+}, [
+  cargandoSucursales,
+  sucursalActiva?.id,
+]);
+
+  // =========================
+  // BUSCADOR
+  // =========================
+
+  const productosFiltrados = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return products.filter((product) =>
+      product.name.toLowerCase().includes(term) || product.barcode?.toLowerCase().includes(term)
+    );
+  }, [products, search]);
+
+  // =========================
+  // AGREGAR AL CARRITO
+  // =========================
+
+function procesarEscaneo(raw: string) {
+  setCameraOpen(false);
+  const code = raw.trim();
+  // A UPC-A can also be read as an EAN-13 with a leading zero.
+  const alternate = /^0[0-9]{12}$/.test(code) ? code.slice(1) : /^[0-9]{12}$/.test(code) ? "0" + code : null;
+  const product = products.find(p => p.barcode === code) ?? (alternate && products.find(p => p.barcode === alternate));
+  if (!product) {
+    setSearch(code);
+    setScanStatus("Código " + code + " sin registrar en esta sucursal.");
+    return;
+  }
+  const quantity = cart.find(item => item.id === product.id)?.quantity ?? 0;
+  const increment = product.sale_unit === "kg" ? (quantity ? 0.25 : Math.min(0.25, product.stock)) : 1;
+  if (product.stock <= 0 || Number((quantity + increment).toFixed(3)) > product.stock) {
+    setScanStatus("Existencias insuficientes para agregar " + product.name + ".");
+    return;
+  }
+  agregarProducto(product);
+  setSearch("");
+  setScanStatus(product.name + " agregado al carrito.");
+}
+
+function agregarProducto(product: Product) {setCart(currentCart=>addToCart(currentCart,product));}
+
+  // =========================
+  // AUMENTAR CANTIDAD
+  // =========================
+
+function aumentarCantidad(id: string) {setCart(currentCart=>incrementCart(currentCart,id));}
+
+  // =========================
+  // DISMINUIR CANTIDAD
+  // =========================
+
+function disminuirCantidad(id: string) {setCart(currentCart=>decrementCart(currentCart,id));}
+
+  // =========================
+  // ELIMINAR PRODUCTO
+  // =========================
+
+  function eliminarProducto(id: string) {
+    setCart((currentCart) =>
+      currentCart.filter((item) => item.id !== id)
+    );
+  }
+
+  // =========================
+  // VACIAR CARRITO
+  // =========================
+
+  function vaciarCarrito() {
+    setCart([]);
+    setManualValue("");
+  }
+
+  // =========================
+  // TOTALES
+  // =========================
+
+  const subtotal = useMemo(() => cart.reduce((sum,item)=>sum+Math.round(Number(item.sale_price)*item.quantity*100)/100,0),[cart]);
+  const total = quote?Number(quote.total):Math.round(subtotal*100)/100;
+  const discount = quote?Number(quote.discount):0;
+
+const totalProductos = cart.length;
+
+  const efectivo = Number(efectivoRecibido) || 0;
+const cambio = Math.max(0, efectivo - total);
+const efectivoInsuficiente = efectivo < total;
+  
+// =========================
+// COBRAR VENTA
+// =========================
+
+function abrirCobro() {
+  tipoDescuentoAlAbrir.current = manualKind;
+  setMetodoPago("cash");
+  setEfectivoRecibido("");
+  setMostrarPago(true);
+}
+
+function cerrarCobro() {
+  if (cobroEnCurso.current || pendingSale) return;
+  setMostrarPago(false);
+  setEfectivoRecibido("");
+}
+
+function cerrarCobroDesdeFondo() {
+  const hayCambiosPendientes =
+    metodoPago !== "cash" ||
+    efectivoRecibido !== "" ||
+    whatsappTransferencia !== "" ||
+    (puedeAdministrar && (manualValue !== "" || manualKind !== tipoDescuentoAlAbrir.current));
+  if (!pendingReady || procesandoCobro || hayCambiosPendientes) return;
+  cerrarCobro();
+}
+
+function cerrarVentaCompletada() {
+  if (!pendingReady || pendingSale || procesandoCobro || cobroEnCurso.current) return;
+  setVentaCompletada(null);
+  setEfectivoRecibido("");
+  setWhatsappTransferencia("");
+  setErrorTransferencia("");
+}
+
+async function cobrarVenta(retry = false) {
+  if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
+  if (!retry && (cart.length === 0 || !quoteReady)) {
+    alert("Espera a que se verifique el precio de la venta.");
+    return;
+  }
+
+  const key = pendingKey;
+  const branchId = sucursalActiva.id;
+  cobroEnCurso.current = true;
+  setProcesandoCobro(true);
+
+  const run = async () => {
+    // Re-read inside the browser lock to avoid two tabs replacing a pending sale.
+    let operation = readPendingSale(window.localStorage, key);
+    if (operation && !retry) {
+      setPendingSale(operation);
+      setMostrarPago(false);
+      return;
+    }
+    if (!operation && retry) {
+      setPendingSale(null);
+      alert("La operación ya no está pendiente en este navegador. Verifica el historial.");
+      return;
+    }
+    if (!operation) {
+      operation = {
+        args: {
+          p_client_operation_id: crypto.randomUUID(),
+          p_items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
+          p_paid_amount: metodoPago === "cash" ? efectivo : total,
+          p_payment_method: metodoPago,
+          p_branch_id: branchId,
+          p_expected_total: total,
+          p_manual_kind: appliedManualKind,
+          p_manual_value: appliedManualValue,
+        },
+        products: cart.map(({id, name, sale_unit}) => ({id, name, sale_unit})),
+      };
+      // Never send the request if durable browser storage fails.
+      savePendingSale(window.localStorage, key, operation);
+    }
+    setPendingSale(operation);
+    setMostrarPago(false);
+
+    const { data, error } = await commitSale(operation);
+    if (error) {
+      console.error("Error al cobrar:", error);
+      // The RPC marks only a new, rolled-back sale after checking the receipt.
+      if (error.code === "P0001" && error.details === "POS_WEB_SALE_REJECTED") {
+        clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id);
+        setPendingSale(null);
+        setQuoteRetry(n => n + 1);
+        alert(`No se registró la venta: ${error.message}. Revisa el carrito antes de volver a cobrar.`);
+      } else {
+        alert("No se pudo confirmar la venta. Reintenta la misma operación; no vuelvas a cobrar al cliente.");
+      }
+      return;
+    }
+    if (!data?.sale_id || !Array.isArray(data.lines)) {
+      throw new Error("Respuesta de venta incompleta");
+    }
+
+    onSaleCommitted?.();
+    // The sale is already committed. Read its actual persisted lines, never the cart.
+    // Keep the idempotency key if this read fails so a retry cannot create a second sale.
+    const {data:savedItems,error:itemsError}=await loadConfirmedSaleItems(data.sale_id);
+    let ticketItems: ConfirmedTicketItem[];
+    try {
+      if (itemsError) throw itemsError;
+      ticketItems = confirmedTicketItems(savedItems, data.total, data.lines.length);
+    } catch (ticketError) {
+      console.error("No se pudo recuperar el ticket confirmado:", ticketError);
+      alert("La venta se registró. No vuelvas a cobrar al cliente. Reintenta la confirmación para recuperar el ticket.");
+      return;
+    }
+
+    setVentaCompletada({
+      id: data.sale_id,
+      created_at: data.created_at,
+      user_name: perfil?.full_name ?? null,
+      user_role: perfil?.role ?? null,
+      number: data.number,
+      total: Number(data.total),
+      paid_amount: Number(data.paid_amount),
+      change_due: Number(data.change_due),
+      payment_method: data.payment_method,
+      subtotal: Number(data.subtotal),
+      discount: Number(data.discount),
+      promotions: data.promotions ?? [],
+      items: ticketItems,
+    });
+    clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id);
+    setPendingSale(null);
+    setMostrarPago(false);
+    setMostrarCarritoMovil(false);
+    setEfectivoRecibido("");
+    setCart([]);
+    setManualValue("");
+
+    try {
+      setProducts(await inventarioSucursal(branchId));
+    } catch {
+      setProducts([]);
+      setError("La venta se registró. Recarga Ventas para actualizar las existencias.");
+    }
+  };
+
+  try {
+    // Web Locks serializes tabs of the same browser where available.
+    if (navigator.locks) await navigator.locks.request(key, run);
+    else await run();
+  } catch (error) {
+    console.error("Error inesperado al confirmar la venta:", error);
+    try {
+      setPendingSale(readPendingSale(window.localStorage, key));
+    } catch {
+      setPendingStorageError("No se puede acceder a la operación local. Verifica el historial antes de cobrar.");
+    }
+    alert("No se pudo confirmar el resultado. Revisa la operación pendiente antes de volver a cobrar.");
+  } finally {
+    cobroEnCurso.current = false;
+    setProcesandoCobro(false);
+  }
+}
+
+// =========================
+// ENVIAR DATOS POR WHATSAPP
+// =========================
+
+function enviarDatosTransferencia() {
+  setErrorTransferencia("");
+
+  const telefono = whatsappTransferencia.replace(/\D/g, "");
+
+  if (telefono.length !== 10) {
+    setErrorTransferencia(
+      "Escribe un número de WhatsApp de 10 dígitos."
+    );
+    return;
+  }
+
+  if (!paymentSettings?.transfer_enabled) {
+    setErrorTransferencia(
+      "Las transferencias no están habilitadas para este negocio."
+    );
+    return;
+  }
+
+  if (
+    !paymentSettings.bank_name ||
+    !paymentSettings.account_holder ||
+    !paymentSettings.clabe
+  ) {
+    setErrorTransferencia(
+      "Faltan datos bancarios en la configuración."
+    );
+    return;
+  }
+
+  const mensaje = [
+    "Hola 👋",
+    "",
+    "Estos son los datos para realizar tu transferencia:",
+    "",
+    `Banco: ${paymentSettings.bank_name}`,
+    `Titular: ${paymentSettings.account_holder}`,
+    `CLABE: ${paymentSettings.clabe}`,
+    paymentSettings.account_number
+      ? `Cuenta: ${paymentSettings.account_number}`
+      : "",
+    "",
+    `Monto: ${formatoDinero(total)}`,
+    "",
+    "Cuando realices la transferencia puedes enviar tu comprobante por este mismo medio.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const url =
+    `https://wa.me/52${telefono}` +
+    `?text=${encodeURIComponent(mensaje)}`;
+
+  window.open(
+    url,
+    "_blank",
+    "noopener,noreferrer"
+  );
+}
+
+// =========================
+// ENVIAR TICKET POR WHATSAPP
+// =========================
+
+function enviarTicketWhatsApp() {
+  if (!ventaCompletada) {
+    return;
+  }
+
+  const telefono = whatsappTransferencia.replace(/\D/g, "");
+
+  if (telefono.length !== 10) {
+    alert(
+      "No hay un número de WhatsApp válido para enviar el ticket."
+    );
+    return;
+  }
+
+  const metodo =
+    ventaCompletada.payment_method === "cash"
+      ? "Efectivo"
+      : ventaCompletada.payment_method === "card"
+      ? "Tarjeta"
+      : "Transferencia";
+
+  const productos = ventaCompletada.items.map((item: ConfirmedTicketItem) => {
+    return `${item.name}
+${ticketQuantity(item)} × ${formatoDinero(item.unit_price)}
+${formatoDinero(item.subtotal)}`;
+  });
+
+  const mensaje = [
+    "🧾 TICKET DE COMPRA",
+    "",
+    `Folio: ${ventaCompletada.number}`,
+    "",
+    ...productos,
+    "",
+    "--------------------",
+    ...(Number(ventaCompletada.discount)>0?[`Ahorro aplicado: ${formatoDinero(ventaCompletada.discount)}`]:[]),
+    `Total: ${formatoDinero(ventaCompletada.total)}`,
+    `Método de pago: ${metodo}`,
+    "",
+    "¡Gracias por tu compra! 🙌",
+  ].join("\n");
+
+  const url =
+    `https://wa.me/52${telefono}` +
+    `?text=${encodeURIComponent(mensaje)}`;
+
+  window.open(
+    url,
+    "_blank",
+    "noopener,noreferrer"
+  );
+}
+
+  // =========================
+  // FORMATO MXN
+  // =========================
+
+  const formatoDinero = (cantidad: number) =>
+    new Intl.NumberFormat("es-MX", {
+      style: "currency",
+      currency: "MXN",
+    }).format(cantidad);
+
+  // =========================
+  // INTERFAZ
+  // =========================
+
+  function requestClose() {
+    if (!onRequestClose || cobroEnCurso.current || procesandoCobro || pendingSale) return;
+    if (cart.length > 0 && !window.confirm("Hay productos en el carrito. ¿Quieres cerrar y descartar esta venta sin cobrar?")) return;
+    onRequestClose();
+  }
+
+  return { onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
+}
+export type SalesController=ReturnType<typeof useSalesController>;
