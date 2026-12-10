@@ -1,7 +1,8 @@
 "use client";
-import { commitSale,loadConfirmedSaleItems } from "./sales-checkout-service";
+import { loadConfirmedSaleItems } from "./sales-checkout-service";
+import { listRecoverableSales, prepareRecoverableSale, confirmRecoverableSale, acknowledgeRecoverableSale, type RecoveryRow } from "./sales-recovery-service";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readPendingSale, savePendingSale, clearPendingSale, type PendingWebSale } from "@/lib/pendingWebSale";
 import { OperationLockError, runProtectedOperation, requireNewOperationLock } from "@/lib/pos-operation-lock";
 
@@ -25,26 +26,73 @@ export function useSalesController({ sucursalActiva, cargandoSucursales, onReque
   const [pendingSale, setPendingSale] = useState<PendingWebSale | null>(null);
   const [loadedPendingKey, setLoadedPendingKey] = useState<string | null>(null);
   const [pendingStorageError, setPendingStorageError] = useState("");
+  const [recoveryRows, setRecoveryRows] = useState<RecoveryRow[]>([]);
+  const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryLoading, setRecoveryLoading] = useState(false);
+  const syncVersion = useRef(0);
+  const reloadRecovery = useCallback(async (): Promise<PendingWebSale | null> => {
+    if (!pendingKey || !sucursalActiva?.id) throw new Error("Selecciona una sucursal.");
+    const version = ++syncVersion.current;
+    setRecoveryLoading(true);
+    try {
+      const rows = await listRecoverableSales(sucursalActiva.id);
+      const own = rows.find(row => row.own);
+      let local: PendingWebSale | null = null;
+      let damaged = false;
+      try { local = readPendingSale(window.localStorage, pendingKey); } catch { damaged = true; }
+      // A durable server operation takes priority. Never overwrite a different
+      // legacy local UUID; it can be reconciled separately after the server one.
+      const operation = own?.args ? { args: own.args, products: local?.args.p_client_operation_id === own.operation_id ? local.products : [] } : local;
+      if (version === syncVersion.current) {
+        setRecoveryRows(rows);
+        setPendingSale(operation);
+        setPendingStorageError(damaged && !operation ? "La referencia local está dañada. Verifica el historial de ventas antes de realizar otro cobro." : "");
+        setRecoveryError("");
+        setLoadedPendingKey(pendingKey);
+      }
+      if (damaged && !operation) throw new Error("La referencia local está dañada; verifica el historial.");
+      return operation;
+    } catch (error) {
+      if (version === syncVersion.current) {
+        setLoadedPendingKey(null);
+        setRecoveryError(error instanceof Error ? error.message : "No se pudieron consultar las ventas por conciliar.");
+      }
+      throw error;
+    } finally {
+      if (version === syncVersion.current) setRecoveryLoading(false);
+    }
+  }, [pendingKey, sucursalActiva?.id]);
+
   useEffect(() => {
     if (!pendingKey) return;
-    const key = pendingKey;
-    const load = () => {
-      try {
-        setPendingSale(readPendingSale(window.localStorage, key));
-        setPendingStorageError("");
-        setLoadedPendingKey(key);
-      } catch {
-        setPendingStorageError("No se pudo recuperar la operación local. No realices otro cobro hasta verificar el historial de ventas.");
-      }
-    };
-    load();
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === key || event.key === null) load();
-    };
+    const sync = () => { if (!cobroEnCurso.current) void reloadRecovery().catch(() => {}); };
+    const onStorage = (event: StorageEvent) => { if (event.key === pendingKey || event.key === null) sync(); };
+    sync();
+    const timer = window.setInterval(() => { if (!document.hidden) sync(); }, 30000);
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [pendingKey]);
-  const pendingReady = !!pendingKey && loadedPendingKey === pendingKey && !pendingStorageError;
+    window.addEventListener("focus", sync);
+    return () => {
+      syncVersion.current++;
+      window.clearInterval(timer);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("focus", sync);
+    };
+  }, [pendingKey, reloadRecovery]);
+
+  const pendingReady = !!pendingKey && loadedPendingKey === pendingKey && !pendingStorageError && !recoveryError;
+  const ownRecovery = recoveryRows.find(row => row.own && row.operation_id === pendingSale?.args.p_client_operation_id);
+  async function repairDamagedReference() {
+    if (!pendingKey || !pendingStorageError || cobroEnCurso.current || !sucursalActiva?.id) return;
+    if (!window.confirm("Confirma que revisaste el historial y los cobros del cliente. Solo se eliminará una referencia local ilegible, nunca una venta ni una operación del servidor.")) return;
+    try {
+      const rows = await listRecoverableSales(sucursalActiva.id);
+      if (rows.some(row => row.own)) { await reloadRecovery(); return; }
+      let damaged = false;
+      try { readPendingSale(window.localStorage, pendingKey); } catch { damaged = true; }
+      if (damaged) window.localStorage.removeItem(pendingKey);
+      await reloadRecovery();
+    } catch { alert("No se pudo reparar la referencia. No realices otro cobro sin verificar el historial."); }
+  }
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scanStatus, setScanStatus] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -209,6 +257,7 @@ const efectivoInsuficiente = efectivo < total;
 // =========================
 
 function abrirCobro() {
+  if (!pendingReady || pendingSale) { alert("Verifica las ventas por conciliar antes de cobrar."); return; }
   try {
     requireNewOperationLock(navigator.locks);
   } catch (error) {
@@ -261,8 +310,9 @@ async function cobrarVenta(retry = false) {
   setProcesandoCobro(true);
 
   const run = async () => {
-    // Re-read inside the browser lock to avoid two tabs replacing a pending sale.
-    let operation = readPendingSale(window.localStorage, key);
+    // Re-read the durable journal inside the browser lock. Across devices the
+    // server also enforces a single unacknowledged operation per scope.
+    let operation = await reloadRecovery();
     if (operation && !retry) {
       setPendingSale(operation);
       setMostrarPago(false);
@@ -287,26 +337,27 @@ async function cobrarVenta(retry = false) {
         },
         products: cart.map(({id, name, sale_unit}) => ({id, name, sale_unit})),
       };
-      // Never send the request if durable browser storage fails.
-      savePendingSale(window.localStorage, key, operation);
     }
+    // The server commits this intent before the sale RPC can be attempted.
+    // If preparation fails, do not execute a sale or generate another UUID.
+    await prepareRecoverableSale(operation);
+    // The browser copy remains a best-effort backup, not the source of truth.
+    try { if (!readPendingSale(window.localStorage, key)) savePendingSale(window.localStorage, key, operation); } catch { /* durable server record already exists */ }
     setPendingSale(operation);
     setMostrarPago(false);
 
-    const { data, error } = await commitSale(operation);
-    if (error) {
-      console.error("Error al cobrar:", error);
-      // The RPC marks only a new, rolled-back sale after checking the receipt.
-      if (error.code === "P0001" && error.details === "POS_WEB_SALE_REJECTED") {
-        clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id);
-        setPendingSale(null);
-        setQuoteRetry(n => n + 1);
-        alert(`No se registró la venta: ${error.message}. Revisa el carrito antes de volver a cobrar.`);
-      } else {
-        alert("No se pudo confirmar la venta. Reintenta la misma operación; no vuelvas a cobrar al cliente.");
-      }
+    const result = await confirmRecoverableSale(operation);
+    if (result.status === "rejected") {
+      // A known rollback is persisted; acknowledge only after the cashier sees it.
+      alert("No se registró la venta: " + result.message + ". Verifica el pago del cliente antes de iniciar otra.");
+      await acknowledgeRecoverableSale(operation);
+      try { clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id); } catch { /* preserve damaged reference for explicit review */ }
+      setPendingSale(null);
+      setQuoteRetry(n => n + 1);
+      await reloadRecovery().catch(() => {});
       return;
     }
+    const data = result.response;
     if (!data?.sale_id || !Array.isArray(data.lines)) {
       throw new Error("Respuesta de venta incompleta");
     }
@@ -325,6 +376,8 @@ async function cobrarVenta(retry = false) {
       return;
     }
 
+    await acknowledgeRecoverableSale(operation);
+    try { clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id); } catch { /* preserve damaged reference for explicit review */ }
     setVentaCompletada({
       id: data.sale_id,
       created_at: data.created_at,
@@ -340,7 +393,6 @@ async function cobrarVenta(retry = false) {
       promotions: data.promotions ?? [],
       items: ticketItems,
     });
-    clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id);
     setPendingSale(null);
     setMostrarPago(false);
     setMostrarCarritoMovil(false);
@@ -351,17 +403,14 @@ async function cobrarVenta(retry = false) {
     // Read affected stock from the database, never subtract from cached values.
     const affected = [...operation.args.p_items.map(item => item.product_id), ...(savedItems ?? []).map(item => item.product_id).filter((id): id is string => typeof id === "string")];
     await refreshAffected(affected);
+    await reloadRecovery().catch(() => {});
   };
 
   try {
     await runProtectedOperation(navigator.locks, key, retry ? "retry" : "new", run);
   } catch (error) {
     console.error("Error inesperado al confirmar la venta:", error);
-    try {
-      setPendingSale(readPendingSale(window.localStorage, key));
-    } catch {
-      setPendingStorageError("No se puede acceder a la operación local. Verifica el historial antes de cobrar.");
-    }
+    await reloadRecovery().catch(() => {});
     alert(error instanceof OperationLockError ? error.message : "No se pudo confirmar el resultado. Revisa la operación pendiente antes de volver a cobrar.");
   } finally {
     cobroEnCurso.current = false;
@@ -510,6 +559,6 @@ ${formatoDinero(item.subtotal)}`;
     onRequestClose();
   }
 
-  return { onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
+  return { onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
 }
 export type SalesController=ReturnType<typeof useSalesController>;
