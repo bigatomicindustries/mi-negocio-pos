@@ -71,7 +71,7 @@ export default function PointSandbox() {
         await sleep(2000);
         const result = await api({ action: "read", operation, orderId: current.id });
         setOrder(result.order);
-        if (result.order.status === scenario || ["processed", "failed", "canceled", "expired", "refunded"].includes(result.order.status)) return;
+        if (result.order.status === scenario || (result.order.status !== current.status && ["processed", "failed", "canceled", "expired", "refunded"].includes(result.order.status))) return;
       }
       setError("El resultado sigue pendiente. Consulta la misma orden.");
     });
