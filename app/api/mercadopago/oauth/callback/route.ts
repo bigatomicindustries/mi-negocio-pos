@@ -1,3 +1,4 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
@@ -5,6 +6,7 @@ export const runtime = "nodejs";
 
 type MercadoPagoTokenResponse = {
   access_token?: string;
+  live_mode?: boolean;
   token_type?: string;
   expires_in?: number;
   scope?: string;
@@ -12,11 +14,11 @@ type MercadoPagoTokenResponse = {
   refresh_token?: string;
 };
 
-function redirectToPlan(
+function redirectToIntegrations(
   request: NextRequest,
   params: Record<string, string>
 ) {
-  const url = new URL("/plan", request.url);
+  const url = new URL("/integraciones", request.url);
 
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
@@ -29,6 +31,8 @@ function redirectToPlan(
   response.cookies.delete("mp_oauth_code_verifier");
   response.cookies.delete("mp_oauth_business_id");
   response.cookies.delete("mp_oauth_user_id");
+  response.cookies.delete("mp_oauth_proof");
+  response.headers.set("Cache-Control","no-store");
 
   return response;
 }
@@ -65,7 +69,7 @@ export async function GET(request: NextRequest) {
         "Falta configuración para callback OAuth de Mercado Pago."
       );
 
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "error",
         reason: "configuration",
       });
@@ -90,13 +94,13 @@ export async function GET(request: NextRequest) {
         oauthError
       );
 
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "cancelled",
       });
     }
 
     if (!code || !receivedState) {
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "error",
         reason: "missing_parameters",
       });
@@ -130,7 +134,7 @@ export async function GET(request: NextRequest) {
       !businessId ||
       !userId
     ) {
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "error",
         reason: "oauth_session_expired",
       });
@@ -145,12 +149,15 @@ export async function GET(request: NextRequest) {
         "State OAuth inválido en Mercado Pago."
       );
 
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "error",
         reason: "invalid_state",
       });
     }
 
+    const proof = request.cookies.get("mp_oauth_proof")?.value;
+    const expectedProof = createHmac("sha256", clientSecret).update(JSON.stringify([expectedState,codeVerifier,businessId,userId])).digest("hex");
+    if (!proof || !/^[a-f0-9]{64}$/.test(proof) || !timingSafeEqual(Buffer.from(proof,"hex"),Buffer.from(expectedProof,"hex"))) return redirectToIntegrations(request,{mp_connection:"error",reason:"invalid_state"});
     // =====================================================
     // 5. CREAR CLIENTE ADMIN DE SUPABASE
     // =====================================================
@@ -190,12 +197,14 @@ export async function GET(request: NextRequest) {
         profileError
       );
 
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "error",
         reason: "unauthorized",
       });
     }
 
+    const { data: business } = await supabaseAdmin.from("businesses").select("active").eq("id",businessId).maybeSingle();
+    if (!business?.active) return redirectToIntegrations(request,{mp_connection:"error",reason:"unauthorized"});
     // =====================================================
     // 6. INTERCAMBIAR CODE POR TOKENS
     // =====================================================
@@ -210,6 +219,7 @@ export async function GET(request: NextRequest) {
           Accept: "application/json",
         },
         body: new URLSearchParams({
+          test_token: "false",
           grant_type: "authorization_code",
           client_id: clientId,
           client_secret: clientSecret,
@@ -231,7 +241,7 @@ export async function GET(request: NextRequest) {
     if (
       !tokenResponse.ok ||
       !tokenData.access_token ||
-      !tokenData.user_id
+      !tokenData.user_id || tokenData.live_mode !== true || !tokenData.access_token.startsWith("APP_USR-")
     ) {
       console.error(
         "Mercado Pago rechazó intercambio OAuth:",
@@ -242,7 +252,7 @@ export async function GET(request: NextRequest) {
         }
       );
 
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "error",
         reason: "token_exchange",
       });
@@ -275,6 +285,7 @@ export async function GET(request: NextRequest) {
       .upsert(
         {
           business_id: businessId,
+          live_mode: true,
 
           mercadopago_user_id:
             String(tokenData.user_id),
@@ -307,7 +318,7 @@ export async function GET(request: NextRequest) {
         connectionError
       );
 
-      return redirectToPlan(request, {
+      return redirectToIntegrations(request, {
         mp_connection: "error",
         reason: "database",
       });
@@ -317,7 +328,7 @@ export async function GET(request: NextRequest) {
     // 9. CONEXIÓN COMPLETADA
     // =====================================================
 
-    return redirectToPlan(request, {
+    return redirectToIntegrations(request, {
       mp_connection: "success",
     });
   } catch (error) {
@@ -326,7 +337,7 @@ export async function GET(request: NextRequest) {
       error
     );
 
-    return redirectToPlan(request, {
+    return redirectToIntegrations(request, {
       mp_connection: "error",
       reason: "unexpected",
     });

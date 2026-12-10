@@ -1,0 +1,4 @@
+# Vinculación productiva Point
+Administrador → Integraciones → Conectar Mercado Pago. OAuth solicita token real y vuelve a Integraciones; las conexiones previas sin comprobación de live_mode necesitan renovación. Autorizar con la cuenta del comercio, no con una cuenta de prueba. Las credenciales se conservan en backend.
+Iniciar sesión en el equipo físico con esa cuenta, asociar caja/sucursal en Mercado Pago, actualizar terminales y seleccionar una por sucursal del POS. Las asignaciones tienen RLS y no son accesibles desde el navegador; se validan contra la cuenta del comercio en cada vinculación. Cambiar cuenta invalida asignaciones anteriores. No se cambia automáticamente el modo del equipo.
+Esta versión solo vincula cuenta y terminal. El pago sigue siendo de confirmación manual. No activar modo PDV hasta implementar y validar el procesamiento de órdenes, la conciliación idempotente y webhooks. Sandbox separado en herramientas opcionales.

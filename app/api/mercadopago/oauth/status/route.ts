@@ -128,6 +128,7 @@ export async function GET(request: Request) {
       .select(
         `
           mercadopago_user_id,
+          live_mode,
           expires_at,
           connected_at
         `
@@ -160,7 +161,8 @@ export async function GET(request: Request) {
     }
 
     return NextResponse.json({
-      connected: true,
+      connected: connection.live_mode === true && (!connection.expires_at || Date.parse(connection.expires_at) > Date.now()),
+      reconnect_required: connection.live_mode !== true || Boolean(connection.expires_at && Date.parse(connection.expires_at) <= Date.now()),
       mercadopago_user_id:
         connection.mercadopago_user_id,
       expires_at:

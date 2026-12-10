@@ -1,285 +1,39 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-
+import { supabaseAdmin } from "@/lib/supabaseAdmin";
+import { adminBusiness, liveConnection, listPhysicalTerminals, physicalTerminal, LinkError, uuid } from "@/lib/pointLinkServer";
 export const runtime = "nodejs";
-
-type MercadoPagoTerminal = {
-  id: string;
-  pos_id?: number | string | null;
-  store_id?: string | null;
-  external_pos_id?: string | null;
-  operating_mode?: string | null;
-};
-
-type MercadoPagoTerminalsResponse = {
-  data?: {
-    terminals?: MercadoPagoTerminal[];
-  };
-  paging?: {
-    total?: number;
-    offset?: number;
-    limit?: number;
-  };
-  message?: string;
-  error?: string;
-};
-
-export async function GET(request: Request) {
+const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
+function failure(e:unknown){return e instanceof LinkError?reply({error:e.message},e.status):reply({error:"No se pudo verificar la vinculación."},503);}
+export async function GET(request:Request){
   try {
-    // =====================================================
-    // 1. CONFIGURACIÓN
-    // =====================================================
-
-    const supabaseUrl =
-      process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-    const anonKey =
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-
-    const serviceRoleKey =
-      process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-    if (
-      !supabaseUrl ||
-      !anonKey ||
-      !serviceRoleKey
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "Falta configuración de Supabase.",
-        },
-        { status: 500 }
-      );
+    const business=await adminBusiness(request);
+    const connection=await liveConnection(business);
+    const terminals=await listPhysicalTerminals(connection.access_token);
+    const {data:assignments,error}=await supabaseAdmin.from("mercadopago_point_assignments").select("branch_id,terminal_id,store_id,pos_id").eq("business_id",business).eq("mercadopago_user_id",connection.mercadopago_user_id);
+    if(error)throw new LinkError(503,"No se pudieron consultar las asignaciones.");
+    return reply({terminals,total:terminals.length,assignments});
+  }catch(e){return failure(e);}
+}
+export async function POST(request:Request){
+  try{
+    const business=await adminBusiness(request);
+    const body=await request.json().catch(()=>null);
+    if(!body||typeof body.branchId!=="string"||!uuid.test(body.branchId)||!["link","unlink"].includes(body.action))return reply({error:"Solicitud inválida."},400);
+    if(body.action==="unlink"){
+      const {error}=await supabaseAdmin.from("mercadopago_point_assignments").delete().eq("business_id",business).eq("branch_id",body.branchId);
+      if(error)throw new LinkError(503,"No se pudo quitar la asignación.");
+      return reply({success:true});
     }
-
-    // =====================================================
-    // 2. AUTENTICAR USUARIO
-    // =====================================================
-
-    const authorization =
-      request.headers.get("authorization");
-
-    if (
-      !authorization ||
-      !authorization.startsWith("Bearer ")
-    ) {
-      return NextResponse.json(
-        { error: "No autorizado." },
-        { status: 401 }
-      );
-    }
-
-    const sessionToken =
-      authorization.slice("Bearer ".length).trim();
-
-    const supabase = createClient(
-      supabaseUrl,
-      anonKey,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-        },
-      }
-    );
-
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser(
-      sessionToken
-    );
-
-    if (userError || !user) {
-      return NextResponse.json(
-        {
-          error:
-            "Tu sesión ha expirado. Inicia sesión nuevamente.",
-        },
-        { status: 401 }
-      );
-    }
-
-    // =====================================================
-    // 3. CLIENTE ADMINISTRATIVO
-    // =====================================================
-
-    const supabaseAdmin = createClient(
-      supabaseUrl,
-      serviceRoleKey,
-      {
-        auth: {
-          persistSession: false,
-          autoRefreshToken: false,
-        },
-      }
-    );
-
-    // =====================================================
-    // 4. IDENTIFICAR NEGOCIO
-    // =====================================================
-
-    const {
-      data: profile,
-      error: profileError,
-    } = await supabaseAdmin
-      .from("profiles")
-      .select("business_id, role, active")
-      .eq("id", user.id)
-      .single();
-
-    if (
-      profileError ||
-      !profile ||
-      !profile.active
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            "No pudimos identificar tu negocio.",
-        },
-        { status: 403 }
-      );
-    }
-
-    if (profile.role !== "admin") {
-      return NextResponse.json(
-        {
-          error:
-            "Solo un administrador puede consultar las terminales.",
-        },
-        { status: 403 }
-      );
-    }
-
-    // =====================================================
-    // 5. OBTENER CONEXIÓN MERCADO PAGO
-    // =====================================================
-
-    const {
-      data: connection,
-      error: connectionError,
-    } = await supabaseAdmin
-      .from("mercadopago_connections")
-      .select(
-        "access_token, expires_at"
-      )
-      .eq(
-        "business_id",
-        profile.business_id
-      )
-      .maybeSingle();
-
-    if (connectionError) {
-      console.error(
-        "Error consultando conexión Mercado Pago:",
-        connectionError
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            "No se pudo consultar la conexión con Mercado Pago.",
-        },
-        { status: 500 }
-      );
-    }
-
-    if (!connection?.access_token) {
-      return NextResponse.json(
-        {
-          error:
-            "Este negocio todavía no ha conectado Mercado Pago.",
-        },
-        { status: 409 }
-      );
-    }
-
-    // =====================================================
-    // 6. CONSULTAR TERMINALES EN MERCADO PAGO
-    // =====================================================
-
-    const mercadoPagoResponse = await fetch(
-      "https://api.mercadopago.com/terminals/v1/list?limit=50&offset=0",
-      {
-        method: "GET",
-        headers: {
-          Authorization:
-            `Bearer ${connection.access_token}`,
-          "Content-Type": "application/json",
-        },
-        cache: "no-store",
-      }
-    );
-
-    const mercadoPagoData =
-      (await mercadoPagoResponse.json()) as
-        MercadoPagoTerminalsResponse;
-
-    if (!mercadoPagoResponse.ok) {
-      console.error(
-        "Mercado Pago rechazó consulta de terminales:",
-        {
-          status: mercadoPagoResponse.status,
-          error: mercadoPagoData.error,
-          message: mercadoPagoData.message,
-        }
-      );
-
-      return NextResponse.json(
-        {
-          error:
-            mercadoPagoResponse.status === 401
-              ? "La autorización de Mercado Pago necesita renovarse."
-              : "No se pudieron consultar las terminales de Mercado Pago.",
-        },
-        {
-          status:
-            mercadoPagoResponse.status === 401
-              ? 401
-              : 502,
-        }
-      );
-    }
-
-    // =====================================================
-    // 7. DEVOLVER SOLO INFORMACIÓN SEGURA
-    // =====================================================
-
-    const terminals =
-      mercadoPagoData.data?.terminals ?? [];
-
-    return NextResponse.json({
-      terminals: terminals.map(
-        (terminal) => ({
-          id: terminal.id,
-          pos_id:
-            terminal.pos_id ?? null,
-          store_id:
-            terminal.store_id ?? null,
-          external_pos_id:
-            terminal.external_pos_id ?? null,
-          operating_mode:
-            terminal.operating_mode ?? null,
-        })
-      ),
-      total:
-        mercadoPagoData.paging?.total ??
-        terminals.length,
-    });
-  } catch (error) {
-    console.error(
-      "Error consultando terminales Mercado Pago:",
-      error
-    );
-
-    return NextResponse.json(
-      {
-        error:
-          "No se pudieron consultar las terminales de Mercado Pago.",
-      },
-      { status: 500 }
-    );
-  }
+    if(!physicalTerminal(body.terminalId))return reply({error:"Selecciona una terminal física."},400);
+    const {data:branch,error:be}=await supabaseAdmin.from("branches").select("id").eq("id",body.branchId).eq("business_id",business).eq("active",true).maybeSingle();
+    if(be||!branch)throw new LinkError(403,"Sucursal no autorizada.");
+    const connection=await liveConnection(business);
+    const terminals=await listPhysicalTerminals(connection.access_token);
+    const terminal=terminals.find(t=>t.id===body.terminalId);
+    if(!terminal)throw new LinkError(404,"La terminal no está disponible en la cuenta autorizada.");
+    if(!terminal.store_id||!terminal.pos_id)throw new LinkError(409,"Asocia primero la terminal a una sucursal y caja en Mercado Pago.");
+    const {error}=await supabaseAdmin.from("mercadopago_point_assignments").upsert({branch_id:branch.id,business_id:business,mercadopago_user_id:connection.mercadopago_user_id,terminal_id:terminal.id,store_id:terminal.store_id,pos_id:terminal.pos_id,updated_at:new Date().toISOString()},{onConflict:"branch_id"});
+    if(error)throw new LinkError(error.code==="23505"?409:503,error.code==="23505"?"Esta terminal ya está asignada a otra sucursal. Desvincúlala primero.":"No se pudo guardar la asignación. Actualiza la conexión.");
+    return reply({success:true});
+  }catch(e){return failure(e);}
 }

@@ -15,7 +15,6 @@ import type { Product, CartItem, PromoQuote, PaymentSettings } from "./types";
 import { inventarioSucursal } from "./sales-inventory-service";
 import PromotionSummary from "./PromotionSummary";
 import PendingSaleDialog from "./PendingSaleDialog";
-import PointSandbox from "../integraciones/PointSandbox";
 
 type SaleWorkspaceProps = { onRequestClose?: () => void; onSaleCommitted?: () => void };
 
@@ -64,7 +63,6 @@ function VentaSucursal({ sucursalActiva, cargandoSucursales, onRequestClose, onS
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
 const [mostrarPago, setMostrarPago] = useState(false);
-const [mostrarPointPrueba, setMostrarPointPrueba] = useState(false);
 const tipoDescuentoAlAbrir = useRef<"percent" | "fixed">("percent");
 
 const [mostrarCarritoMovil, setMostrarCarritoMovil] = useState(false);
@@ -384,7 +382,6 @@ const efectivoInsuficiente = efectivo < total;
 // =========================
 
 function abrirCobro() {
-  setMostrarPointPrueba(false);
   tipoDescuentoAlAbrir.current = manualKind;
   setMetodoPago("cash");
   setEfectivoRecibido("");
@@ -393,7 +390,6 @@ function abrirCobro() {
 
 function cerrarCobro() {
   if (cobroEnCurso.current || pendingSale) return;
-  setMostrarPointPrueba(false);
   setMostrarPago(false);
   setEfectivoRecibido("");
 }
@@ -418,7 +414,6 @@ function cerrarVentaCompletada() {
 
 async function cobrarVenta(retry = false) {
   if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
-  if (!retry && mostrarPointPrueba) return;
   if (!retry && (cart.length === 0 || !quoteReady)) {
     alert("Espera a que se verifique el precio de la venta.");
     return;
@@ -1345,8 +1340,7 @@ ${formatoDinero(item.subtotal)}`;
   <button
     type="button"
     onClick={() => {
-      setMostrarPointPrueba(false);
-      setMetodoPago("cash");
+          setMetodoPago("cash");
       setWhatsappTransferencia("");
       setErrorTransferencia("");
     }}
@@ -1395,8 +1389,7 @@ ${formatoDinero(item.subtotal)}`;
   <button
     type="button"
     onClick={() => {
-      setMostrarPointPrueba(false);
-      setMetodoPago("transfer");
+          setMetodoPago("transfer");
       setEfectivoRecibido("");
       setErrorTransferencia("");
     }}
@@ -1424,15 +1417,6 @@ ${formatoDinero(item.subtotal)}`;
     </p>
   </button>
 </div>
-
-{metodoPago === "card" && perfil?.role === "admin" && (
-  <div className="mt-4 rounded-xl border border-amber-300 p-3">
-    <p className="text-sm font-semibold">Mercado Pago Point · Prueba sin terminal</p>
-    <p className="mt-1 text-xs text-slate-600">Practica con el total cotizado. No registra la venta ni cobra al cliente.</p>
-    <button type="button" disabled={!quoteReady || procesandoCobro} className="mt-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50" onClick={() => setMostrarPointPrueba(v => !v)}>{mostrarPointPrueba ? "Salir de prueba y volver al cobro manual" : "Abrir simulador Point"}</button>
-    {mostrarPointPrueba && quoteReady && <PointSandbox key={quoteKey} fixedAmount={total.toFixed(2)} localOnly />}
-  </div>
-)}
 
 {metodoPago === "cash" && (
   <>
@@ -1610,10 +1594,10 @@ ${formatoDinero(item.subtotal)}`;
   onClick={async () => {
     await cobrarVenta();
   }}
-  disabled={mostrarPointPrueba || !pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
+  disabled={!pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
 >
-  {mostrarPointPrueba ? "Prueba activa · No se registra venta" : metodoPago === "cash"
+  {metodoPago === "cash"
     ? "Confirmar cobro"
     : metodoPago === "transfer"
     ? `Confirmar transferencia ${formatoDinero(total)}`
