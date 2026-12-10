@@ -36,10 +36,10 @@ BEGIN
            (cashier,cashier::text||'@example.test','authenticated','authenticated',now());
   INSERT INTO public.businesses(id,name,slug) VALUES
     (b,'QA operational fixture',b::text),(other_b,'QA isolated fixture',other_b::text);
-  INSERT INTO public.profiles(id,full_name,role,business_id) VALUES
-    (u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b);
   INSERT INTO public.subscriptions(business_id,plan_id,status,current_period_ends_at)
     VALUES (b,plan,'active',now()+interval '30 days');
+  INSERT INTO public.profiles(id,full_name,role,business_id) VALUES
+    (u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b);
   INSERT INTO public.branches(id,business_id,name,is_main) VALUES
     (br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
   INSERT INTO public.profile_branches(profile_id,branch_id,business_id) VALUES
@@ -248,6 +248,11 @@ BEGIN
     ASSERT (report->'cash'->>'card_net')::numeric=15, 'reports card';
     ASSERT jsonb_array_length(report->'hourly')=24, 'reports hours';
     ASSERT jsonb_array_length(report->'branches')=1, 'reports branch filter';
+    ASSERT (report->'summary'->>'profit_after_losses')::numeric=85, 'reports shortages deducted';
+    ASSERT (report->'products'->0->>'quantity')::numeric=9, 'reports net quantity';
+    ASSERT (report->'summary'->>'average_ticket')::numeric=82.5, 'reports average ticket';
+    ASSERT (public.get_pos_reports(day,day,NULL)->'summary'->>'net')::numeric=135, 'reports all authorized';
+    ASSERT (public.get_pos_reports(day-1,day-1,br)->'summary'->>'net')::numeric=0, 'reports empty period';
     BEGIN
       PERFORM public.get_pos_reports(day,day,other_br);
       RAISE EXCEPTION 'foreign branch accepted' USING ERRCODE='XX000';

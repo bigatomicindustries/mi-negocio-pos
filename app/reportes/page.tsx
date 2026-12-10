@@ -9,7 +9,7 @@ type Product = { product_id:string|null; name:string; unit:string; quantity:numb
 type Group = { name:string; net:number; tickets:number; refunds:number };
 type Day = {day:string; net:number; tickets:number};
 type Hour = {hour:number; sales:number; tickets:number};
-type Report = {summary:Summary; daily:Day[]; hourly:Hour[]; products:Product[]; profit_products:Product[]; employees:Group[]; branches:Group[]; cash:{sales_cash:number;entries:number;exits:number;net_cash:number;card_net:number;transfer_net:number}};
+type Report = {summary:Summary; daily:Day[]; hourly:Hour[]; products:Product[]; quantity_products:Product[]; profit_products:Product[]; employees:Group[]; branches:Group[]; cash:{sales_cash:number;entries:number;exits:number;net_cash:number;card_net:number;transfer_net:number}};
 const money = (n:number) => new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n);
 const number = (n:number) => new Intl.NumberFormat("es-MX",{maximumFractionDigits:3}).format(n);
 const panel = "rounded-2xl border border-slate-200 bg-white p-5";
@@ -76,6 +76,7 @@ export default function ReportsPage() {
       {Math.abs(s.line_difference)>0.01&&<p role="status" className="rounded-xl border border-amber-300 p-3 text-sm text-amber-800">Hay una diferencia de {money(s.line_difference)} entre los totales de ventas y las partidas históricas. La rentabilidad por producto puede no conciliar con el resumen.</p>}
       <Section title="Comportamiento de ventas · ventas netas por día"><div className="max-h-[28rem] overflow-y-auto"><Bars rows={report.daily.map(d=>({label:d.day.slice(5),value:d.net}))}/></div></Section>
       <Section title="Productos más vendidos por ingresos netos (hasta 100)"><Table head={["Producto","Unidad","Cantidad neta","Ventas netas"]} rows={report.products.map(p=>[p.name,p.unit,number(p.quantity),money(p.net)])}/></Section>
+      <Section title="Productos más vendidos por cantidad neta (hasta 100 por unidad)"><Table head={["Producto","Unidad","Cantidad neta","Ventas netas"]} rows={report.quantity_products.map(p=>[p.name,({piece:"Pieza",kg:"kg",g:"g",liter:"Litro",meter:"Metro"} as Record<string,string>)[p.unit]??p.unit,number(p.quantity),money(p.net)])}/><p className="mt-3 text-xs text-slate-500">Ranking separado por unidad; no se comparan piezas con kilogramos.</p></Section>
       <Section title="Rentabilidad por producto (hasta 100)"><Table head={["Producto","Ventas netas","Costo neto","Utilidad bruta","Margen"]} rows={report.profit_products.map(p=>[p.name,money(p.net),money(p.cost),money(p.profit),p.net>0?number(p.profit/p.net*100)+"%":"—"])}/></Section>
       <div className="grid gap-4 xl:grid-cols-2">
         <Section title="Ventas por empleado"><Table head={["Empleado","Tickets","Devoluciones","Ventas netas"]} rows={groupRows(report.employees)}/><p className="mt-3 text-xs text-slate-500">Devoluciones atribuidas al vendedor original.</p></Section>

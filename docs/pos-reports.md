@@ -1,6 +1,6 @@
 # Reportes POS
 
-Acceso para administradores y gerentes, limitado a sucursales asignadas (incluye históricas en vista global). Todos los agregados se calculan en PostgreSQL, sin límite REST por filas en los totales. Ranking de productos limitado a 100 por ingresos y utilidad. El selector permite periodos de hasta 366 días, zona horaria Ciudad de México, sin fechas futuras.
+Acceso para administradores y gerentes, limitado a sucursales asignadas (incluye históricas en vista global). Todos los agregados se calculan en PostgreSQL, sin límite REST por filas en los totales. Ranking de productos limitado a 100 por ingresos y utilidad, y 100 por unidad de medida para cantidad neta. El selector permite periodos de hasta 366 días, zona horaria Ciudad de México, sin fechas futuras.
 
 - Ventas netas: ventas registradas menos devoluciones registradas durante el periodo. Las devoluciones se atribuyen a su fecha y al vendedor original.
 - Ticket promedio: total de ventas con descuentos / número de tickets, antes de devoluciones posteriores.
