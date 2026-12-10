@@ -1,6 +1,7 @@
 "use client";
 
 import ActionIcon from "@/components/ActionIcon";
+import Link from "next/link";
 import PointSandbox from "./PointSandbox";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -305,6 +306,7 @@ export default function IntegracionesPage() {
     <main className="min-h-screen bg-slate-50 px-6 py-12">
       <div className="mx-auto max-w-5xl">
         <div>
+          <Link href="/configuracion" className="mb-4 inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">← Volver a Configuración</Link>
           <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
             {negocio?.name || "Mi negocio"}
           </p>
