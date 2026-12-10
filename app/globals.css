@@ -372,3 +372,156 @@ html:has(#comparador-planes[open]) {
   border-color: #f87171;
   outline-color: #f87171;
 }
+
+
+/* Phone layout only. Existing desktop/tablet styles and application state stay intact.
+   Keep every override in this media query; do not change shared theme tokens. */
+@media screen and (max-width: 767px) {
+  :root {
+    --pos-mobile-nav-height: 4rem;
+    --pos-mobile-nav-space: calc(var(--pos-mobile-nav-height) + env(safe-area-inset-bottom, 0px));
+    --navbar-height: 3.5rem;
+    scroll-padding-top: 4rem;
+    scroll-padding-bottom: calc(var(--pos-mobile-nav-space) + 1rem);
+  }
+  body:has(.pos-topbar) { padding-bottom: var(--pos-mobile-nav-space); }
+  body:has(.pos-mobile-cart) { padding-bottom: calc(var(--pos-mobile-nav-space) + 5.5rem); }
+
+  /* The existing links and permission checks are reused in the bottom bar. */
+  :root body .pos-topbar {
+    flex-wrap: nowrap; min-height: 3.5rem; gap: .65rem;
+    padding: .35rem max(.75rem, env(safe-area-inset-right, 0px)) .35rem max(.75rem, env(safe-area-inset-left, 0px));
+  }
+  .pos-topbar .pos-topbar-name { flex: 1; font-size: 1rem; }
+  .pos-topbar .pos-mobile-only { display: flex; }
+  :root body .pos-topbar .pos-toggle, :root body .pos-sidebar .pos-mobile-close { width: 44px; height: 44px; }
+  :root body .pos-top-links {
+    position: fixed; inset: auto 0 0; z-index: 1; width: 100%; margin: 0;
+    display: flex; align-items: stretch; gap: .125rem;
+    min-height: var(--pos-mobile-nav-space);
+    padding: .25rem max(.25rem, env(safe-area-inset-right, 0px)) calc(.25rem + env(safe-area-inset-bottom, 0px)) max(.25rem, env(safe-area-inset-left, 0px));
+    background: var(--pos-shell, #fff); border-top: 1px solid var(--pos-border, #dbe3ed);
+  }
+  :root body .pos-top-links .pos-top-link {
+    display: flex; flex: 1 1 0; flex-direction: column; gap: .2rem; min-width: 0;
+    min-height: 52px; border-radius: .6rem; border-color: transparent;
+    white-space: normal; line-height: 1.12; text-align: center; font-size: .7rem;
+    padding: .3rem .1rem; overflow-wrap: anywhere;
+  }
+  :root body .pos-top-links .pos-top-link svg { display: block; width: 20px; height: 20px; flex: none; }
+  :root body .pos-top-links .pos-top-link[aria-current] { background: var(--pos-primary-soft, #e5f5eb); color: var(--pos-accent, #166534); }
+  :root body .pos-top-links .pos-mobile-more[aria-expanded="true"] { background: var(--pos-secondary, #e2e8f0); }
+  /* Keep the mobile cart above the navigation, not behind it. */
+  :root body .pos-mobile-cart { bottom: calc(var(--pos-mobile-nav-space) + .5rem); left: .75rem; right: .75rem; }
+  .pos-mobile-cart > button { min-height: 48px; padding: .6rem .85rem; }
+  /* The on-screen keyboard needs the full usable viewport for form fields. */
+  body:has(:is(input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="email"], input[type="tel"], input[type="password"], textarea):focus) .pos-top-links { visibility: hidden; }
+
+  :root body .pos-sidebar {
+    width: min(340px, calc(100% - 32px)); max-height: 100dvh;
+    padding: .65rem .75rem max(.75rem, env(safe-area-inset-bottom, 0px));
+  }
+  .pos-sidebar .pos-brand-row { margin-bottom: .4rem; }
+  .pos-sidebar .pos-branch, .pos-sidebar .pos-platform { margin-bottom: .45rem; }
+  .pos-sidebar .pos-group-title { display: none; }
+  .pos-sidebar .pos-mobile-group-toggle {
+    display: flex; align-items: center; justify-content: space-between; gap: .5rem;
+    width: 100%; min-height: 44px; border-radius: .5rem; padding: .5rem;
+    color: var(--pos-muted, #64748b); text-align: left; font-size: .8rem; font-weight: 700;
+  }
+  .pos-sidebar .pos-mobile-group-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .pos-sidebar .pos-group[data-mobile-expanded="false"] .pos-group-links { display: none; }
+  .pos-sidebar .pos-group + .pos-group { margin-top: .35rem; }
+  .pos-sidebar .pos-side-link { min-height: 44px; padding: .55rem .65rem; }
+  .pos-sidebar .pos-account { margin-top: .45rem; padding-top: .45rem; }
+
+  /* Global page rhythm, including unauthenticated screens and administrative routes. */
+  :root body main { min-width: 0; max-width: 100%; padding-inline: .75rem; padding-block: 1rem; }
+  :root body main.min-h-screen { min-height: 100dvh; }
+  body:has(.pos-topbar) main.min-h-screen { min-height: calc(100dvh - 3.5rem - var(--pos-mobile-nav-space)); }
+  :root body main h1 { font-size: 1.4rem; line-height: 1.22; overflow-wrap: anywhere; }
+  :root body main :is(h2,h3), :root body [role="dialog"] h2 { font-size: 1.075rem; line-height: 1.35; overflow-wrap: anywhere; }
+  :root body main header p { margin-top: .25rem; }
+  :root body main :is(.mt-10,.mt-12) { margin-top: 1rem; }
+  :root body main :is(.mt-6,.mt-7,.mt-8) { margin-top: .85rem; }
+  :root body main :is(.gap-5,.gap-6,.gap-7,.gap-8) { gap: .75rem; }
+  :root body main :is(.space-y-5,.space-y-6,.space-y-7) { --tw-space-y-reverse: 0; }
+  :root body main :is(.space-y-5,.space-y-6,.space-y-7) > :not(:last-child) { margin-block-end: .85rem; }
+  :root body main :is(.rounded-xl,.rounded-2xl,.rounded-3xl):is(.p-5,.p-6,.p-7,.p-8) { padding: .85rem; }
+  :root body main :is(.rounded-xl,.rounded-2xl,.rounded-3xl):is(.px-5,.px-6,.px-8) { padding-inline: .85rem; }
+  :root body main :is(.text-3xl,.text-4xl) { font-size: 1.4rem; line-height: 1.2; overflow-wrap: anywhere; }
+
+  /* Compact metrics; preserve full labels and numbers, never truncate. */
+  :root body main :is(.pos-metrics,.pos-mobile-metrics) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem;
+  }
+  :root body main :is(.pos-metrics,.pos-mobile-metrics) > * { min-width: 0; padding: .75rem; overflow-wrap: anywhere; }
+  :root body main :is(.pos-metrics,.pos-mobile-metrics) > * > :first-child { font-size: .8rem; line-height: 1.35; }
+  :root body main :is(.pos-metrics,.pos-mobile-metrics) :is(.text-3xl,.text-2xl) { font-size: clamp(1.15rem, 5vw, 1.4rem); line-height: 1.2; margin-top: .35rem; }
+  :root body .pos-settings-grid { gap: .5rem; }
+  :root body .pos-settings-card { min-height: 0; padding: .75rem; gap: .65rem; }
+  :root body .pos-settings-card .text-lg { font-size: 1rem; line-height: 1.25; }
+  :root body .pos-new-sale { display: block; width: 100%; text-align: center; }
+  :root body .crm-tabs { gap: .25rem; scroll-snap-type: x proximity; }
+  :root body .crm-tab { min-height: 44px; padding: .55rem .65rem; scroll-snap-align: start; }
+  :root body .crm-workspace { width: 100%; }
+  :root body .budget .budget-heading { position: static; margin-bottom: .65rem; padding-block: .25rem .6rem; }
+  :root body .budget .budget-heading h1 { font-size: 1.4rem; }
+  :root body .budget .budget-nav { width: 100%; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  :root body .budget .budget-nav button { min-width: 0; min-height: 44px; padding: .35rem .15rem; overflow-wrap: anywhere; }
+  :root body .budget .dashboard-heading { gap: .5rem; margin-bottom: .65rem; }
+  :root body .budget .movement-launch { width: 100%; }
+  :root body .budget .movement-trigger { width: 100%; }
+  :root body .budget .budget-home > .period-controls { padding: .65rem; gap: .5rem; }
+  :root body .budget .budget-home > .period-controls .choices { width: 100%; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
+  :root body .budget .budget-home > .period-controls .choices button { padding-inline: .25rem; }
+  :root body .budget .budget-home .reference-parts { margin-left: 0; flex-wrap: wrap; }
+  :root body .budget :is(.panel,.metric,.budget-hero) { padding: .8rem; }
+  :root body .budget .budget-hero { gap: .65rem; margin: .65rem 0; }
+  :root body .budget .budget-hero-side { padding-top: .65rem; }
+  :root body .budget .budget-metrics { gap: .6rem; }
+
+  /* Tables retain their semantics and every column; scroll only the table wrapper. */
+  :root body :is(main, dialog, [role="dialog"]) .overflow-x-auto { max-width: 100%; min-width: 0; overscroll-behavior-inline: contain; }
+  :root body :is(main,dialog,[role="dialog"]) :is(th,td) { padding-inline: .6rem; padding-block: .55rem; }
+  :root body :is(main,dialog,[role="dialog"],[role="alertdialog"]) :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"],[type="hidden"],[type="file"]),select,textarea) {
+    font-size: 1rem; min-width: 0; max-width: 100%; min-height: 44px;
+  }
+  :root body :is(main,dialog,[role="dialog"],[role="alertdialog"]) :is(button:not(.card-open),a[class*="rounded"]):not([role="switch"]) { min-height: 44px; }
+  :root body :is(main,dialog,[role="dialog"]) :is(button,a,select,input,textarea):focus-visible { outline-offset: 2px; }
+
+  /* Native dialogs use the top layer. Keep their own content scroll and form logic. */
+  :root body dialog[open] {
+    position: fixed; inset: auto 0 0; margin: 0; width: 100%; max-width: 100%;
+    max-height: min(94dvh, calc(100dvh - env(safe-area-inset-top, 0px) - .5rem));
+    border-radius: 1rem 1rem 0 0;
+    padding-bottom: max(.75rem, env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+  :root body .budget dialog[open] { width: 100%; max-width: 100%; margin: 0; }
+  :root body .budget .dialog-footer { display: flex; flex-wrap: wrap; gap: .5rem; }
+  :root body .budget .dialog-footer .primary { flex: 1 1 10rem; }
+  :root body .budget .card-editor:not(.goal-dialog,.bank-card-dialog,.card-activity-dialog) { padding-inline: 1rem; }
+  :root body .budget :is(.goal-dialog-scroll,.bank-card-dialog-scroll,.card-activity-scroll) { padding: .75rem; min-height: 0; }
+  /* Legacy fixed overlays, including payment, inventory, purchases and sales.
+     Match panels rather than unrelated loading screens or fixed controls. */
+  :root body .fixed.inset-0.flex.items-center.justify-center:has(> :is([role="dialog"],.rounded-xl,.rounded-2xl,.rounded-3xl)) {
+    align-items: flex-end; padding: 0;
+  }
+  :root body .fixed.inset-0.flex.items-center.justify-center > :is([role="dialog"],.rounded-xl,.rounded-2xl,.rounded-3xl) {
+    width: 100%; max-width: 100%; min-width: 0; max-height: 94dvh;
+    border-radius: 1rem 1rem 0 0; overscroll-behavior: contain;
+  }
+  :root body .fixed.inset-0.flex.items-center.justify-center > :is([role="dialog"],.rounded-xl,.rounded-2xl,.rounded-3xl):not(.overflow-hidden) {
+    overflow-y: auto;
+    padding-bottom: max(.75rem, env(safe-area-inset-bottom, 0px));
+  }
+  :root body .fixed.inset-0.flex.items-center.justify-center > .overflow-hidden:not(.flex-col) { overflow-y: auto; }
+  :root body :is([role="dialog"],[role="alertdialog"]) :is(header,footer).shrink-0 { padding: .75rem; gap: .5rem; }
+  :root body [role="dialog"] .overflow-y-auto { min-height: 0; overscroll-behavior: contain; }
+  :root body .crm-drawer { width: 100%; max-width: 100%; }
+  :root body .fixed.inset-0.flex.items-end > .rounded-t-3xl { max-height: 94dvh; padding-bottom: env(safe-area-inset-bottom, 0px); }
+}
+@media screen and (max-width: 350px) {
+  :root body main :is(.pos-metrics,.pos-mobile-metrics) { grid-template-columns: minmax(0,1fr); }
+}

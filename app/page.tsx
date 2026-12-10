@@ -529,7 +529,7 @@ const efectivoEsperadoCaja =
             </div>
             <Link
               href="/ventas"
-              className="shrink-0 rounded-xl bg-green-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-green-700"
+              className="pos-new-sale shrink-0 rounded-xl bg-green-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-green-700"
             >
               + Nueva venta
             </Link>

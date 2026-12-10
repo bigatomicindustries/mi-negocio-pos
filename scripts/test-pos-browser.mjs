@@ -234,7 +234,26 @@ try {
     assert.notEqual((await ink(movement))[0],normal[0]);
   }
   console.log("PASS: POS and budget primary buttons match in both themes and hover states");
+  // Desktop keeps the original top navigation; mobile uses the same links at the bottom.
+  await budgetPage.setViewportSize({width:1280,height:900});
+  assert.equal(await budgetPage.locator(".pos-top-links").evaluate(el => getComputedStyle(el).position), "static");
+  assert.equal(await budgetPage.locator(".pos-mobile-more").isVisible(), false);
   await budgetPage.setViewportSize({width:390,height:844});
+  assert.equal(await budgetPage.locator(".pos-top-links").evaluate(el => getComputedStyle(el).position), "fixed");
+  assert.equal(await budgetPage.locator(".pos-mobile-more").isVisible(), true);
+  await budgetPage.locator(".pos-mobile-more").click();
+  assert.equal(await budgetPage.locator("#pos-sidebar").getAttribute("data-mobile-open"), "true");
+  await budgetPage.locator(".pos-mobile-group-toggle").first().click();
+  assert.equal(await budgetPage.locator(".pos-mobile-group-toggle").first().getAttribute("aria-expanded"), "false");
+  await budgetPage.keyboard.press("Escape");
+  assert.equal(await budgetPage.locator("#pos-sidebar").getAttribute("data-mobile-open"), "false");
+  await budgetPage.locator(".movement-trigger").click();
+  const mobileDialog = budgetPage.locator(".movement-dialog[open]");
+  await mobileDialog.waitFor({state:"visible"});
+  const dialogBox = await mobileDialog.boundingBox();
+  assert.ok(dialogBox && Math.abs(dialogBox.width - 390) <= 2 && dialogBox.y + dialogBox.height <= 846, "Mobile movement dialog fits the viewport");
+  await mobileDialog.getByRole("button",{name:"Cerrar",exact:true}).click();
+  console.log("PASS: desktop navigation preserved, mobile navigation, collapsible menu and responsive movement dialog");
   const mobileSpending = await budgetPage.locator(".spending-card").boundingBox();
   const mobileFlow = await budgetPage.locator(".cash-flow").boundingBox();
   assert.ok(mobileFlow.y >= mobileSpending.y + mobileSpending.height - 1, "Charts must stack on mobile");

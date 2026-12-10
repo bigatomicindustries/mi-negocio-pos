@@ -319,7 +319,7 @@ function NegocioCRMContent(){
     </div>
    </div>,document.body)}
   {(section==="resumen"||section==="actividades")&&<div className="space-y-5">
-   {section==="resumen"&&<><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
+   {section==="resumen"&&<><div className="pos-mobile-metrics grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
     {label:"Valor del pipeline",value:metrics?money(totalAmount):"—",detail:metrics?openStages.reduce((sum,stage)=>sum+Number(metrics.counts[stage]||0),0)+" abiertas":"Sin datos actualizados",href:"oportunidades"},
     {label:"Oportunidades ganadas",value:metrics?money(Number(metrics.amounts.ganado||0)):"—",detail:metrics?(metrics.counts.ganado||0)+" oportunidades ganadas":"Sin datos actualizados",href:"oportunidades"},
     {label:"Tareas pendientes",value:metrics?.agenda.counts.pendientes??"—",detail:"Seguimientos por realizar",href:"actividades&filtro=pendientes#agenda"},
