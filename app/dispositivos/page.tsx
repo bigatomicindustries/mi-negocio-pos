@@ -3,7 +3,8 @@
 
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { parseDeviceUsage, type DeviceFilter } from "@/lib/device-list";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -21,6 +22,11 @@ type Dispositivo = {
 };
 
 export default function DispositivosPage() {
+  const { perfil, negocio } = useAuth();
+  return <DispositivosContent key={JSON.stringify([perfil?.id, negocio?.id, perfil?.role])} />;
+}
+
+function DispositivosContent() {
   const { perfil, sucursales, sucursalActiva, planMaxUsers, canAccessModule } = useAuth();
   const limite = planMaxUsers ?? 0;
   const multisucursal = canAccessModule("branchSelector");
@@ -37,6 +43,11 @@ export default function DispositivosPage() {
     useState(false);
 
   const [dispositivos, setDispositivos] = useState<Dispositivo[]>([]);
+  const [activos, setActivos] = useState<number | null>(null);
+  const [filtro, setFiltro] = useState<DeviceFilter>("active");
+  const [pagina, setPagina] = useState(0);
+  const [haySiguiente, setHaySiguiente] = useState(false);
+  const solicitud = useRef<AbortController | null>(null);
   const [cargandoDispositivos, setCargandoDispositivos] =
     useState(false);
   const [errorDispositivos, setErrorDispositivos] = useState("");
@@ -80,11 +91,18 @@ useEffect(() => {
     (sucursal) => sucursal.active
   );
 
-  const activos = dispositivos.filter(d => d.status === "active").length;
-  const alLimite = limite === 0 || activos >= limite;
-  const cargarDispositivos = useCallback(async () => {
+  const alLimite = activos === null || limite === 0 || activos >= limite;
+  const cargarDispositivos = useCallback(async (status: DeviceFilter = "active", page = 0) => {
+    solicitud.current?.abort();
+    const controller = new AbortController();
+    solicitud.current = controller;
     setCargandoDispositivos(true);
     setErrorDispositivos("");
+    setActivos(null);
+    setFiltro(status);
+    setPagina(page);
+    setHaySiguiente(false);
+    setDispositivos([]);
 
     try {
       const {
@@ -95,7 +113,10 @@ useEffect(() => {
         throw new Error("No se encontró una sesión válida.");
       }
 
-      const respuesta = await fetch("/api/devices", {
+      if (controller.signal.aborted) return;
+      const params = new URLSearchParams({ status, page: String(page) });
+      const respuesta = await fetch("/api/devices?" + params, {
+        signal: controller.signal,
         method: "GET",
         headers: {
           Authorization: `Bearer ${session.access_token}`,
@@ -112,12 +133,17 @@ useEffect(() => {
         );
       }
 
-      if (!Array.isArray(resultado.dispositivos)) {
+      const activeCount = parseDeviceUsage(resultado.activeCount);
+      if (!Array.isArray(resultado.dispositivos) || activeCount === null ||
+          resultado.page !== page || resultado.status !== status || typeof resultado.hasMore !== "boolean") {
         throw new Error("La respuesta de dispositivos no es válida.");
       }
-
+      if (controller.signal.aborted) return;
+      setActivos(activeCount);
+      setHaySiguiente(resultado.hasMore);
       setDispositivos(resultado.dispositivos);
     } catch (error) {
+      if (controller.signal.aborted) return;
       console.error("Error cargando dispositivos:", error);
 
       setErrorDispositivos(
@@ -126,7 +152,7 @@ useEffect(() => {
           : "No se pudieron cargar los dispositivos."
       );
     } finally {
-      setCargandoDispositivos(false);
+      if (!controller.signal.aborted) setCargandoDispositivos(false);
     }
   }, []);
 
@@ -139,6 +165,7 @@ useEffect(() => {
     }
 
     void cargarDispositivos();
+    return () => solicitud.current?.abort();
   }, [perfil?.id, perfil?.role, router, cargarDispositivos]);
 
   async function generarCodigoVinculacion(deviceId: string) {
@@ -202,7 +229,7 @@ useEffect(() => {
 }
 
   async function desvincularDispositivo(device: Dispositivo) {
-    if (revocandoId || !window.confirm(`¿Desvincular ${device.name}? Sincroniza primero sus operaciones pendientes. Se conservará su historial y se liberará un lugar del plan. Si el equipo está desconectado, su autorización local puede seguir vigente hasta que expire o vuelva a conectarse.`)) return;
+    if (revocandoId || cargandoDispositivos || !window.confirm(`¿Desvincular ${device.name}? Sincroniza primero sus operaciones pendientes. Se conservará su historial y se liberará un lugar del plan. Si el equipo está desconectado, su autorización local puede seguir vigente hasta que expire o vuelva a conectarse.`)) return;
     setRevocandoId(device.id);
     setErrorDispositivos("");
     try {
@@ -211,7 +238,7 @@ useEffect(() => {
       setCodigoVinculacion(null);
       setCodigoDispositivoId(null);
       setExpiracionCodigo(null);
-      await cargarDispositivos();
+      await cargarDispositivos(filtro, 0);
     } catch (error) {
       const message = error && typeof error === "object" && "message" in error ? String(error.message) : "No se pudo desvincular el dispositivo.";
       setErrorDispositivos(message);
@@ -219,7 +246,7 @@ useEffect(() => {
   }
 
   async function registrarDispositivo() {
-    if (registrandoDispositivo || alLimite) return;
+    if (registrandoDispositivo || cargandoDispositivos || alLimite) return;
     const branchId = multisucursal ? sucursalId : sucursalActiva?.id ?? "";
 
     setErrorFormulario("");
@@ -281,13 +308,14 @@ useEffect(() => {
       setSucursalId("");
       setMostrarFormulario(false);
 
-      await cargarDispositivos();
+      await cargarDispositivos("active", 0);
     } catch (error) {
       console.error("Error registrando dispositivo:", error);
+      await cargarDispositivos(filtro, pagina);
 
       setErrorFormulario(
-        error instanceof Error
-          ? error.message
+        error && typeof error === "object" && "message" in error
+          ? String(error.message)
           : "No se pudo registrar el dispositivo."
       );
     } finally {
@@ -346,8 +374,8 @@ useEffect(() => {
         <p className="mt-2 text-slate-600">
           Administra los teléfonos y tabletas registrados en tu negocio.
         </p>
-        <p className="mt-2 text-sm font-semibold text-slate-700">{limite ? `${activos} de ${limite} dispositivos activos` : "Verificando límite del plan…"}</p>
-        {alLimite && limite > 0 && <p className="mt-2 text-sm text-slate-600">Has alcanzado el límite de tu plan. Consulta <a href="/plan" className="underline">Plan y uso</a> o desvincula un dispositivo.</p>}
+        <p className="mt-2 text-sm font-semibold text-slate-700">{activos === null ? (errorDispositivos ? "Uso de dispositivos no disponible" : "Verificando dispositivos activos…") : limite ? `${activos} de ${limite} dispositivos activos` : `${activos} dispositivos activos · verificando límite del plan…`}</p>
+        {activos !== null && alLimite && limite > 0 && <p className="mt-2 text-sm text-slate-600">Has alcanzado el límite de tu plan. Consulta <a href="/plan" className="underline">Plan y uso</a> o desvincula un dispositivo.</p>}
       </div>
 
       {/* REGISTRAR DISPOSITIVO */}
@@ -366,7 +394,7 @@ useEffect(() => {
 
           <button
             type="button"
-            disabled={registrandoDispositivo || cargandoDispositivos || (alLimite && !mostrarFormulario)}
+            disabled={registrandoDispositivo || revocandoId !== null || cargandoDispositivos || (alLimite && !mostrarFormulario)}
             onClick={() => {
               setErrorFormulario("");
               setMostrarFormulario((actual) => !actual);
@@ -471,7 +499,7 @@ useEffect(() => {
 
               <button
                 type="button"
-                disabled={registrandoDispositivo}
+                disabled={registrandoDispositivo || cargandoDispositivos || revocandoId !== null || alLimite}
                 onClick={registrarDispositivo}
                 className="mt-5 rounded-xl bg-green-600 px-6 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -560,14 +588,20 @@ useEffect(() => {
 
           <button
             type="button"
-            onClick={() => void cargarDispositivos()}
-            disabled={cargandoDispositivos}
+            onClick={() => void cargarDispositivos(filtro, pagina)}
+            disabled={cargandoDispositivos || registrandoDispositivo || revocandoId !== null}
             className="rounded-xl border border-green-600 px-5 py-3 font-semibold text-green-700 transition hover:bg-green-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {cargandoDispositivos
               ? "Actualizando..."
               : "Actualizar"}
           </button>
+        </div>
+
+        <div role="group" aria-label="Filtrar dispositivos" className="mt-5 flex flex-wrap gap-2">
+          {([{value:"active",label:"Activos"},{value:"revoked",label:"Historial de desvinculados"}] as const).map(option => (
+            <button key={option.value} type="button" aria-pressed={filtro === option.value} disabled={cargandoDispositivos || registrandoDispositivo || revocandoId !== null} onClick={() => void cargarDispositivos(option.value, 0)} className={"rounded-xl border px-4 py-2 text-sm font-semibold disabled:opacity-50 " + (filtro === option.value ? "border-green-600 bg-green-50 text-green-800" : "border-slate-200 text-slate-700")}>{option.label}</button>
+          ))}
         </div>
 
         {errorDispositivos && (
@@ -583,15 +617,14 @@ useEffect(() => {
           <div className="mt-6 rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
             Cargando dispositivos...
           </div>
-        ) : dispositivos.length === 0 ? (
+        ) : errorDispositivos ? null : dispositivos.length === 0 ? (
           <div className="mt-6 rounded-xl border border-dashed border-slate-300 p-8 text-center">
             <p className="font-medium text-slate-700">
-              No hay dispositivos registrados
+              {filtro === "revoked" ? "No hay dispositivos desvinculados en esta página" : "No hay dispositivos activos en esta página"}
             </p>
 
             <p className="mt-2 text-sm text-slate-500">
-              Registra tu primer dispositivo para comenzar el
-              proceso de vinculación.
+              {filtro === "revoked" ? "Aquí se conserva el historial de desvinculaciones." : "Registra o vincula dispositivos para comenzar a operar."}
             </p>
           </div>
         ) : (
@@ -682,6 +715,11 @@ useEffect(() => {
           </div>
         )}
 
+        {(pagina > 0 || haySiguiente) && <nav aria-label="Paginación de dispositivos" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <button type="button" disabled={pagina === 0 || cargandoDispositivos || registrandoDispositivo || revocandoId !== null} onClick={() => void cargarDispositivos(filtro, pagina - 1)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium disabled:opacity-40">Anterior</button>
+          <span className="text-sm text-slate-500">Página {pagina + 1}</span>
+          <button type="button" disabled={!haySiguiente || cargandoDispositivos || registrandoDispositivo || revocandoId !== null} onClick={() => void cargarDispositivos(filtro, pagina + 1)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium disabled:opacity-40">Siguiente</button>
+        </nav>}
         <p className="mt-4 text-xs text-slate-500">
           Un dispositivo registrado todavía no puede operar offline
           hasta completar su vinculación y autorización.
