@@ -52,6 +52,10 @@ try {
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
+    if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
+    if(path==="/rest/v1/crm_contactos" && req.method()==="HEAD") return route.fulfill({status:200,headers:{...headers,"content-range":"0-0/1"},body:""});
+    if(path==="/rest/v1/rpc/crm_indicadores_negocio") return send({counts:{},amounts:{},agenda:{counts:{},rows:[]}});
+    if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
     if(path==="/rest/v1/branch_inventory") return list([{stock:2,product:{id:product,name:"QA product",barcode:null,sale_price:15}}]);
@@ -70,6 +74,29 @@ try {
     }
     return send({message:"Unexpected mocked API path: "+path},404);
   });
+  const contactsPage=await context.newPage();
+  await contactsPage.setViewportSize({width:390,height:844});
+  await contactsPage.goto(base+"/crm?seccion=contactos");
+  const contact=contactsPage.getByRole("button",{name:"Ver / editar Contacto de prueba"});
+  await contact.waitFor({timeout:45000});
+  const contactsToolbar=contactsPage.locator(".crm-contacts-toolbar");
+  const searchContacts=contactsPage.getByRole("searchbox",{name:"Buscar contactos"});
+  const toolbarBox=await contactsToolbar.boundingBox(), searchBox=await searchContacts.boundingBox();
+  assert.ok(searchBox.width>toolbarBox.width-45,"Mobile contact search fills the toolbar");
+  assert.equal(await contact.getByText("Sin correo",{exact:false}).isVisible(),false);
+  assert.equal(await contactsPage.locator(".crm-contacts-pagination").isVisible(),false);
+  await contact.click();
+  await contactsPage.getByRole("dialog",{name:"Perfil comercial del contacto"}).waitFor();
+  await contactsPage.getByRole("button",{name:"Cerrar",exact:true}).click();
+  await searchContacts.fill("No existe");
+  await contactsPage.getByText("No se encontraron contactos.").waitFor();
+  await searchContacts.fill("");
+  await contact.waitFor();
+  await contactsPage.setViewportSize({width:1280,height:900});
+  assert.equal(await contact.getByText("Sin correo",{exact:false}).isVisible(),true);
+  assert.equal(await contactsPage.locator(".crm-contacts-pagination").isVisible(),true);
+  await contactsPage.close();
+  console.log("PASS: mobile contacts layout, search and profile; desktop preserves details and pagination");
   const salePage=await context.newPage();
   await salePage.setViewportSize({width:390,height:844});
   await salePage.goto(base+"/");
