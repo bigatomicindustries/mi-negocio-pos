@@ -299,13 +299,6 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
             </p>
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-7">
-            <p className="text-sm font-medium text-slate-500">Dispositivos activos</p>
-            <p className="mt-2 text-3xl font-bold text-slate-900">{currentDevices ?? "—"} <span className="text-lg font-medium text-slate-400">/ {suscripcion.max_users}</span></p>
-            <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-green-600" style={{width: `${porcentaje(currentDevices ?? 0, suscripcion.max_users)}%`}} /></div>
-            <a className="mt-4 inline-block text-sm font-semibold text-emerald-700 underline" href="/dispositivos">Administrar dispositivos</a>
-          </div>
-          {suscripcion.max_branches > 1 && <div className="rounded-3xl border border-slate-200 bg-white p-7"><p className="text-sm font-medium text-slate-500">Sucursales activas</p><p className="mt-2 text-3xl font-bold text-slate-900">{suscripcion.current_branches} <span className="text-lg font-medium text-slate-400">/ {suscripcion.max_branches}</span></p><div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-green-600" style={{width:`${porcentaje(suscripcion.current_branches,suscripcion.max_branches)}%`}} /></div><a className="mt-4 inline-block text-sm font-semibold text-emerald-700 underline" href="/sucursales">Administrar sucursales</a></div>}
           {/* PRODUCTOS */}
 
           <div className="rounded-3xl border border-slate-200 bg-white p-7">
@@ -360,6 +353,14 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
                     )
                   } producto(s) más.`}
             </p>
+          </div>
+
+          {suscripcion.max_branches > 1 && <div className="rounded-3xl border border-slate-200 bg-white p-7"><p className="text-sm font-medium text-slate-500">Sucursales activas</p><p className="mt-2 text-3xl font-bold text-slate-900">{suscripcion.current_branches} <span className="text-lg font-medium text-slate-400">/ {suscripcion.max_branches}</span></p><div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-green-600" style={{width:`${porcentaje(suscripcion.current_branches,suscripcion.max_branches)}%`}} /></div><a className="mt-4 inline-block text-sm font-semibold text-emerald-700 underline" href="/sucursales">Administrar sucursales</a></div>}
+          <div className="rounded-3xl border border-slate-200 bg-white p-7">
+            <p className="text-sm font-medium text-slate-500">Dispositivos activos</p>
+            <p className="mt-2 text-3xl font-bold text-slate-900">{currentDevices ?? "—"} <span className="text-lg font-medium text-slate-400">/ {suscripcion.max_users}</span></p>
+            <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-green-600" style={{width: `${porcentaje(currentDevices ?? 0, suscripcion.max_users)}%`}} /></div>
+            <a className="mt-4 inline-block text-sm font-semibold text-emerald-700 underline" href="/dispositivos">Administrar dispositivos</a>
           </div>
         </div>
         {endsAt && <section aria-labelledby="trial-title" className="mt-6 rounded-3xl border border-emerald-200 bg-gradient-to-br from-white to-emerald-50 p-6 sm:p-8">
