@@ -8,7 +8,6 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useBusinessTrial } from "../components/BusinessTrial";
 import ComparadorPlanes from "./comparador-planes";
-import { deviceLimit } from "@/lib/pos-access";
 import type { BillingInterval, CommercialPlan } from "@/lib/pricing-v1";
 
 type Suscripcion = {
@@ -17,6 +16,8 @@ type Suscripcion = {
   status: string;
   max_users: number;
   max_products: number;
+  max_branches: number;
+  current_branches: number;
   current_users: number;
   current_products: number;
   starts_at: string;
@@ -168,7 +169,7 @@ function PlanContent() {
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
         {notice && <p role="status" className="mt-4 rounded-xl bg-green-50 p-4 text-green-800">{notice}</p>}
 
-        {suscripcion && <p className="mt-4 text-sm text-slate-600">Dispositivos: hasta {deviceLimit(suscripcion.plan_slug)} activos. Para bajar de plan, ajusta primero los recursos a sus límites; no se eliminarán tus datos automáticamente.</p>}
+        {suscripcion && <p className="mt-4 text-sm text-slate-600">Para bajar de plan, ajusta primero usuarios activos, dispositivos, productos y sucursales a los límites del nuevo plan. Desactiva los recursos excedentes y termina las transferencias pendientes. No se eliminarán tus datos automáticamente.</p>}
         {suscripcion ? <PlanActual suscripcion={suscripcion} /> : <p className="mt-8">Este negocio aún no tiene una suscripción.</p>}
 
       </div>
@@ -177,6 +178,12 @@ function PlanContent() {
 }
 function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
   const { endsAt, days } = useBusinessTrial();
+  const [currentDevices, setCurrentDevices] = useState<number | null>(null);
+  useEffect(() => {
+    let mounted = true;
+    supabase.rpc("get_my_device_usage").then(({data,error}) => { if (mounted) setCurrentDevices(error ? null : Number(data)); });
+    return () => { mounted = false; };
+  }, [suscripcion.plan_slug, suscripcion.current_users]);
   function porcentaje(
     actual: number,
     maximo: number
@@ -242,7 +249,7 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
             <div className="flex items-end justify-between gap-4">
               <div>
                 <p className="text-sm font-medium text-slate-500">
-                  Usuarios
+                  Usuarios activos
                 </p>
 
                 <p className="mt-2 text-3xl font-bold text-slate-900">
@@ -292,6 +299,13 @@ function PlanActual({ suscripcion }: { suscripcion: Suscripcion }) {
             </p>
           </div>
 
+          <div className="rounded-3xl border border-slate-200 bg-white p-7">
+            <p className="text-sm font-medium text-slate-500">Dispositivos activos</p>
+            <p className="mt-2 text-3xl font-bold text-slate-900">{currentDevices ?? "—"} <span className="text-lg font-medium text-slate-400">/ {suscripcion.max_users}</span></p>
+            <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-green-600" style={{width: `${porcentaje(currentDevices ?? 0, suscripcion.max_users)}%`}} /></div>
+            <a className="mt-4 inline-block text-sm font-semibold text-emerald-700 underline" href="/dispositivos">Administrar dispositivos</a>
+          </div>
+          {suscripcion.max_branches > 1 && <div className="rounded-3xl border border-slate-200 bg-white p-7"><p className="text-sm font-medium text-slate-500">Sucursales activas</p><p className="mt-2 text-3xl font-bold text-slate-900">{suscripcion.current_branches} <span className="text-lg font-medium text-slate-400">/ {suscripcion.max_branches}</span></p><div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-green-600" style={{width:`${porcentaje(suscripcion.current_branches,suscripcion.max_branches)}%`}} /></div><a className="mt-4 inline-block text-sm font-semibold text-emerald-700 underline" href="/sucursales">Administrar sucursales</a></div>}
           {/* PRODUCTOS */}
 
           <div className="rounded-3xl border border-slate-200 bg-white p-7">

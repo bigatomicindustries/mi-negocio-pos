@@ -38,6 +38,8 @@ try {
   await context.addInitScript(({session}) => {
     localStorage.setItem("sb-pos-qa-auth-token",JSON.stringify(session));
   },{session});
+  let fixtureTier = "basic-v1";
+  let fixtureRole = "admin";
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS","content-type":"application/json"};
@@ -46,10 +48,11 @@ try {
     if(path==="/auth/v1/user") return send(user);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
     const list = rows => send(offset>0?[]:rows);
-    if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:"admin",active:true,business_id:business});
+    if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:fixtureRole,active:true,business_id:business});
     if(path==="/rest/v1/businesses") return send({id:business,name:"QA business",slug:"qa",active:true});
     if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
+    if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
@@ -74,6 +77,24 @@ try {
     }
     return send({message:"Unexpected mocked API path: "+path},404);
   });
+  // Assert actual settings and sidebar visibility for each tier and role.
+  const accessPage=await context.newPage();
+  await accessPage.setViewportSize({width:1280,height:900});
+  for (const [tier,role,employees,branches,settings] of [["basic-v1","admin",false,false,true],["pro-v1","admin",true,false,true],["business-v1","admin",true,true,true],["business-v1","manager",false,false,true],["business-v1","cashier",false,false,false]]) {
+    fixtureTier=tier; fixtureRole=role;
+    await accessPage.goto(base+"/configuracion");
+    if(settings) await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
+    else await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
+    assert.equal(await accessPage.locator('main a[href="/usuarios"]').count()>0,employees);
+    assert.equal(await accessPage.locator('main a[href="/sucursales"]').count()>0,branches);
+    assert.equal(await accessPage.locator('.pos-sidebar a[href="/transferencias"]').count()>0,branches);
+    assert.equal(await accessPage.locator(".pos-branch").count()>0,tier==="business-v1");
+  }
+  fixtureRole="admin"; fixtureTier="basic-v1";
+  await accessPage.goto(base+"/transferencias");
+  await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
+  await accessPage.close();
+  console.log("PASS: plan and role navigation, settings and direct route guards");
   const contactsPage=await context.newPage();
   await contactsPage.setViewportSize({width:390,height:844});
   await contactsPage.goto(base+"/crm?seccion=contactos");

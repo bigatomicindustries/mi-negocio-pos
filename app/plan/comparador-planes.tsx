@@ -96,7 +96,7 @@ export default function ComparadorPlanes({ suscripcion, ventasHabilitadas, obten
           {pruebaDisponible && <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">Te quedan {days} {days === 1 ? "día" : "días"} gratis. Puedes probar cualquier plan sin reiniciar tu prueba ni realizar un pago.</p>}
           {cargandoPrueba && <p className="mt-2 text-sm text-slate-600">Consultando la vigencia de tu prueba…</p>}
           {error ? <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> :
-            contratoVigente ? <p className="mt-2 text-sm text-slate-700">Tu negocio ya tiene un contrato vigente.</p> :
+            contratoVigente ? <p className="mt-2 text-sm text-slate-700">Tu negocio ya tiene un contrato vigente. Para reducir un plan contratado, primero ajusta los recursos activos y solicita el cambio de suscripción; no se eliminará información.</p> :
             !pruebaDisponible && !cargandoPrueba && !ventasHabilitadas && <p className="mt-2 text-sm text-slate-700">La contratación está temporalmente deshabilitada.</p>}
         </header>
         <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">

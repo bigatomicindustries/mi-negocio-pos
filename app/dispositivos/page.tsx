@@ -7,7 +7,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { deviceLimit } from "@/lib/pos-access";
 
 type Dispositivo = {
   id: string;
@@ -22,8 +21,8 @@ type Dispositivo = {
 };
 
 export default function DispositivosPage() {
-  const { perfil, sucursales, sucursalActiva, planSlug, canAccessModule } = useAuth();
-  const limite = deviceLimit(planSlug);
+  const { perfil, sucursales, sucursalActiva, planMaxUsers, canAccessModule } = useAuth();
+  const limite = planMaxUsers ?? 0;
   const multisucursal = canAccessModule("branchSelector");
   const router = useRouter();
 
@@ -41,6 +40,7 @@ export default function DispositivosPage() {
   const [cargandoDispositivos, setCargandoDispositivos] =
     useState(false);
   const [errorDispositivos, setErrorDispositivos] = useState("");
+  const [revocandoId, setRevocandoId] = useState<string | null>(null);
 const [generandoCodigoId, setGenerandoCodigoId] =
   useState<string | null>(null);
 
@@ -200,6 +200,23 @@ useEffect(() => {
     setGenerandoCodigoId(null);
   }
 }
+
+  async function desvincularDispositivo(device: Dispositivo) {
+    if (revocandoId || !window.confirm(`¿Desvincular ${device.name}? Sincroniza primero sus operaciones pendientes. Se conservará su historial y se liberará un lugar del plan. Si el equipo está desconectado, su autorización local puede seguir vigente hasta que expire o vuelva a conectarse.`)) return;
+    setRevocandoId(device.id);
+    setErrorDispositivos("");
+    try {
+      const { error } = await supabase.rpc("revoke_pos_device", { p_device_id: device.id });
+      if (error) throw error;
+      setCodigoVinculacion(null);
+      setCodigoDispositivoId(null);
+      setExpiracionCodigo(null);
+      await cargarDispositivos();
+    } catch (error) {
+      const message = error && typeof error === "object" && "message" in error ? String(error.message) : "No se pudo desvincular el dispositivo.";
+      setErrorDispositivos(message);
+    } finally { setRevocandoId(null); }
+  }
 
   async function registrarDispositivo() {
     if (registrandoDispositivo || alLimite) return;
@@ -654,11 +671,8 @@ useEffect(() => {
     ? "Generando..."
     : "Generar código"}
 </button>
-  ) : (
-    <span className="text-xs text-slate-400">
-      No disponible
-    </span>
-  )}
+  ) : null}
+  {dispositivo.status === "active" ? <button type="button" disabled={revocandoId !== null || generandoCodigoId !== null} onClick={() => void desvincularDispositivo(dispositivo)} className="ml-2 rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">{revocandoId === dispositivo.id ? "Desvinculando…" : "Desvincular"}</button> : <span className="text-xs text-slate-400">Desvinculado</span>}
 </td>
                     </tr>
                   );

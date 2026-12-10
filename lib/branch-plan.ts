@@ -1,3 +1,2 @@
-export function isBusinessPlan(slug?: string) {
-  return slug === "business" || slug === "business-v1";
-}
+import { planTier } from "./pos-access";
+export function isBusinessPlan(slug?: string) { return planTier(slug) === "business"; }

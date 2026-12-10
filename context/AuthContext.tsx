@@ -42,6 +42,7 @@ export type Sucursal = {
 
 type AuthContextType = {
   planSlug: string | null;
+  planMaxUsers: number | null;
   canAccessModule: (module: PosModule) => boolean;
   refreshPlan: () => Promise<void>;
   user: User | null;
@@ -79,11 +80,16 @@ export function AuthProvider({
   children: ReactNode;
 }) {
   const [planSlug, setPlanSlug] = useState<string | null>(null);
+  const [planMaxUsers, setPlanMaxUsers] = useState<number | null>(null);
   const planRequest = useRef(0);
   async function refreshPlan() {
     const request = ++planRequest.current;
     const { data, error } = await supabase.rpc("get_my_subscription");
-    if (request === planRequest.current) setPlanSlug(error ? null : data?.[0]?.plan_slug ?? null);
+    if (request === planRequest.current) {
+      const row = error ? null : data?.[0];
+      setPlanSlug(row?.plan_slug ?? null);
+      setPlanMaxUsers(typeof row?.max_users === "number" ? row.max_users : null);
+    }
   }
   const [user, setUser] =
     useState<User | null>(null);
@@ -135,6 +141,7 @@ const [
 function limpiarEstado() {
   ++planRequest.current;
   setPlanSlug(null);
+  setPlanMaxUsers(null);
   setUser(null);
   setPerfil(null);
   setNegocio(null);
@@ -518,7 +525,7 @@ useEffect(() => {
     )
     .subscribe();
 
-  const onFocus = () => { void refreshPlan(); void revalidarPuedeOperar(); };
+  const onFocus = () => { void refreshPlan(); void revalidarPuedeOperar(); void cargarSucursales(negocio.id); };
   window.addEventListener("focus", onFocus);
   window.addEventListener("pos-plan-changed", onFocus);
   return () => {
@@ -554,6 +561,7 @@ return (
 <AuthContext.Provider
   value={{
     planSlug,
+    planMaxUsers,
     canAccessModule: module => canAccess(module, planSlug, perfil?.role),
     refreshPlan,
     user,
