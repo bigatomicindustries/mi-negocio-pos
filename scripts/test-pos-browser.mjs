@@ -22,6 +22,8 @@ const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCE
 const cancellations = [];
 const purchaseAttempts=[];const purchaseReceipts=new Map();
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
+const catalogRequests=[];let saleStock=2;
+const extraProducts=Array.from({length:55},(_,i)=>({stock:3,minimum_stock:0,product:{id:"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"ZZ extra "+String(i+1).padStart(2,"0"),barcode:String(100000000000+i),sale_price:15,sale_unit:"piece"}}));
 const confirmedSaleId="10000000-0000-4000-8000-000000000091";
 const confirmedItemId="10000000-0000-4000-8000-000000000092";
 const savedLine={id:confirmedItemId,name:"QA product",product_id:product,quantity:1,unit_price:15,unit_cost:5,subtotal:15,sale_unit:"piece"};
@@ -78,7 +80,25 @@ try {
     if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
-    if(path==="/rest/v1/branch_inventory") return list([{stock:2,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}}]);
+    if(path==="/rest/v1/branch_inventory") {
+      const row={stock:saleStock,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}};
+      if(url.searchParams.get("select")?.includes("minimum_stock") && url.searchParams.get("select")?.includes("sale_unit")){
+        const ids=url.searchParams.get("product_id");
+        const filter=url.searchParams.get("product.or");
+        const exact=url.searchParams.get("product.barcode");
+        const limit=Number(url.searchParams.get("limit") || 0);
+        catalogRequests.push({ids,filter,exact,offset,limit,branch:url.searchParams.get("branch_id")});
+        let rows=[row,...extraProducts];
+        if(ids)rows=rows.filter(r=>ids.includes(r.product.id));
+        if(exact)rows=rows.filter(r=>"eq."+r.product.barcode===exact);
+        if(filter){
+          const pattern=filter.match(/name\.ilike\."%([^"]*)%"/)?.[1]?.toLowerCase() ?? "";
+          rows=rows.filter(r=>r.product.name.toLowerCase().includes(pattern)||r.product.barcode?.includes(pattern));
+        }
+        return send(limit?rows.slice(offset,offset+limit):rows.slice(offset));
+      }
+      return list([row]);
+    }
     if(path==="/rest/v1/business_payment_settings") return send({bank_name:null,account_holder:null,clabe:null,account_number:null,transfer_enabled:false});
     if(path==="/rest/v1/rpc/quote_pos_sale"){
       const q=req.postDataJSON();
@@ -87,7 +107,7 @@ try {
       return send({subtotal:total,total,discount:0,promotions:[],lines});
     }
     if(path==="/rest/v1/rpc/create_pos_sale_with_promotions"){
-      const q=req.postDataJSON();saleAttempts.push(q);
+      const q=req.postDataJSON();saleAttempts.push(q);saleStock=1;
       return send({sale_id:confirmedSaleId,number:"QA-CHECKOUT",created_at:"2026-12-10T12:00:00Z",total:15,subtotal:15,discount:0,paid_amount:q.p_paid_amount,change_due:5,payment_method:q.p_payment_method,promotions:[],lines:[{product_id:product,quantity:1}]});
     }
     if(path==="/rest/v1/sale_items")return list([{...savedLine,sale_id:confirmedSaleId}]);
@@ -228,7 +248,24 @@ try {
   await launcher.click();
   await salePage.waitForURL("**/ventas");
   assert.equal(await quickSale.count(),0);
+  await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  const pagination=salePage.getByRole("navigation",{name:"Paginación del catálogo"});
+  await pagination.getByRole("button",{name:"Siguiente"}).click();
+  await salePage.getByText("6 productos en esta página",{exact:true}).waitFor();
+  assert.ok(await salePage.getByText("ZZ extra 55",{exact:true}).isVisible());
+  await pagination.getByRole("button",{name:"Anterior"}).click();
+  await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  const searchCatalog=salePage.getByRole("textbox",{name:"Buscar por nombre o código de barras"});
+  await searchCatalog.fill("ZZ extra 55");
+  await salePage.getByText("1 productos en esta página",{exact:true}).waitFor();
+  assert.ok(await salePage.getByText("ZZ extra 55",{exact:true}).isVisible());
+  assert.ok(catalogRequests.some(r=>r.filter?.includes("ZZ extra 55")&&r.offset===0&&r.limit===51));
+  await searchCatalog.fill("");
+  await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  assert.ok(catalogRequests.some(r=>r.offset===50&&r.limit===51));
+  assert.ok(catalogRequests.filter(r=>!r.ids&&!r.exact).every(r=>r.limit===51&&r.branch==="eq."+branch));
   await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  const requestsBeforeSale=catalogRequests.length;
   const payButton=salePage.locator("aside").getByRole("button",{name:/Cobrar/});
   await payButton.click();
   const payment=salePage.getByRole("dialog",{name:"Cobrar venta",exact:true});
@@ -242,6 +279,11 @@ try {
   assert.deepEqual(saleAttempts[0].p_items,[{product_id:product,quantity:1}]);
   await completed.getByRole("button",{name:"Nueva venta",exact:true}).click();
   await completed.waitFor({state:"detached"});
+  await salePage.getByText("Stock: 1 pieza",{exact:true}).waitFor();
+  const postSaleRequests=catalogRequests.slice(requestsBeforeSale);
+  assert.ok(postSaleRequests.some(r=>r.ids==="in.("+product+")"&&r.branch==="eq."+branch));
+  assert.equal(postSaleRequests.filter(r=>!r.ids).length,0,"checkout must not reload the catalog");
+  console.log("PASS: server-side catalog search, pagination and selective stock refresh");
   console.log("PASS: checkout through separated payment and completed ticket dialogs");
   await salePage.close();
   console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");

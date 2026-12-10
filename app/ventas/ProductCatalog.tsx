@@ -2,9 +2,9 @@
 import BarcodeCamera from "./BarcodeCamera";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "sucursalActiva" | "cameraOpen" | "setCameraOpen" | "scanStatus" | "setScanStatus" | "cart" | "loading" | "error" | "search" | "setSearch" | "productosFiltrados" | "procesarEscaneo" | "agregarProducto" | "formatoDinero">;
+type Props = Pick<SalesController, "sucursalActiva" | "cameraOpen" | "setCameraOpen" | "scanStatus" | "setScanStatus" | "cart" | "loading" | "error" | "catalogWarning" | "catalogPage" | "catalogHasMore" | "previousCatalogPage" | "nextCatalogPage" | "retryCatalog" | "search" | "setSearch" | "productosFiltrados" | "procesarEscaneo" | "agregarProducto" | "formatoDinero">;
 
-export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, loading, error, search, setSearch, productosFiltrados, procesarEscaneo, agregarProducto, formatoDinero }: Props) {
+export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, productosFiltrados, procesarEscaneo, agregarProducto, formatoDinero }: Props) {
   return (
           <section>
 
@@ -15,6 +15,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                 type="text"
                 aria-label="Buscar por nombre o código de barras"
                 placeholder="Buscar por nombre o código de barras…"
+                maxLength={160}
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setScanStatus(""); }}
                 className="min-w-0 flex-1 rounded-xl bg-transparent px-4 py-3 outline-none"
@@ -40,9 +41,12 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
 
             {error && (
               <div className="mt-6 rounded-xl bg-red-50 p-4 text-red-700">
-                Error de Supabase: {error}
+                {error}
+                <button type="button" onClick={retryCatalog} className="ml-2 underline font-medium">Reintentar</button>
               </div>
             )}
+
+            {catalogWarning && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{catalogWarning}</p>}
 
             {/* CARGANDO */}
 
@@ -60,7 +64,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                   </h2>
 
                   <span className="text-sm text-slate-500">
-                    {productosFiltrados.length} productos
+                    {productosFiltrados.length} productos en esta página
                   </span>
                 </div>
 
@@ -138,6 +142,11 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                     })}
                   </div>
                 )}
+                {(catalogPage > 0 || catalogHasMore) && <nav aria-label="Paginación del catálogo" className="mt-5 flex items-center justify-between gap-2">
+                  <button type="button" disabled={catalogPage === 0} onClick={previousCatalogPage} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-40">Anterior</button>
+                  <span className="text-sm text-slate-500">Página {catalogPage + 1}</span>
+                  <button type="button" disabled={!catalogHasMore} onClick={nextCatalogPage} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-40">Siguiente</button>
+                </nav>}
               </>
             )}
           </section>
