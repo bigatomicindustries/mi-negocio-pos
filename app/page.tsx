@@ -52,7 +52,17 @@ type SesionCaja = {
   status: "open" | "closed";
 };
 
-type Dashboard = { day:string; timezone:string; sales_count:number; income:number; average_ticket:number; gross_profit:number|null; recent_sales:Venta[]; inventory_count:number; low_stock_count:number; low_stock:Producto[]; branch_alerts:{id:string;name:string;cantidad:number}[]; cash:SesionCaja|null; cash_sales_count:number; cash_expected:number; branch_cash:{branch_id:string;name:string;session:SesionCaja|null}[] };
+type Dashboard = { day:string; timezone:string; sales_count:number; income:number; gross_sales:number; discounts:number; sales_after_discounts:number; refunds:number; return_count:number; net_sales:number; sales_cost:number|null; returned_cost:number|null; net_cost:number|null; sales_reconciliation_difference:number; average_ticket:number; gross_profit:number|null; recent_sales:Venta[]; inventory_count:number; low_stock_count:number; low_stock:Producto[]; branch_alerts:{id:string;name:string;cantidad:number}[]; cash:SesionCaja|null; cash_sales_count:number; cash_expected:number; branch_cash:{branch_id:string;name:string;session:SesionCaja|null}[] };
+
+function FinancialMetric({label,value,money=false,emphasis=false,detail}:{label:string;value:number|null|undefined;money?:boolean;emphasis?:boolean;detail:string}){
+  const available=typeof value==="number"&&Number.isFinite(value);
+  const amount=available?(money?new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(value):new Intl.NumberFormat("es-MX").format(value)):"—";
+  return <div className="rounded-2xl border border-slate-200 bg-white p-5" role="group" aria-label={label}>
+    <p className="text-sm font-medium text-slate-500">{label}</p>
+    <p data-amount-sign={available?Math.sign(value):undefined} className={`mt-2 break-words text-2xl font-semibold tabular-nums ${emphasis&&available?(value>=0?"text-green-600":"text-red-600"):"text-slate-900"}`}>{amount}</p>
+    <p className="mt-2 text-xs leading-relaxed text-slate-500">{detail}</p>
+  </div>;
+}
 
 export default function Home() {
 const {
@@ -99,9 +109,6 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   const cajasAbiertas=cajasSucursales.filter(item=>item.session!==null).length;
   const cajasCerradas=cajasSucursales.length-cajasAbiertas;
   const alertasPorSucursal=current?.branch_alerts??[];
-  const ingresos=current?.income??0;
-  const utilidadBruta=current?.gross_profit??0;
-  const ticketPromedio=current?.average_ticket??0;
   const efectivoEsperadoCaja=current?.cash_expected??0;
   const timezone=current?.timezone??"America/Mexico_City";
 
@@ -236,60 +243,32 @@ const [ventaSeleccionada, setVentaSeleccionada] =
           </div>
         )}
 
-        {/* MÉTRICAS */}
-
-        <div className="pos-metrics mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Ventas de hoy
-            </p>
-
-            <p className="mt-2 text-3xl font-semibold text-slate-900">
-              {current?.sales_count ?? "—"}
-            </p>
+        {/* MÉTRICAS FINANCIERAS */}
+        <section aria-label="Indicadores financieros de hoy" className="mt-10">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Resumen financiero de hoy</h2>
+            {puedeAdministrar&&<Link href="/reportes" className="text-sm font-semibold text-green-700 hover:underline">Ver reportes completos</Link>}
           </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Ingresos antes de devoluciones
-            </p>
-
-            <p className="mt-2 text-3xl font-semibold text-slate-900">
-              {current ? formatoDinero(ingresos) : "—"}
-            </p>
+          <div className="pos-metrics grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <FinancialMetric label="Ventas netas" value={current?.net_sales} money emphasis detail="Ventas después de descuentos y devoluciones."/>
+            {puedeAdministrar&&<FinancialMetric label="Utilidad bruta" value={current?.gross_profit} money emphasis detail="Ventas netas menos costo neto."/>}
+            <FinancialMetric label="Ventas de hoy" value={current?.sales_count} detail="Tickets registrados."/>
+            <FinancialMetric label="Ticket promedio" value={current?.average_ticket} money detail="Por ticket, después de descuentos y antes de devoluciones."/>
           </div>
-
-{puedeAdministrar && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Utilidad bruta
-            </p>
-
-            <p
-              data-amount-sign={Math.sign(utilidadBruta)}
-              className={`mt-2 text-3xl font-semibold ${
-                utilidadBruta >= 0
-                  ? "text-green-600"
-                  : "text-red-600"
-              }`}
-            >
-              {current ? formatoDinero(utilidadBruta) : "—"}
-            </p>
-  </div>
-)}
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Ticket promedio
-            </p>
-
-            <p className="mt-2 text-3xl font-semibold text-slate-900">
-              {current ? formatoDinero(ticketPromedio) : "—"}
-            </p>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <FinancialMetric label="Ventas brutas" value={current?.gross_sales} money detail="Importe antes de descuentos."/>
+            <FinancialMetric label="Descuentos" value={current?.discounts} money detail="Descuentos aplicados a ventas."/>
+            <FinancialMetric label="Ventas después de descuentos" value={current?.sales_after_discounts} money detail="Antes de devoluciones."/>
+            <FinancialMetric label="Devoluciones" value={current?.refunds} money detail={current?String(current.return_count)+" devolución(es) de clientes registradas hoy.":"Importe devuelto a clientes."}/>
+            {puedeAdministrar&&<>
+              <FinancialMetric label="Costo de productos vendidos" value={current?.sales_cost} money detail="Costo histórico de las partidas vendidas hoy."/>
+              <FinancialMetric label="Costo recuperado por devoluciones" value={current?.returned_cost} money detail="Costo histórico de las partidas devueltas hoy."/>
+              <FinancialMetric label="Costo neto de ventas" value={current?.net_cost} money detail="Costo vendido menos costo recuperado."/>
+            </>}
           </div>
-
-        </div>
+          {current&&current.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {formatoDinero(current.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">Las devoluciones se reconocen en la fecha del reembolso, incluso si la venta ocurrió otro día. La utilidad bruta no descuenta gastos operativos, impuestos ni comisiones. El saldo de caja se calcula por separado.</p>
+        </section>
 
 {/* ACCIONES RÁPIDAS */}
 
