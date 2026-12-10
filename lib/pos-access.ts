@@ -17,6 +17,7 @@ const rules = {
   employees: { roles: ["admin"], tiers: ["pro", "business"] },
   transfers: { roles: ["admin"], tiers: ["business"] },
   devices: { roles: ["admin"] },
+  integrations: { roles: ["admin"] },
   plan: { roles: ["admin"] },
   settings: { roles: ["admin", "manager"] },
   payments: { roles: ["admin", "manager"] },
@@ -34,7 +35,7 @@ const routes: readonly [string, PosModule][] = [
   ["/configuracion/pagos", "payments"], ["/configuracion/tickets", "receipts"],
   ["/configuracion", "settings"], ["/sucursales", "branches"], ["/usuarios", "employees"],
   ["/transferencias", "transfers"], ["/dispositivos", "devices"], ["/plan", "plan"],
-  ["/compras", "purchases"], ["/promociones", "promotions"],
+  ["/integraciones", "integrations"], ["/compras", "purchases"], ["/promociones", "promotions"],
 ];
 export function moduleForPath(pathname: string): PosModule | undefined {
   return routes.find(([path]) => pathname === path || pathname.startsWith(path + "/"))?.[1];

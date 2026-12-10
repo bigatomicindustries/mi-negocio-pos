@@ -15,6 +15,7 @@ const icons = {
   device:"M6 2h12v20H6zM10 18h4",
   plan:"M3 5h18v14H3zM3 10h18M7 15h4",
   receipt:"M5 3l2 2 3-2 2 2 2-2 3 2 2-2v18l-2-2-3 2-2-2-2 2-3-2-2 2zM9 9h6M9 13h6",
+  point:"M3 5h18v14H3zM3 10h18M7 15h3M14 15h3",
   bank:"M3 9h18L12 3 3 9ZM5 11v7m5-7v7m4-7v7m5-7v7M3 21h18"
 } as const;
 function Icon({name}:{name:keyof typeof icons}) {
@@ -66,6 +67,7 @@ export default function ConfiguracionPage() {
         <div className={settingsGrid}>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={() => {setPaymentNotice("");setPaymentsOpen(true);}}><CardBody icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/></button>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={()=>{setPaymentNotice("");setReceiptOpen(true);}}><CardBody icon="receipt" title="Tickets de venta" description="Personaliza la información y el formato de impresión de tus tickets."/></button>
+          {canAccessModule("integrations") && <SettingsCard href="/integraciones" icon="point" title="Mercado Pago Point" description="Conecta tu cuenta y vincula terminales de cobro por sucursal."/>}
         </div>
       </section>
       <section aria-labelledby="settings-appearance">

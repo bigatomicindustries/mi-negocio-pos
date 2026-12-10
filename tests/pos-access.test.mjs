@@ -25,3 +25,12 @@ test("plan and roles intersect, unknown plan fails closed for restricted feature
   assert.equal(moduleForPath("/configuracion/pagos"),"payments");
   assert.equal(moduleForPath("/crm"),undefined);
 });
+
+test("Mercado Pago integrations are restricted to administrators on every plan", () => {
+  for (const tier of ["basic","pro","business"]) {
+    assert.equal(canAccess("integrations",tier,"admin"),true);
+    assert.equal(canAccess("integrations",tier,"manager"),false);
+    assert.equal(canAccess("integrations",tier,"cashier"),false);
+  }
+  assert.equal(moduleForPath("/integraciones"),"integrations");
+});
