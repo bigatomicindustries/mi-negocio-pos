@@ -1,6 +1,7 @@
 "use client";
 
 import ActionIcon from "@/components/ActionIcon";
+import PointSandbox from "./PointSandbox";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -569,6 +570,7 @@ export default function IntegracionesPage() {
             )}
           </div>
         </div>
+        <PointSandbox key={negocio?.id} />
       </div>
     </main>
   );
