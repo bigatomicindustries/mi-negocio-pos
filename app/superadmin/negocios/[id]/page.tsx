@@ -100,6 +100,39 @@ const [timezoneSeleccionado, setTimezoneSeleccionado] =
   useState(false);
 
   const id = params.id as string;
+  const [correoNegocio, setCorreoNegocio] = useState<{
+    businessId: string;
+    email: string | null;
+    source: "business" | "admin" | null;
+    error?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (cargandoAuth || !esPlatformAdmin || !id) return;
+    const controller = new AbortController();
+    async function cargarCorreo() {
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (error || !session?.access_token) throw new Error("Sesión no disponible");
+        const response = await fetch("/api/superadmin/business-email?businessId=" + encodeURIComponent(id), {
+          headers: { Authorization: "Bearer " + session.access_token },
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (!response.ok) throw new Error("Correo no disponible");
+        const result = await response.json();
+        if (!controller.signal.aborted) setCorreoNegocio({
+          businessId: id,
+          email: typeof result.email === "string" ? result.email : null,
+          source: result.source === "business" || result.source === "admin" ? result.source : null,
+        });
+      } catch {
+        if (!controller.signal.aborted) setCorreoNegocio({ businessId: id, email: null, source: null, error: true });
+      }
+    }
+    void cargarCorreo();
+    return () => controller.abort();
+  }, [id, cargandoAuth, esPlatformAdmin]);
 
   async function guardarTimezone() {
   if (!timezoneSeleccionado) return;
@@ -441,6 +474,18 @@ setPlanes(
             <p className="mt-2 text-sm text-slate-500">
               {negocio.slug}
             </p>
+            <div className="mt-2 flex min-w-0 items-start gap-2 text-sm">
+              <svg aria-hidden="true" className="mt-0.5 shrink-0 text-slate-500" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+              <div className="min-w-0">
+                {correoNegocio?.businessId !== id ? <span className="text-slate-500">Consultando correo…</span>
+                : correoNegocio.error ? <span className="text-slate-500">No se pudo consultar el correo</span>
+                : correoNegocio.email ? <>
+                    <span className="mr-2 text-slate-500">{correoNegocio.source === "admin" ? "Correo del administrador:" : "Correo del negocio:"}</span>
+                    <a className="break-all font-medium text-emerald-700 hover:underline" href={"mailto:" + correoNegocio.email}>{correoNegocio.email}</a>
+                  </>
+                : <span className="text-slate-500">Correo no registrado</span>}
+              </div>
+            </div>
           </div>
 
           <span
