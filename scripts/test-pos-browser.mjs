@@ -22,6 +22,7 @@ const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCE
 const cancellations = [];
 const purchaseAttempts=[];const purchaseReceipts=new Map();
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
+const recoveryJournal=new Map(); let loseSaleResponse=false;
 const catalogRequests=[];let saleStock=2;
 const extraProducts=Array.from({length:55},(_,i)=>({stock:3,minimum_stock:0,product:{id:"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"ZZ extra "+String(i+1).padStart(2,"0"),barcode:String(100000000000+i),sale_price:15,sale_unit:"piece"}}));
 const confirmedSaleId="10000000-0000-4000-8000-000000000091";
@@ -106,9 +107,28 @@ try {
       const total=lines.reduce((sum,i)=>sum+i.subtotal,0);
       return send({subtotal:total,total,discount:0,promotions:[],lines});
     }
-    if(path==="/rest/v1/rpc/create_pos_sale_with_promotions"){
-      const q=req.postDataJSON();saleAttempts.push(q);saleStock=1;
-      return send({sale_id:confirmedSaleId,number:"QA-CHECKOUT",created_at:"2026-12-10T12:00:00Z",total:15,subtotal:15,discount:0,paid_amount:q.p_paid_amount,change_due:5,payment_method:q.p_payment_method,promotions:[],lines:[{product_id:product,quantity:1}]});
+    if(path==="/rest/v1/rpc/list_recoverable_web_sales") {
+      return send([...recoveryJournal.values()].filter(r=>!r.ack).map(r=>({operation_id:r.args.p_client_operation_id,user_id:actor,cashier:"QA admin",status:r.status,created_at:"2026-12-10T12:00:00Z",total:r.args.p_expected_total,payment_method:r.args.p_payment_method,sale_number:r.response?.number??null,message:null,own:true,args:r.args})));
+    }
+    if(path==="/rest/v1/rpc/prepare_recoverable_web_sale"){
+      const q=req.postDataJSON().p_args;
+      if(!recoveryJournal.has(q.p_client_operation_id))recoveryJournal.set(q.p_client_operation_id,{args:q,status:"pending"});
+      return send({args:q,status:recoveryJournal.get(q.p_client_operation_id).status});
+    }
+    if(path==="/rest/v1/rpc/confirm_recoverable_web_sale"){
+      const r=recoveryJournal.get(req.postDataJSON().p_operation_id);
+      if(!r)throw Error("missing durable operation");
+      if(r.status==="pending"){
+        const q=r.args;saleAttempts.push(q);saleStock--;
+        r.response={sale_id:confirmedSaleId,number:"QA-CHECKOUT",created_at:"2026-12-10T12:00:00Z",total:15,subtotal:15,discount:0,paid_amount:q.p_paid_amount,change_due:5,payment_method:q.p_payment_method,promotions:[],lines:[{product_id:product,quantity:1}]};
+        r.status="committed";
+        if(loseSaleResponse){loseSaleResponse=false;return route.abort("failed");}
+      }
+      return send({status:r.status,response:r.response});
+    }
+    if(path==="/rest/v1/rpc/acknowledge_recoverable_web_sale"){
+      recoveryJournal.get(req.postDataJSON().p_operation_id).ack=true;
+      return send(true);
     }
     if(path==="/rest/v1/sale_items")return list([{...savedLine,sale_id:confirmedSaleId}]);
     if(path==="/rest/v1/rpc/get_pos_sale_items"){
@@ -285,6 +305,24 @@ try {
   assert.equal(postSaleRequests.filter(r=>!r.ids).length,0,"checkout must not reload the catalog");
   console.log("PASS: server-side catalog search, pagination and selective stock refresh");
   console.log("PASS: checkout through separated payment and completed ticket dialogs");
+  // Lose the response after the server commits, then erase the browser backup.
+  loseSaleResponse=true;
+  await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await payButton.click();
+  await payment.getByPlaceholder("0.00").fill("20");
+  salePage.on("dialog",dialog=>dialog.accept());
+  await payment.getByRole("button",{name:"Confirmar cobro",exact:true}).click();
+  const pendingDialog=salePage.getByRole("alertdialog",{name:"Venta por confirmar"});
+  await pendingDialog.getByRole("button",{name:"Recuperar ticket"}).waitFor();
+  assert.equal(saleAttempts.length,2);
+  const recoveryId=saleAttempts.at(-1).p_client_operation_id;
+  await salePage.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith("pos:web-sale:"))localStorage.removeItem(k);});
+  await salePage.reload();
+  await pendingDialog.getByRole("button",{name:"Recuperar ticket"}).click();
+  await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
+  assert.equal(saleAttempts.length,2,"server recovery must not execute a second sale");
+  assert.equal(recoveryJournal.get(recoveryId).ack,true);
+  console.log("PASS: lost sale response, cleared local storage, server UUID recovery and one commit");
   await salePage.close();
   console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");
   const historyPage=await context.newPage();
