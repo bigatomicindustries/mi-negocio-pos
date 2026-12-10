@@ -82,6 +82,7 @@ export function AuthProvider({
   const [planSlug, setPlanSlug] = useState<string | null>(null);
   const [planMaxUsers, setPlanMaxUsers] = useState<number | null>(null);
   const planRequest = useRef(0);
+  const branchRequest = useRef(0);
   async function refreshPlan() {
     const request = ++planRequest.current;
     const { data, error } = await supabase.rpc("get_my_subscription");
@@ -140,6 +141,7 @@ const [
 
 function limpiarEstado() {
   ++planRequest.current;
+  ++branchRequest.current;
   setPlanSlug(null);
   setPlanMaxUsers(null);
   setUser(null);
@@ -156,10 +158,13 @@ function limpiarEstado() {
 }
 
 async function cargarSucursales(
-  businessId: string
+  businessId: string,
+  { background = false }: { background?: boolean } = {}
 ) {
+  const request = ++branchRequest.current;
   try {
-    setCargandoSucursales(true);
+    // Returning to the POS must not reset the loading state of every module.
+    if (!background) setCargandoSucursales(true);
 
     const {
       data,
@@ -167,6 +172,8 @@ async function cargarSucursales(
     } = await supabase.rpc(
       "get_my_branches"
     );
+
+    if (request !== branchRequest.current) return;
 
     if (error) {
       console.error(
@@ -182,7 +189,16 @@ async function cargarSucursales(
     const disponibles =
       (data ?? []) as Sucursal[];
 
-    setSucursales(disponibles);
+    // Preserve references when the authorized branches have not changed.
+    const sameBranch = (a: Sucursal, b: Sucursal) =>
+      a.id === b.id && a.name === b.name && a.code === b.code &&
+      a.is_main === b.is_main && a.active === b.active;
+    setSucursales(previous =>
+      previous.length === disponibles.length &&
+      previous.every((branch, index) => sameBranch(branch, disponibles[index]))
+        ? previous
+        : disponibles
+    );
 
     if (disponibles.length === 0) {
       setSucursalActiva(null);
@@ -215,13 +231,16 @@ async function cargarSucursales(
       principal ??
       disponibles[0];
 
-    setSucursalActiva(seleccionada);
+    setSucursalActiva(previous =>
+      previous && sameBranch(previous, seleccionada) ? previous : seleccionada
+    );
 
     window.localStorage.setItem(
       storageKey,
       seleccionada.id
     );
   } catch (error) {
+    if (request !== branchRequest.current) return;
     console.error(
       "Error inesperado cargando sucursales:",
       error
@@ -230,7 +249,7 @@ async function cargarSucursales(
     setSucursales([]);
     setSucursalActiva(null);
   } finally {
-    setCargandoSucursales(false);
+    if (request === branchRequest.current) setCargandoSucursales(false);
   }
 }
 
@@ -520,12 +539,12 @@ useEffect(() => {
       () => {
         void revalidarPuedeOperar();
         void refreshPlan();
-        void cargarSucursales(negocio.id);
+        void cargarSucursales(negocio.id, { background: true });
       }
     )
     .subscribe();
 
-  const onFocus = () => { void refreshPlan(); void revalidarPuedeOperar(); void cargarSucursales(negocio.id); };
+  const onFocus = () => { void refreshPlan(); void revalidarPuedeOperar(); void cargarSucursales(negocio.id, { background: true }); };
   window.addEventListener("focus", onFocus);
   window.addEventListener("pos-plan-changed", onFocus);
   return () => {
