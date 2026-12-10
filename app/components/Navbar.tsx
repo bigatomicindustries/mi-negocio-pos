@@ -164,6 +164,7 @@ export default function Navbar() {
       { href: "/caja", name: "Caja", icon: "wallet" },
       { href: "/historial", name: "Historial de ventas", icon: "history" },
       { href: "/historial-cajas", name: "Historial de cajas", icon: "history" },
+      { href: "/reportes", name: "Reportes", icon: "budget", visible: canAccessModule("reports") },
     ] },
     { name: "Operación", items: [
       { href: "/inventario", name: "Inventario", icon: "box" },

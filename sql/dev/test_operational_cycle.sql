@@ -233,6 +233,33 @@ BEGIN
   ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=88, 'final stock and rollback of closed refund';
   ASSERT (SELECT count(*) FROM public.sale_returns WHERE business_id=b)=1, 'closed refund header rolled back';
   ASSERT (SELECT count(*) FROM public.sales WHERE business_id=b)=2, 'final sale count';
+  SET LOCAL ROLE authenticated;
+  DECLARE
+    report jsonb;
+    day date := (now() AT TIME ZONE 'America/Mexico_City')::date;
+  BEGIN
+    report := public.get_pos_reports(day,day,br);
+    ASSERT (report->'summary'->>'net')::numeric=135, 'reports net';
+    ASSERT (report->'summary'->>'cost')::numeric=45, 'reports historical cost';
+    ASSERT (report->'summary'->>'gross_profit')::numeric=90, 'reports gross profit';
+    ASSERT (report->'summary'->>'inventory_value')::numeric=440, 'reports inventory value';
+    ASSERT (report->'summary'->>'return_count')::int=1, 'reports returns';
+    ASSERT (report->'cash'->>'net_cash')::numeric=-355, 'reports cash flow without opening fund';
+    ASSERT (report->'cash'->>'card_net')::numeric=15, 'reports card';
+    ASSERT jsonb_array_length(report->'hourly')=24, 'reports hours';
+    ASSERT jsonb_array_length(report->'branches')=1, 'reports branch filter';
+    BEGIN
+      PERFORM public.get_pos_reports(day,day,other_br);
+      RAISE EXCEPTION 'foreign branch accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+    PERFORM set_config('request.jwt.claim.sub',cashier::text,true);
+    PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+    BEGIN
+      PERFORM public.get_pos_reports(day,day,br);
+      RAISE EXCEPTION 'cashier accepted' USING ERRCODE='XX000';
+    EXCEPTION WHEN insufficient_privilege THEN NULL; END;
+  END;
+  RESET ROLE;
   RAISE NOTICE 'Operational suite passed: sales, purchases, returns, cash and permissions';
 END;
 $test$;

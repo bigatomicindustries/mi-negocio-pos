@@ -58,6 +58,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208221459_restrict_purchase_rpc_to_authenticated.sql
           psql -X -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS pos_private; REVOKE ALL ON SCHEMA pos_private FROM PUBLIC; GRANT SELECT ON public.profiles TO authenticated;"
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261209182807_pos_receipt_settings.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210211000_pos_reports.sql
       - name: Real SQL integration tests
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
