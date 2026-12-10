@@ -2,7 +2,6 @@
 
 import ActionIcon from "@/components/ActionIcon";
 import Link from "next/link";
-import PointSandbox from "./PointSandbox";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -598,7 +597,6 @@ export default function IntegracionesPage() {
             )}
           </div>
         </div>
-        <details className="mt-6"><summary className="cursor-pointer text-sm text-slate-600">Herramientas de pruebas (opcional)</summary><PointSandbox key={negocio?.id} /></details>
       </div>
     </main>
   );
