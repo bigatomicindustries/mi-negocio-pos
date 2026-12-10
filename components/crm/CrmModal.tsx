@@ -13,6 +13,7 @@ type CrmModalProps = {
   closeLabel?: string;
   actions?: ReactNode;
   afterCloseActions?: ReactNode;
+  footer?: ReactNode;
   alert?: ReactNode;
   busy?: boolean;
   size?: "sm" | "md" | "lg" | "drawer";
@@ -27,7 +28,7 @@ const focusableSelector =
  * limita el foco al diálogo y evita el desplazamiento del fondo.
  */
 export default function CrmModal({
-  open, title, titleActions, description, children, onClose, closeLabel = "Cerrar", actions, afterCloseActions, alert, busy = false, size = "md", backdropDismiss,
+  open, title, titleActions, description, children, onClose, closeLabel = "Cerrar", actions, afterCloseActions, footer, alert, busy = false, size = "md", backdropDismiss,
 }: CrmModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLElement>(null);
@@ -164,6 +165,7 @@ export default function CrmModal({
           : "px-5 py-5 sm:px-7 sm:py-6")}>
           {children}
         </div>
+        {footer && <footer className="shrink-0 border-t border-slate-200 bg-white px-5 py-3 sm:px-7 sm:py-4" style={{paddingBottom:"max(0.75rem, env(safe-area-inset-bottom, 0px))"}}>{footer}</footer>}
       </section>
     </div>,
     document.body
