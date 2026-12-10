@@ -10,7 +10,7 @@ export async function cargarInventario(branchId:string,puedeAdministrar:boolean)
   if(error)throw error;
   if(resumenError)throw resumenError;
   if(!resumen||typeof resumen!=="object")throw new Error("Resumen de inventario inválido");
-  const productos:Producto[]=(data??[]).map(row=>({...row,stock:Number(row.stock),minimum_stock:Number(row.minimum_stock),sale_price:Number(row.sale_price),cost_price:puedeAdministrar?Number(row.cost_price):0,sale_unit:row.sale_unit??"piece"}));
+  const productos:Producto[]=((data??[]) as Producto[]).map(row=>({...row,stock:Number(row.stock),minimum_stock:Number(row.minimum_stock),sale_price:Number(row.sale_price),cost_price:puedeAdministrar?Number(row.cost_price):0,sale_unit:row.sale_unit??"piece"}));
   productos.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
   return {productos,resumen};
 }
