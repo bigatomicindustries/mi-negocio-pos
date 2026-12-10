@@ -8,12 +8,27 @@ export const runtime = "nodejs";
 function reply(body: object, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
+export async function GET(request: Request) {
+  if (!sandboxEnabled()) return reply({ available: false });
+  const bearer = request.headers.get("authorization");
+  if (!bearer?.startsWith("Bearer ")) return reply({ available: false });
+  try {
+    const accessToken = bearer.slice(7);
+    const { data: { user } } = await createSupabaseUserClient(accessToken).auth.getUser(accessToken);
+    if (!user) return reply({ available: false });
+    const { data: profile } = await supabaseAdmin.from("profiles").select("business_id,role,active").eq("id", user.id).maybeSingle();
+    const allowed = (process.env.MP_POINT_SANDBOX_BUSINESS_IDS ?? "").split(",").map(s => s.trim());
+    return reply({ available: Boolean(profile?.active && profile.role === "admin" && allowed.includes(profile.business_id)) });
+  } catch { return reply({ available: false }); }
+}
+function sandboxEnabled() {
+  return process.env.MP_POINT_SANDBOX_ENABLED === "true" && Boolean(process.env.MP_POINT_TEST_ACCESS_TOKEN) &&
+    process.env.VERCEL_ENV !== "production" && (process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview");
+}
 export async function POST(request: Request) {
   // No production credentials, merchant OAuth fallback, or client-supplied terminal.
   const token = process.env.MP_POINT_TEST_ACCESS_TOKEN;
-  if (process.env.MP_POINT_SANDBOX_ENABLED !== "true" || !token ||
-      process.env.VERCEL_ENV === "production" ||
-      (process.env.NODE_ENV === "production" && process.env.VERCEL_ENV !== "preview")) {
+  if (!sandboxEnabled() || !token) {
     return reply({ error: "Sandbox oficial no habilitado en este entorno." }, 503);
   }
   const bearer = request.headers.get("authorization");

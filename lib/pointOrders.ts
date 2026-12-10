@@ -1,6 +1,6 @@
 // Pure helpers shared by the Point lab and future production adapter.
 export const VIRTUAL_TERMINAL = "NEWLAND_N950__SBX0000001";
-export const pointScenarios = ["processed", "failed", "canceled", "action_required", "refunded"] as const;
+export const pointScenarios = ["processed", "failed", "canceled", "action_required", "refunded", "expired"] as const;
 export type PointScenario = typeof pointScenarios[number];
 export type PointOrder = { id: string; status: string; statusDetail: string; paymentId: string | null; amount: string };
 export const statusLabels: Record<string, string> = {

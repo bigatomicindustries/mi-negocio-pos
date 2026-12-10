@@ -1,24 +1,38 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { VIRTUAL_TERMINAL, normalizePointAmount, canSimulate, statusLabels, type PointOrder, type PointScenario } from "@/lib/pointOrders";
 
 const scenarios: { value: PointScenario; label: string }[] = [
   { value: "processed", label: "Aprobar" }, { value: "failed", label: "Rechazar" },
   { value: "canceled", label: "Cancelar" }, { value: "action_required", label: "Requiere acción" },
-  { value: "refunded", label: "Reembolsar" }
+  { value: "refunded", label: "Reembolsar" }, { value: "expired", label: "Expirar" }
 ];
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-export default function PointSandbox() {
+export default function PointSandbox({ fixedAmount, localOnly = false }: { fixedAmount?: string; localOnly?: boolean } = {}) {
   const [mode, setMode] = useState<"local" | "official">("local");
-  const [amount, setAmount] = useState("350.00");
+  const [amount, setAmount] = useState(fixedAmount ?? "350.00");
   const [operation, setOperation] = useState("");
   const [order, setOrder] = useState<PointOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const busyRef = useRef(false);
+  const [officialAvailable, setOfficialAvailable] = useState(false);
+  useEffect(() => {
+    if (localOnly) return;
+    let stopped = false;
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session?.access_token) return;
+        const res = await fetch("/api/mercadopago/point/sandbox", { headers: { Authorization: "Bearer " + data.session.access_token }, cache: "no-store" });
+        if (!stopped && res.ok) setOfficialAvailable((await res.json()).available === true);
+      } catch { /* Local mode remains available. */ }
+    })();
+    return () => { stopped = true; };
+  }, [localOnly]);
   async function api(payload: object): Promise<{ order: PointOrder; accepted?: boolean }> {
     const { data } = await supabase.auth.getSession();
     if (!data.session?.access_token) throw new Error("Inicia sesión nuevamente.");
@@ -80,17 +94,17 @@ export default function PointSandbox() {
   return (
     <section className="mt-6 rounded-3xl border border-slate-200 bg-white p-7 shadow-sm" aria-labelledby="point-sandbox-title">
       <h2 id="point-sandbox-title" className="text-xl font-bold text-slate-900">Laboratorio Point · Pruebas</h2>
-      <p className="mt-2 text-sm text-slate-600">Sin cargos reales ni movimientos de ventas, inventario o caja. Usa el simulador local sin credenciales o la terminal virtual de Mercado Pago.</p>
+      <p className="mt-2 text-sm text-slate-600">Sin cargos reales ni movimientos de ventas, inventario o caja. Usa el simulador local sin credenciales. {officialAvailable ? "También puedes usar la terminal virtual de Mercado Pago." : "El sandbox oficial solo se habilita en un entorno de QA autorizado."}</p>
       <div className="mt-5 flex flex-wrap gap-3">
         <label className="text-sm">Modo
           <select className="ml-2 rounded border p-2" value={mode} disabled={busy || !!operation}
             onChange={e => setMode(e.target.value === "official" ? "official" : "local")}>
-            <option value="local">Simulador local</option><option value="official">Sandbox oficial</option>
+            <option value="local">Simulador local</option>{officialAvailable && !localOnly && <option value="official">Sandbox oficial</option>}
           </select>
         </label>
         <label className="text-sm">Importe MXN
           <input className="ml-2 w-32 rounded border p-2" inputMode="decimal" value={amount}
-            disabled={busy || !!operation} onChange={e => setAmount(e.target.value)} />
+            disabled={busy || !!operation || fixedAmount !== undefined} onChange={e => setAmount(e.target.value)} />
         </label>
       </div>
       <p className="mt-3 text-sm text-slate-500">Terminal: {mode === "local" ? "Simulada localmente" : VIRTUAL_TERMINAL}</p>

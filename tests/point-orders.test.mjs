@@ -18,6 +18,8 @@ test("Point request uses decimal amount and assigned terminal", () => {
 test("only allowed sandbox transitions and event payloads", () => {
   assert.equal(canSimulate("created", "processed"), true);
   assert.equal(canSimulate("created", "refunded"), false);
+  assert.equal(canSimulate("created", "expired"), true);
+  assert.equal(canSimulate("expired", "processed"), false);
   assert.equal(canSimulate("processed", "refunded"), true);
   assert.equal(canSimulate("processed", "processed"), false);
   assert.equal(canSimulate("failed", "processed"), false);

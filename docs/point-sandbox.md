@@ -22,3 +22,6 @@ Pruebas: npm test, npm run build; en Preview comprobar escenarios local/oficial 
 Documentación oficial:
 https://www.mercadopago.com.mx/developers/es/docs/mp-point/integration-test
 https://www.mercadopago.com.mx/developers/es/docs/mp-point/payment-processing
+
+## Prueba desde Ventas
+Los administradores pueden seleccionar Tarjeta → Abrir simulador Point. El monto se toma de la cotización del carrito; mientras está abierto, la confirmación real queda deshabilitada. Salir de la prueba no liquida ni registra la venta. El modo oficial no se muestra en producción ni a negocios no autorizados; el simulador local permanece disponible. Se añadió expiración al conjunto de pruebas.
