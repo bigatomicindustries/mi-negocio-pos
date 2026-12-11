@@ -66,6 +66,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211000000_pos_audit_operational_integrity.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211001000_pos_web_manual_movement_idempotency.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211034404_pos_web_operation_recovery_audit.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211043728_pos_reports_financial_breakdown.sql
       - name: Real SQL integration tests
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql

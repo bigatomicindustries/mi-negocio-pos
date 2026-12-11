@@ -5,17 +5,19 @@ import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { downloadCsv,type CsvValue } from "@/lib/report-csv";
 
-type Summary = { net:number; tickets:number; refunds:number; gross_sales:number; discounts:number; average_ticket:number; cost:number; gross_profit:number; profit_after_losses:number; inventory_value:number; average_inventory_value:number; rotation:number|null; losses:number; loss_movements:number; cash_shortages:number; cash_overages:number; return_count:number; line_difference:number };
+type Summary = { sales_before_discounts:number; sales_cost:number; returned_cost:number; sales_reconciliation_difference:number; net:number; tickets:number; refunds:number; gross_sales:number; discounts:number; average_ticket:number; cost:number; gross_profit:number; profit_after_losses:number; inventory_value:number; average_inventory_value:number; rotation:number|null; losses:number; loss_movements:number; cash_shortages:number; cash_overages:number; return_count:number; line_difference:number };
 type Product = { product_id:string|null; name:string; unit:string; quantity:number; net:number; cost:number; profit:number };
 type Group = { name:string; net:number; tickets:number; refunds:number };
 type Day = {day:string; net:number; tickets:number};
 type Hour = {hour:number; sales:number; tickets:number};
 type Report = {summary:Summary; daily:Day[]; hourly:Hour[]; products:Product[]; quantity_products:Product[]; profit_products:Product[]; employees:Group[]; branches:Group[]; cash:{sales_cash:number;entries:number;exits:number;net_cash:number;card_net:number;transfer_net:number}};
 const money = (n:number) => new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n);
+const availableMoney=(n:number|undefined|null)=>typeof n==="number"&&Number.isFinite(n)?money(n):"—";
 const number = (n:number) => new Intl.NumberFormat("es-MX",{maximumFractionDigits:3}).format(n);
 const panel = "rounded-2xl border border-slate-200 bg-white p-5";
 function today() { return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }
 function Metric({label,value,detail}:{label:string;value:string;detail:string}) {return <article className={panel}><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900 break-words">{value}</p><p className="mt-2 text-xs text-slate-500">{detail}</p></article>}
+function FinancialRow({label,value,subtract=false,total=false}:{label:string;value:number;subtract?:boolean;total?:boolean}) {return <div role="group" aria-label={label} className={`flex items-baseline justify-between gap-3 py-2.5 text-sm ${total?"border-t border-slate-200 font-semibold text-slate-900":"text-slate-600"}`}><span className="min-w-0">{label}</span><span className="shrink-0 text-right font-semibold tabular-nums text-slate-900">{availableMoney(subtract?-value:value)}</span></div>}
 function Bars({rows}:{rows:{label:string;value:number}[]}) {
   const max = Math.max(1,...rows.map(r=>Math.abs(r.value)));
   return <div className="space-y-2">{rows.map((r,i)=><div key={i} className="grid grid-cols-[4.5rem_1fr_6.5rem] items-center gap-2 text-xs"><span className="text-slate-600">{r.label}</span><div className="h-3 rounded bg-slate-100"><div className={"h-3 rounded "+(r.value<0?"bg-red-500":"bg-emerald-600")} style={{width:Math.abs(r.value)/max*100+"%"}}/></div><span className="text-right tabular-nums">{money(r.value)}</span></div>)}</div>
@@ -56,6 +58,7 @@ export default function ReportsPage() {
     const add=(section:string,concept:string,value:CsvValue)=>rows.push([section,concept,"",null,null,null,null,null,null,value]);
     add("Filtros","Desde",from);add("Filtros","Hasta",to);add("Filtros","Sucursal",sucursales.find(b=>b.id===selected)?.name??"Todas las autorizadas");
     add("Resumen","Ventas netas",s.net);add("Resumen","Ventas antes de devoluciones",s.gross_sales);add("Resumen","Descuentos",s.discounts);add("Resumen","Tickets",s.tickets);add("Resumen","Devoluciones",s.refunds);add("Resumen","Costo neto",s.cost);add("Resumen","Utilidad bruta",s.gross_profit);add("Resumen","Utilidad operativa estimada",s.profit_after_losses);add("Resumen","Inventario actual",s.inventory_value);add("Resumen","Inventario promedio estimado",s.average_inventory_value);add("Resumen","Rotación estimada",s.rotation);add("Resumen","Ticket promedio",s.average_ticket);add("Resumen","Pérdidas estimadas",s.losses);add("Resumen","Faltantes",s.cash_shortages);add("Resumen","Sobrantes",s.cash_overages);
+    for(const [label,value] of [["Ventas brutas",s.sales_before_discounts],["Descuentos",s.discounts],["Ventas después de descuentos",s.gross_sales],["Devoluciones",s.refunds],["Ventas netas",s.net],["Costo de productos vendidos",s.sales_cost],["Costo recuperado por devoluciones",s.returned_cost],["Costo neto de ventas",s.cost],["Utilidad bruta",s.gross_profit],["Diferencia de cabeceras históricas",s.sales_reconciliation_difference]] as const)add("Desglose financiero",label,value);
     for(const d of report.daily)rows.push(["Ventas por día",d.day,"",null,d.tickets,d.net]);
     for(const h of report.hourly)rows.push(["Ventas por hora (antes de devoluciones)",String(h.hour).padStart(2,"0")+":00","",null,h.tickets,null,null,null,null,h.sales]);
     for(const [section,products] of [["Productos por ingreso (hasta 100)",report.products],["Productos por cantidad (hasta 100 por unidad)",report.quantity_products],["Rentabilidad por producto (hasta 100)",report.profit_products]] as const)
@@ -90,6 +93,30 @@ export default function ReportsPage() {
         <Metric label="Utilidad bruta" value={money(s.gross_profit)} detail="Ventas netas menos costo neto."/>
         <Metric label="Rotación de inventario estimada" value={s.rotation===null?"No disponible":number(s.rotation)+"×"} detail="Costo neto / inventario promedio estimado a costo vigente."/>
       </div>
+      <section aria-label="Desglose financiero" className={panel}>
+        <h2 className="text-lg font-bold text-slate-900">Desglose financiero</h2>
+        <p className="mt-1 text-sm text-slate-500">Importes del periodo y las sucursales seleccionadas.</p>
+        <div className="mt-4 grid gap-5 lg:grid-cols-2 lg:gap-8">
+          <div className="min-w-0">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Ventas</h3>
+            <FinancialRow label="Ventas brutas" value={s.sales_before_discounts}/>
+            <FinancialRow label="Descuentos" value={s.discounts} subtract/>
+            <FinancialRow label="Ventas después de descuentos" value={s.gross_sales}/>
+            <FinancialRow label="Devoluciones" value={s.refunds} subtract/>
+            <FinancialRow label="Ventas netas" value={s.net} total/>
+            <p className="mt-1 text-xs text-slate-500">{number(s.return_count)} devolución(es) de clientes en el periodo.</p>
+          </div>
+          <div className="min-w-0">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Costos y utilidad</h3>
+            <FinancialRow label="Costo de productos vendidos" value={s.sales_cost}/>
+            <FinancialRow label="Costo recuperado por devoluciones" value={s.returned_cost} subtract/>
+            <FinancialRow label="Costo neto de ventas" value={s.cost} total/>
+            <FinancialRow label="Utilidad bruta" value={s.gross_profit} total/>
+          </div>
+        </div>
+        {typeof s.sales_reconciliation_difference==="number"&&s.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {money(s.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
+        <p className="mt-4 border-t border-slate-200 pt-3 text-xs leading-relaxed text-slate-500">Las devoluciones se reconocen en la fecha del reembolso. El ticket promedio es antes de devoluciones; la utilidad bruta no descuenta gastos operativos, impuestos ni comisiones. El saldo de caja se calcula por separado.</p>
+      </section>
       {Math.abs(s.line_difference)>0.01&&<p role="status" className="rounded-xl border border-amber-300 p-3 text-sm text-amber-800">Hay una diferencia de {money(s.line_difference)} entre los totales de ventas y las partidas históricas. La rentabilidad por producto puede no conciliar con el resumen.</p>}
       <Section title="Comportamiento de ventas · ventas netas por día"><div className="max-h-[28rem] overflow-y-auto"><Bars rows={report.daily.map(d=>({label:d.day.slice(5),value:d.net}))}/></div></Section>
       <Section title="Productos más vendidos por ingresos netos (hasta 100)"><Table head={["Producto","Unidad","Cantidad neta","Ventas netas"]} rows={report.products.map(p=>[p.name,p.unit,number(p.quantity),money(p.net)])}/></Section>
