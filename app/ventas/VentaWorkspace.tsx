@@ -44,7 +44,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
             <button type="button" disabled={procesandoCobro || recoveryLoading} onClick={() => void repairDamagedReference()} className="ml-2 underline font-medium">Revisé el historial: reparar referencia local</button>
           </div>
         )}
-        <SaleReconciliationPanel rows={recoveryRows} loading={recoveryLoading} error={recoveryError} busy={procesandoCobro} onRefresh={() => void reloadRecovery().catch(() => {})} formatoDinero={formatoDinero} />
+        <SaleReconciliationPanel branchId={sucursalActiva?.id} canSupervise={puedeAdministrar} rows={recoveryRows} loading={recoveryLoading} error={recoveryError} busy={procesandoCobro} onRefresh={() => void reloadRecovery().catch(() => {})} formatoDinero={formatoDinero} />
         {pendingReady && pendingSale && (
           <PendingSaleDialog pendingSale={pendingSale} recovery={ownRecovery} procesandoCobro={procesandoCobro} onRetry={() => void cobrarVenta(true)} formatoDinero={formatoDinero} onExit={onRequestClose ? () => { if (!cobroEnCurso.current && !procesandoCobro) onRequestClose(); } : undefined} />
         )}

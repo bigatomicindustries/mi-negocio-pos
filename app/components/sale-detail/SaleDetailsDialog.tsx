@@ -2,11 +2,12 @@
 import ActionIcon from "@/components/ActionIcon";
 import { ticketQuantity } from "@/lib/confirmedTicket";
 import { nombreRol } from "@/lib/roles";
+import OperationRecoveryPanel from "@/app/components/OperationRecoveryPanel";
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "venta" | "items" | "onCerrar" | "puedeAdministrar" | "negocio" | "detalleDevolucion" | "cargandoDevolucion" | "inicioClickExterior" | "abrirModalDevolucion" | "cerrarDetalleDesdeExterior" | "itemsVenta" | "costoVenta" | "utilidadVenta" | "formatoDinero" | "formatoFecha" | "reimprimirTicket">;
+type Props = Pick<SaleDetailController, "operation" | "refreshReturnDetails" | "venta" | "items" | "onCerrar" | "puedeAdministrar" | "negocio" | "detalleDevolucion" | "cargandoDevolucion" | "inicioClickExterior" | "abrirModalDevolucion" | "cerrarDetalleDesdeExterior" | "itemsVenta" | "costoVenta" | "utilidadVenta" | "formatoDinero" | "formatoFecha" | "reimprimirTicket">;
 
-export default function SaleDetailsDialog({ venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket }: Props) {
+export default function SaleDetailsDialog({ operation, refreshReturnDetails, venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket }: Props) {
   return (
     <div
     className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
@@ -248,7 +249,8 @@ export default function SaleDetailsDialog({ venta, items, onCerrar, puedeAdminis
         </div>
 
 <div className="mt-4">
-  {detalleDevolucion.can_create_return ? (
+  <OperationRecoveryPanel operation={operation} onResult={refreshReturnDetails} onAcknowledged={refreshReturnDetails}/>
+  {operation.ready && !operation.row && (detalleDevolucion.can_create_return ? (
     <button
       type="button"
       onClick={abrirModalDevolucion}
@@ -263,7 +265,7 @@ export default function SaleDetailsDialog({ venta, items, onCerrar, puedeAdminis
                 Esta venta no tiene productos disponibles para devolución.
               </p>
             </div>
-          )}
+          ))}
         </div>
       </>
     )}

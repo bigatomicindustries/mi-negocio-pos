@@ -260,7 +260,7 @@ function abrirCobro() {
   if (!quoteReady) { alert("Espera a que se verifique el precio de la venta."); return; }
   if (!pendingReady || pendingSale) { alert("Verifica las ventas por conciliar antes de cobrar."); return; }
   try {
-    requireNewOperationLock(navigator.locks);
+    requireNewOperationLock(navigator.locks,true);
   } catch (error) {
     alert(error instanceof Error ? error.message : "No se pudo proteger el cobro.");
     return;
@@ -409,7 +409,7 @@ async function cobrarVenta(retry = false) {
   };
 
   try {
-    await runProtectedOperation(navigator.locks, key, retry ? "retry" : "new", run);
+    await runProtectedOperation(navigator.locks, key, retry ? "retry" : "new", run,true);
   } catch (error) {
     console.error("Error inesperado al confirmar la venta:", error);
     await reloadRecovery().catch(() => {});

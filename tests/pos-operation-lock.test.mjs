@@ -63,3 +63,10 @@ test("a rejected Web Locks request never falls back to an unlocked new operation
   await assert.rejects(runProtectedOperation(locks, key, "new", async () => { called = true; }), /denied/);
   assert.equal(called, false);
 });
+
+ test("server-journal operations remain available without Web Locks",async()=>{
+ let calls=0;
+ requireNewOperationLock(undefined,true);
+ await runProtectedOperation(undefined,"journal","new",async()=>{calls++;},true);
+ assert.equal(calls,1);
+});
