@@ -363,6 +363,18 @@ try {
     }else{
       assert.ok(cards.every(c=>Math.abs(c.x-cards[0].x)<1)&&cards.every((c,i)=>i===0||c.y>cards[i-1].y),"Cards stack on narrow screens");
     }
+    const headerLayout=await salePage.getByRole("heading",{name:"Punto de venta",exact:true}).evaluate(h=>{
+      const header=h.closest("header");
+      const branches=header.querySelector('[aria-label="Vista de sucursales"]').getBoundingClientRect();
+      const date=header.querySelector("time").getBoundingClientRect();
+      const title=h.parentElement.getBoundingClientRect();
+      return {branches:{top:branches.top,bottom:branches.bottom,left:branches.left,right:branches.right},date:{top:date.top,right:date.right},title:{bottom:title.bottom,right:title.right}};
+    });
+    assert.ok(headerLayout.branches.bottom<=headerLayout.date.top,"Branch selector above date at "+width);
+    if(width===1280){
+      assert.ok(Math.abs(headerLayout.branches.right-headerLayout.date.right)<1,"Date and branch selector aligned right");
+      assert.ok(headerLayout.title.right<=headerLayout.branches.left,"Title and selector separated");
+    }
     assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow at "+width);
   }
   console.log("PASS: four equal-width operation cards at mobile, tablet and desktop sizes");
