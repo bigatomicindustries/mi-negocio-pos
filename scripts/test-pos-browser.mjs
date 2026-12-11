@@ -573,10 +573,9 @@ try {
   await page.evaluate(()=>localStorage.clear());await page.reload();
   await pendingPurchase.waitFor({timeout:45000});
   assert.equal(await page.getByRole("button",{name:/Nueva compra/}).first().isDisabled(),true);
-  await pendingPurchase.getByRole("button",{name:"Reintentar confirmación"}).click();
+  await pendingPurchase.getByRole("button",{name:"Entendido, conciliar"}).click();
   await page.getByText("Compra registrada correctamente:",{exact:false}).waitFor();
-  assert.equal(purchaseAttempts.length,2);
-  assert.deepEqual(purchaseAttempts[0],purchaseAttempts[1]);
+  assert.equal(purchaseAttempts.length,1,"a committed purchase must not run again");
   assert.equal(purchaseReceipts.size,1);
   await pendingPurchase.waitFor({state:"hidden"});
   console.log("PASS: lost purchase response, erased browser storage, same UUID and no Web Locks");
