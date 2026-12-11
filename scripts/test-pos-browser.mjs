@@ -11,7 +11,7 @@ const branch = "10000000-0000-4000-8000-000000000003";
 const product = "10000000-0000-4000-8000-000000000004";
 const secondBranch = "10000000-0000-4000-8000-000000000019";
 const recentGlobal=[5,4,3,2,1].map((n,i)=>({id:"qa-recent-"+n,number:"QA-RECENT-"+n,total:15,created_at:"2026-12-10T"+(18-i)+":00:00Z",payment_method:"cash",user_id:actor,user_name:"QA admin",user_role:"admin",branch_id:i%2===0?secondBranch:branch}));
-const dashboardRequests=[];
+const dashboardRequests=[];let dashboardCashOpen=false;
 const user = { id: actor, aud: "authenticated", role: "authenticated", email: "qa@example.test",
   app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const claims = Buffer.from(JSON.stringify({ sub:actor, aud:"authenticated", role:"authenticated", exp:Math.floor(Date.now()/1000)+3600 })).toString("base64url");
@@ -78,7 +78,7 @@ try {
       if(q.p_before_id){assert.equal(q.p_before_id,"qa-sale-49");return send({rows:rows.slice(50),has_more:false});}
       return send({rows:rows.slice(0,50),has_more:true});
     }
-    if(path==="/rest/v1/rpc/get_pos_dashboard") { const q=req.postDataJSON();dashboardRequests.push(q);return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,gross_sales:18100,discounts:25,sales_after_discounts:18075,refunds:75,return_count:2,net_sales:18000,sales_cost:6025,returned_cost:25,net_cost:6000,average_ticket:15,gross_profit:12000,sales_reconciliation_difference:0,recent_sales:q.p_all?recentGlobal:recentGlobal.filter(s=>s.branch_id===branch),inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[{id:branch,name:"QA branch",cantidad:0},...(q.p_all?[{id:secondBranch,name:"QA second branch",cantidad:0}]:[])],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]}); }
+    if(path==="/rest/v1/rpc/get_pos_dashboard") { const q=req.postDataJSON();dashboardRequests.push(q);return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,gross_sales:18100,discounts:25,sales_after_discounts:18075,refunds:75,return_count:2,net_sales:18000,sales_cost:6025,returned_cost:25,net_cost:6000,average_ticket:15,gross_profit:12000,sales_reconciliation_difference:0,recent_sales:q.p_all?recentGlobal:recentGlobal.filter(s=>s.branch_id===branch),inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[{id:branch,name:"QA branch",cantidad:0},...(q.p_all?[{id:secondBranch,name:"QA second branch",cantidad:0}]:[])],cash:dashboardCashOpen?{id:"qa-dashboard-cash",status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}:null,cash_sales_count:0,cash_expected:dashboardCashOpen?100:0,branch_cash:[{branch_id:branch,name:"QA branch",session:dashboardCashOpen?{id:"qa-dashboard-cash",status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}:null},...(q.p_all?[{branch_id:secondBranch,name:"QA second branch",session:{id:"qa-other-cash",status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}}]:[])]}); }
     if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
@@ -314,9 +314,24 @@ try {
   await salePage.goto(base+"/");
   const launcher=salePage.locator(".pos-new-sale");
   await launcher.waitFor({timeout:45000});
+  await salePage.getByRole("heading",{name:"Punto de venta",exact:true}).waitFor();
+  assert.equal(await launcher.count(),1);
+  assert.equal(await launcher.getAttribute("data-cash-state"),"closed");
+  const operational=salePage.getByRole("region",{name:"Operación de la sucursal activa"});
+  await operational.getByRole("link",{name:"Abrir caja",exact:true}).waitFor();
+  assert.equal(await operational.getByRole("link",{name:"Abrir caja",exact:true}).getAttribute("href"),"/caja");
+  assert.equal(await operational.getByRole("link",{name:"Abrir caja",exact:true}).evaluate(el=>el.classList.contains("bg-green-600")),true);
+  assert.equal(await launcher.evaluate(el=>el.classList.contains("bg-green-600")),false);
+  dashboardCashOpen=true;await salePage.reload();await launcher.waitFor();
+  await operational.getByText("Caja abierta",{exact:true}).waitFor();
+  assert.equal(await launcher.getAttribute("data-cash-state"),"open");
+  assert.equal(await launcher.evaluate(el=>el.classList.contains("bg-green-600")),true);
+  assert.equal(await operational.getByRole("link",{name:"Ver caja",exact:true}).count(),1);
+  assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
   const financial= salePage.getByRole("region",{name:"Indicadores financieros de hoy"});
   const summary=financial.locator(".pos-metrics");
   const breakdown=financial.locator("details");
+  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().top)<await financial.evaluate(el=>el.getBoundingClientRect().top),"Selling comes before analytics");
   await summary.getByRole("group",{name:"Ventas de hoy",exact:true}).getByText("1,205",{exact:true}).waitFor();
   assert.equal(await summary.getByRole("group").count(),4);
   assert.equal(await breakdown.evaluate(el=>el.open),false);
@@ -338,17 +353,19 @@ try {
   const recent= salePage.getByRole("region",{name:"Últimas ventas"});
   await recent.getByRole("button").first().waitFor();
   assert.equal(await recent.getByRole("button").count(),2);
+  dashboardCashOpen=false;
   await salePage.getByRole("button",{name:"Todas las sucursales",exact:true}).click();
   await recent.getByRole("button").filter({hasText:"QA-RECENT-5"}).waitFor();
   assert.equal(await recent.getByRole("button").count(),5);
   assert.deepEqual(await recent.getByRole("button").locator("p").filter({hasText:/^QA-RECENT-/}).allTextContents(),["QA-RECENT-5","QA-RECENT-4","QA-RECENT-3","QA-RECENT-2","QA-RECENT-1"]);
   assert.match(await recent.getByRole("button").first().innerText(),/QA second branch/);
   assert.equal(dashboardRequests.at(-1).p_all,true);
+  assert.equal(await launcher.getAttribute("data-cash-state"),"closed","another branch’s open register must not imply the active register is open");
   await salePage.getByRole("button",{name:"QA branch",exact:true}).click();
   await recent.getByRole("button").filter({hasText:"QA-RECENT-4"}).waitFor();
   assert.equal(await recent.getByRole("button").count(),2);
   assert.equal(dashboardRequests.at(-1).p_all,false);
-  console.log("PASS: recent sales preserve global chronological order and branch filter");
+  console.log("PASS: seller-first dashboard, cash-aware primary action, active-branch isolation, recent sales and mobile layout");
   await launcher.click();
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();

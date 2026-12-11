@@ -126,6 +126,12 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   const alertasPorSucursal=current?.branch_alerts??[];
   const efectivoEsperadoCaja=current?.cash_expected??0;
   const timezone=current?.timezone??"America/Mexico_City";
+  // A global summary must never decide readiness using another branch’s cash session.
+  const activeCashEntry=cajasSucursales.find(item=>item.branch_id===branchId);
+  const activeCash=all?activeCashEntry?.session??null:caja;
+  const cashKnown=!!current&&!!branchId&&(!all||!!activeCashEntry);
+  const cashOpen=cashKnown&&activeCash?.status==="open";
+  const cashClosed=cashKnown&&!cashOpen;
 
   useEffect(()=>{
     if(cargandoAuth||cargandoSucursales)return;
@@ -189,25 +195,15 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-12">
+    <main className="min-h-screen bg-slate-50 px-6 py-8 md:py-10">
       <div className="mx-auto max-w-6xl">
 
         {/* ENCABEZADO */}
 
         <header className="space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <h1 className="text-3xl font-semibold text-slate-900">Panel de ventas</h1>
-              <p className="mt-2 text-slate-500">Consulta y administra la operación diaria de tu negocio.</p>
-            </div>
-            <Link
-              href="/ventas"
-              onClick={openQuickSale}
-              className="pos-new-sale shrink-0 rounded-xl bg-green-600 px-6 py-3 text-center font-semibold text-white transition hover:bg-green-700"
-            >
-              <span className="pos-sale-desktop-label">+ Nueva venta</span>
-              <span className="pos-sale-mobile-label"><span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span><span className="pos-sale-cta-copy"><strong>Nueva venta</strong><small>Registrar y cobrar</small></span><span className="pos-sale-cta-plus" aria-hidden="true">+</span></span>
-            </Link>
+          <div>
+            <h1 className="text-3xl font-semibold text-slate-900">Punto de venta</h1>
+            <p className="mt-1.5 text-sm text-slate-500">Abre tu caja, registra ventas y consulta la operación del día.</p>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -258,6 +254,36 @@ const [ventaSeleccionada, setVentaSeleccionada] =
           </div>
         )}
 
+        {/* OPERACIÓN DE LA SUCURSAL ACTIVA */}
+        <section aria-label="Operación de la sucursal activa" className="mt-6">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold text-slate-900">Empieza a vender</h2>
+            <span className="text-xs font-medium text-slate-500">{sucursalActiva?.name??"Sin sucursal activa"}</span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            <Link href="/ventas" onClick={openQuickSale} aria-label="Nueva venta" data-cash-state={cashOpen?"open":cashClosed?"closed":"unknown"}
+              className={`pos-new-sale pos-seller-cta rounded-2xl p-5 transition ${cashClosed?"border border-slate-200 bg-white text-slate-900 hover:bg-slate-50":"bg-green-600 text-white hover:bg-green-700"}`}>
+              <span className="pos-sale-desktop-label"><span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span><span className="pos-sale-cta-copy"><strong>Nueva venta</strong><small>Registra productos, cobra y emite un ticket.</small></span><span className="pos-sale-cta-plus" aria-hidden="true">→</span></span>
+              <span className="pos-sale-mobile-label"><span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span><span className="pos-sale-cta-copy"><strong>Nueva venta</strong><small>Registrar, cobrar y emitir ticket</small></span><span className="pos-sale-cta-plus" aria-hidden="true">→</span></span>
+              {cashClosed&&<span className="mt-3 block text-xs font-medium text-slate-500">Abre la caja antes de cobrar. Puedes consultar o recuperar una venta.</span>}
+            </Link>
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" aria-label="Estado de caja de la sucursal activa" role="group">
+              <div className="flex items-start gap-3"><span className={`pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${cashOpen?"bg-green-50":"bg-slate-100"}`}><ActionIcon name="banknote"/></span><div className="min-w-0 flex-1"><p className="text-xs font-medium text-slate-500">Estado de caja</p><p className="mt-1 flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-900"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${cashOpen?"bg-green-500":cashClosed?"bg-amber-500":"bg-slate-300"}`}/>{cashOpen?"Caja abierta":cashClosed?"Caja cerrada":"Estado no disponible"}</p></div></div>
+              <p className="mt-2 text-sm text-slate-500">{cashOpen?"Tu caja está lista para operar.":cashClosed?"Registra el fondo inicial para comenzar a cobrar.":"Consulta la caja antes de realizar un cobro."}</p>
+              {cashOpen&&!all&&activeCash&&<div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-slate-500"><span>Fondo: {formatoDinero(Number(activeCash.opening_amount))}</span><span>Ventas: {current?.cash_sales_count??0}</span><span>Efectivo esperado: <strong className="text-slate-900">{formatoDinero(efectivoEsperadoCaja)}</strong></span></div>}
+              <Link href="/caja" className={`mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition ${cashClosed?"bg-green-600 text-white hover:bg-green-700":"border border-slate-200 text-slate-700 hover:bg-slate-50"}`}>{cashClosed?"Abrir caja":cashOpen?"Ver caja":"Consultar caja"}</Link>
+            </div>
+          </div>
+          <div aria-label="Acciones rápidas" className="mt-3 grid gap-3 sm:grid-cols-2">
+            <Link href="/historial" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 transition hover:border-green-300 hover:bg-slate-50">
+              <span className="pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-50"><ActionIcon name="receipt"/></span><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-slate-900">Historial de ventas</strong><small className="block text-xs text-slate-500">Tickets, devoluciones y conciliación</small></span><span aria-hidden="true" className="text-slate-400">›</span>
+            </Link>
+            <Link href="/inventario" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 transition hover:border-green-300 hover:bg-slate-50">
+              <span className="pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-50"><ActionIcon name="package"/></span><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-slate-900">{puedeAdministrar?"Agregar existencias":"Consultar inventario"}</strong><small className="block text-xs text-slate-500">Productos y disponibilidad</small></span><span aria-hidden="true" className="text-slate-400">›</span>
+            </Link>
+          </div>
+        </section>
+
         {/* MÉTRICAS FINANCIERAS */}
         <section aria-label="Indicadores financieros de hoy" className="mt-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -303,104 +329,9 @@ const [ventaSeleccionada, setVentaSeleccionada] =
           {current&&current.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {formatoDinero(current.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
         </section>
 
-{/* ACCIONES RÁPIDAS */}
-
-<div className="mt-6">
-  <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">
-    Acciones rápidas
-  </p>
-
-  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-
-    <Link
-      href="/ventas"
-      onClick={openQuickSale}
-      className="group rounded-2xl border border-slate-200 bg-white p-3 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
-    >
-      <div className="flex items-center gap-3">
-        <div className="pos-icon-box flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-green-50 text-xl">
-          <ActionIcon name="shopping-cart" />
-        </div>
-
-        <div>
-          <p className="font-semibold text-slate-900">
-            Nueva venta
-          </p>
-        </div>
-      </div>
-    </Link>
-
-{puedeAdministrar && (
-  <Link
-    href="/inventario"
-    className="group rounded-2xl border border-slate-200 bg-white p-3 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
-  >
-    <div className="flex items-center gap-3">
-      <div className="pos-icon-box flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-green-50 text-xl">
-        <ActionIcon name="package" />
-      </div>
-
-      <div>
-        <p className="font-semibold text-slate-900">
-          Agregar existencias
-        </p>
-      </div>
-    </div>
-  </Link>
-)}
-
-    <Link
-  href="/historial"
-  className="group rounded-2xl border border-slate-200 bg-white p-3 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
->
-  <div className="flex items-center gap-3">
-    <div className="pos-icon-box flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-green-50 text-xl">
-      <ActionIcon name="receipt" />
-    </div>
-
-    <div>
-      <p className="font-semibold text-slate-900">
-        Historial
-      </p>
-    </div>
-  </div>
-</Link>
-
-    <Link
-      href="/caja"
-      className="group rounded-2xl border border-slate-200 bg-white p-3 transition hover:-translate-y-0.5 hover:border-green-300 hover:shadow-sm"
-    >
-      <div className="flex items-center gap-3">
-        <div
-          className={`pos-icon-box flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xl ${
-            caja
-              ? "bg-green-50"
-              : "bg-slate-100"
-          }`}
-        >
-          <ActionIcon name="banknote" />
-        </div>
-
-        <div>
-          <p className="font-semibold text-slate-900">
-            {caja ? "Ver caja" : "Abrir caja"}
-          </p>
-        </div>
-      </div>
-    </Link>
-
-  </div>
-</div>
-
-        {/* CAJA + INVENTARIO */}
-
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-
-{/* CAJA */}
-
-<div className="rounded-2xl border border-slate-200 bg-white p-6">
-  {vistaDashboard === "all" && puedeAdministrar ? (
-    // VISTA GLOBAL
+        {/* ESTADO GLOBAL E INVENTARIO */}
+        <div className={`mt-6 grid gap-6 ${all?"lg:grid-cols-2":""}`}>
+          {all&&<div className="rounded-2xl border border-slate-200 bg-white p-6">
     <div>
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -462,61 +393,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
         })}
       </div>
     </div>
-  ) : (
-    // VISTA DE UNA SUCURSAL
-    <div className="flex items-start justify-between gap-4">
-      <div>
-        <p className="text-sm text-slate-500">
-          Estado de caja
-        </p>
-
-        <div className="mt-3 flex items-center gap-3">
-          <span
-            className={`h-3 w-3 rounded-full ${
-              caja
-                ? "bg-green-500"
-                : "bg-slate-300"
-            }`}
-          />
-
-          <p className="text-2xl font-semibold">
-            {!current ? "No disponible" : caja ? "Caja abierta" : "Caja cerrada"}
-          </p>
-        </div>
-
-        {caja && (
-          <div className="mt-3">
-            <p className="text-sm text-slate-500">
-              Fondo inicial:{" "}
-              {formatoDinero(
-                Number(caja.opening_amount)
-              )}
-            </p>
-
-            <p className="mt-1 text-sm text-slate-500">
-              Ventas en esta caja: {current?.cash_sales_count ?? 0}
-            </p>
-
-            <p className="mt-3 text-sm text-slate-500">
-              Efectivo esperado
-            </p>
-
-            <p className="mt-1 text-2xl font-semibold text-slate-900">
-              {formatoDinero(efectivoEsperadoCaja)}
-            </p>
-          </div>
-        )}
-      </div>
-
-      <Link
-        href="/caja"
-        className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-      >
-        Ver caja
-      </Link>
-    </div>
-  )}
-</div>
+          </div>}
           {/* STOCK BAJO */}
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
@@ -580,7 +457,6 @@ const [ventaSeleccionada, setVentaSeleccionada] =
             </div>
 
           </div>
-
         </div>
 
         {/* PARTE INFERIOR */}
@@ -662,11 +538,11 @@ const [ventaSeleccionada, setVentaSeleccionada] =
             {!current ? <p className="p-6 text-slate-500">Resumen no disponible.</p> : productosStockBajo.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <p className="font-medium text-green-600">
-                  Inventario saludable
+                  {current.inventory_count===0?"Aún no hay productos":"Inventario saludable"}
                 </p>
 
                 <p className="mt-1 text-sm text-slate-400">
-                  No hay productos con stock bajo.
+                  {current.inventory_count===0?"Agrega productos para empezar a vender.":"No hay productos con stock bajo."}
                 </p>
               </div>
             ) : (

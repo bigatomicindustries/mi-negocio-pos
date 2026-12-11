@@ -601,3 +601,20 @@ html:has(#comparador-planes[open]) {
   .crm-contacts-pagination > span { font-size:.75rem; text-align:center; }
   :root body .crm-contacts-pagination[data-single-page="true"] { display:none; }
 }
+
+/* Seller dashboard: one clear sale launcher, with readable shared theme colors. */
+:root body .pos-seller-cta { display:flex; flex-direction:column; justify-content:center; min-width:0; min-height:132px; text-align:left; }
+.pos-seller-cta .pos-sale-desktop-label { display:flex; align-items:center; gap:1rem; }
+.pos-seller-cta .pos-sale-cta-icon,.pos-seller-cta .pos-sale-cta-plus { display:grid; place-items:center; flex:none; width:3.25rem; height:3.25rem; border-radius:.9rem; background:rgb(0 0 0 / .10); }
+.pos-seller-cta .pos-sale-cta-icon svg { width:1.65rem; height:1.65rem; }
+.pos-seller-cta .pos-sale-cta-copy { display:grid; gap:.3rem; flex:1; min-width:0; }
+.pos-seller-cta .pos-sale-cta-copy strong { font-size:1.5rem; line-height:1.2; font-weight:700; }
+.pos-seller-cta .pos-sale-cta-copy small { font-size:.875rem; line-height:1.4; font-weight:500; }
+.pos-seller-cta .pos-sale-cta-plus { width:2.25rem; height:2.25rem; border-radius:50%; font-size:1.5rem; }
+.pos-seller-cta[data-cash-state="closed"] .pos-sale-cta-icon,.pos-seller-cta[data-cash-state="closed"] .pos-sale-cta-plus { background:var(--pos-primary-soft,#eaf7ee); color:var(--pos-accent,#166534); }
+@media screen and (max-width:767px) {
+ :root body .pos-seller-cta { padding:1rem; min-height:104px; box-shadow:none; }
+ .pos-seller-cta .pos-sale-desktop-label { display:none; }
+ .pos-seller-cta .pos-sale-cta-copy strong { font-size:1.25rem; }
+ .pos-seller-cta .pos-sale-cta-icon { width:2.75rem; height:2.75rem; }
+}
