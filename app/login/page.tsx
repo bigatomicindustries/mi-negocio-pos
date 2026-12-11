@@ -25,6 +25,8 @@ function LoginContent() {
   const [recuperacionEnviada, setRecuperacionEnviada] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
+  const [serverLockOnly,setServerLockOnly]=useState(false);
+  useEffect(()=>{setServerLockOnly(!navigator.locks||typeof navigator.locks.request!=="function");},[]);
 const [reenviando, setReenviando] = useState(false);
 const [mensaje, setMensaje] = useState("");
 
@@ -202,7 +204,8 @@ router.refresh();
   </div>
 )}
 
-        <form
+        {serverLockOnly&&<p role="status" className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Este navegador no ofrece bloqueo entre pestañas. Ventas y compras utilizarán la protección del servidor; utiliza una sola pestaña para operar.</p>}
+<form
           onSubmit={iniciarSesion}
           className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm"
         >

@@ -7,8 +7,8 @@ export class OperationLockError extends Error {
   }
 }
 
-export function requireNewOperationLock(locks: LockManager | undefined): void {
-  if (!locks || typeof locks.request !== "function") {
+export function requireNewOperationLock(locks: LockManager | undefined, serverProtected=false): void {
+  if ((!locks || typeof locks.request !== "function") && !serverProtected) {
     throw new OperationLockError(
       "Este navegador no permite proteger operaciones simultáneas. Usa un navegador actualizado antes de registrar o cobrar una operación nueva.",
     );
@@ -27,9 +27,10 @@ export async function runProtectedOperation(
   key: string,
   mode: OperationMode,
   run: () => Promise<void>,
+  serverProtected = false,
 ): Promise<void> {
   if (!locks || typeof locks.request !== "function") {
-    if (mode === "retry") {
+    if (mode === "retry" || serverProtected) {
       await run();
       return;
     }

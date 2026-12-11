@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,savePendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
+import {pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
 import { runProtectedOperation } from "@/lib/pos-operation-lock";
+import { getDurableOperation,prepareDurableOperation,confirmDurableOperation,acknowledgeDurableOperation,type DurableOperation } from "@/lib/pos-durable-operation";
 import { useAuth } from "@/context/AuthContext";
 
 import type { Compra, Producto, ItemDevolucion, ItemCompraGuardado, Proveedor, SesionCaja } from "./types";
@@ -115,63 +116,81 @@ const pendingReady=!!pendingKey&&pendingState?.key===pendingKey&&!pendingState.e
 const pending= pendingState?.key===pendingKey?pendingState.operation:null;
 const storageError=pendingState?.key===pendingKey?pendingState.error:"";
 const blocked=!pendingReady||!!pending||pendingBusy;
+// Recover across browsers: the server journal is authoritative. Keep support
+// for a legacy local UUID so an upgrade never turns an uncertain purchase into
+// a new one.
+function fromServer(row:DurableOperation):PendingPurchase {
+ if(row.kind!=="purchase"&&row.kind!=="supplier_return")throw new Error("Tipo de operación de compra inválido.");
+ const branchName=row.branch_id===sucursalActiva?.id?sucursalActiva.name:row.branch_id;
+ return {kind:row.kind==="purchase"?"purchase":"return",args:row.args,branchName} as PendingPurchase;
+}
+async function recoverPurchase(key:string,branchId:string){
+ const server=await getDurableOperation("purchase",branchId);
+ let local:PendingPurchase|null=null;
+ try{local=readPendingPurchase(window.localStorage,key);}catch(e){if(!server)throw e;}
+ if(server&&local&&server.operation_id!==local.args.p_client_operation_id)throw new Error("Existen dos referencias pendientes distintas. Revisa el historial antes de registrar otra compra.");
+ return {server,operation:server?fromServer(server):local};
+}
 useEffect(()=>{
-  if(!pendingKey||cargando||!puedeAdministrar)return;
-  const key=pendingKey;
-  function sync(){
-    try{const operation=readPendingPurchase(window.localStorage,key);
-      setPendingState({key,operation,error:""});
-      if(operation){setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
-    }catch(e){setPendingState({key,operation:null,error:e instanceof Error?e.message:"No se pudo acceder al almacenamiento local."});}
-  }
-  const storage=(e:StorageEvent)=>{if(e.key===key||e.key===null)sync();};
-  sync();window.addEventListener("storage",storage);window.addEventListener("focus",sync);
-  return ()=>{window.removeEventListener("storage",storage);window.removeEventListener("focus",sync);};
-},[pendingKey,cargando,puedeAdministrar]);
+ if(!pendingKey||cargando||!puedeAdministrar||!sucursalActiva?.id)return;
+ const key=pendingKey,branchId=sucursalActiva.id;
+ let live=true;
+ async function sync(){
+  if(operationInFlight.current)return;
+  try{const {operation}=await recoverPurchase(key,branchId);
+   if(!live||operationInFlight.current)return;
+   setPendingState({key,operation,error:""});
+   if(operation){setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
+  }catch(e){if(live&&!operationInFlight.current)setPendingState({key,operation:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo consultar compras pendientes."});}
+ }
+ const storage=(e:StorageEvent)=>{if(e.key===key||e.key===null)void sync();};
+ void sync();window.addEventListener("storage",storage);window.addEventListener("focus",sync);
+ const timer=window.setInterval(()=>{if(!document.hidden)void sync();},30000);
+ return ()=>{live=false;window.clearInterval(timer);window.removeEventListener("storage",storage);window.removeEventListener("focus",sync);};
+},[pendingKey,cargando,puedeAdministrar,sucursalActiva?.id]);
 async function submitPurchaseOperation(candidate:PendingPurchase|null){
-  if(!pendingKey||!pendingReady||!puedeAdministrar||operationInFlight.current)return;
-  const key=pendingKey;
-  const retryId=candidate?undefined:pending?.args.p_client_operation_id;
-  if(!candidate&&!retryId)return;
-  operationInFlight.current=true;setPendingBusy(true);setGuardando(candidate?.kind==="purchase");setRegistrandoDevolucion(candidate?.kind==="return");setError("");setConfirmation("");
-  const current=()=>scopeRef.current===key;
-  const run=async()=>{
-    let op=readPendingPurchase(window.localStorage,key);
-    if(candidate&&op){
-      if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setCompraSeleccionada(null);setError("Ya existe una operación pendiente. Confírmala antes de registrar otra.");}
-      return;
-    }
-    if(!candidate&&op?.args.p_client_operation_id!==retryId){
-      if(current()){setPendingState({key,operation:op,error:""});setError("La operación pendiente cambió o ya fue confirmada. Verifica el historial antes de continuar.");}
-      return;
-    }
-    if(!op){
-      if(!candidate)return;
-      savePendingPurchase(window.localStorage,key,candidate);op=candidate;
-    }
-    if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
-    const {data,error}=op.kind==="purchase"?await supabase.rpc("register_purchase",op.args):await supabase.rpc("register_purchase_return",op.args);
-    if(error)throw new Error("No se pudo confirmar la operación. Reintenta el mismo folio; no registres otra compra ni devolución.");
-    const receipt=confirmPurchaseReceipt(data,op);
-    clearPendingPurchase(window.localStorage,key,op.args.p_client_operation_id);
-    if(current()){
-      setPendingState({key,operation:null,error:""});setItemsCompra([]);setBusqueda("");setNotas("");setProveedorId("");setPagarDesdeCaja(false);
-      setItemsDevolucion([]);setNotasDevolucion("");setReembolsoACaja(false);setItemsDetalle([]);
-      if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);setRevisionCompras(v=>v+1);}
-      else setError("El servidor confirmó que no se registró la operación: "+receipt.message+". Puedes corregir los datos e iniciar otra.");
-    }
-  };
-  try{
-    await runProtectedOperation(navigator.locks,key,candidate?"new":"retry",run);
-  }catch(e){
-    if(current()){
-      try{setPendingState({key,operation:readPendingPurchase(window.localStorage,key),error:""});}
-      catch{setPendingState({key,operation:null,error:"No se puede recuperar el almacenamiento local. Verifica el historial antes de registrar otra operación."});}
-      setError(e instanceof Error?e.message:"No se pudo confirmar la operación. Reintenta el mismo folio.");
-    }
-  }finally{
-    operationInFlight.current=false;setPendingBusy(false);setGuardando(false);setRegistrandoDevolucion(false);
+ if(!pendingKey||!pendingReady||!puedeAdministrar||!sucursalActiva?.id||operationInFlight.current)return;
+ const key=pendingKey,branchId=sucursalActiva.id;
+ const retryId=candidate?undefined:pending?.args.p_client_operation_id;
+ if(!candidate&&!retryId)return;
+ operationInFlight.current=true;setPendingBusy(true);setGuardando(candidate?.kind==="purchase");setRegistrandoDevolucion(candidate?.kind==="return");setError("");setConfirmation("");
+ const current=()=>scopeRef.current===key;
+ const run=async()=>{
+  const recovered=await recoverPurchase(key,branchId);
+  let op=recovered.operation,server=recovered.server;
+  if(candidate&&op){
+   if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setCompraSeleccionada(null);setError("Ya existe una operación pendiente. Confírmala antes de registrar otra.");}
+   return;
   }
+  if(!candidate&&op?.args.p_client_operation_id!==retryId){
+   if(current()){setPendingState({key,operation:op,error:""});setError("La operación pendiente cambió o ya fue confirmada. Verifica el historial antes de continuar.");}
+   return;
+  }
+  if(!op){if(!candidate)return;op=candidate;}
+  if(!server)server=await prepareDurableOperation(op.kind==="purchase"?"purchase":"supplier_return",op.args.p_branch_id,null,op.args.p_client_operation_id,op.args);
+  if(current()){setPendingState({key,operation:op,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
+  const result=await confirmDurableOperation(server);
+  const receipt=result.response?confirmPurchaseReceipt(result.response,op):result.status==="rejected"?{status:"rejected" as const,message:result.message||"Operación rechazada"}:null;
+  if(!receipt)throw new Error("Respuesta de compra incompleta. Reintenta la misma operación.");
+  if(current()){
+   if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);setRevisionCompras(v=>v+1);}
+   else setError("El servidor confirmó que no se registró la operación: "+receipt.message);
+  }
+  await acknowledgeDurableOperation(result);
+  try{clearPendingPurchase(window.localStorage,key,op.args.p_client_operation_id);}catch{/* journal has the definitive outcome */}
+  if(current()){
+   setPendingState({key,operation:null,error:""});setItemsCompra([]);setBusqueda("");setNotas("");setProveedorId("");setPagarDesdeCaja(false);
+   setItemsDevolucion([]);setNotasDevolucion("");setReembolsoACaja(false);setNotasDevolucion("");setItemsDetalle([]);
+  }
+ };
+ try{await runProtectedOperation(navigator.locks,key,candidate?"new":"retry",run,true);}
+ catch(e){
+  if(current()){
+   try{const {operation}=await recoverPurchase(key,branchId);setPendingState({key,operation,error:""});}
+   catch{setPendingState(old=>({key,operation:old?.key===key?old.operation:null,error:"No se pudo consultar el servidor. Actualiza y verifica el historial antes de registrar otra operación."}));}
+   setError("Resultado incierto. Revisa la operación pendiente antes de repetir. "+(e&&typeof e==="object"&&"message" in e?String(e.message):""));
+  }
+ }finally{operationInFlight.current=false;setPendingBusy(false);setGuardando(false);setRegistrandoDevolucion(false);}
 }
 
 useEffect(() => {
