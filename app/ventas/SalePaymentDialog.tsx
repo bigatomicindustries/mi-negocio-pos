@@ -33,10 +33,10 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
 </p>
       </div>
 
-      <fieldset disabled={linkBusy} className="contents">
       {/* MÉTODO DE PAGO */}
 
 <div className="mb-6">
+<fieldset disabled={linkBusy} className="contents">
   <p className="mb-3 text-sm font-medium text-slate-700">
     Método de pago
   </p>

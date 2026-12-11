@@ -2,9 +2,8 @@ import "server-only";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { createSupabaseUserClient } from "@/lib/supabaseUser";
 
-export class LinkError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
+import { LinkError, sellerToken } from "./merchantTokenServer";
+export { LinkError } from "./merchantTokenServer";
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function physicalTerminal(id: unknown): id is string {
   return typeof id === "string" && /^[A-Z0-9_]+__[A-Z0-9-]+$/i.test(id) && id.length <= 160 && !/__SBX/i.test(id);
@@ -25,8 +24,9 @@ export async function adminBusiness(request: Request) {
 export async function liveConnection(businessId: string) {
   const { data, error } = await supabaseAdmin.from("mercadopago_connections").select("mercadopago_user_id,access_token,expires_at,live_mode").eq("business_id",businessId).maybeSingle();
   if (error) throw new LinkError(503,"No se pudo consultar la conexión.");
-  if (!data?.live_mode || !data.access_token?.startsWith("APP_USR-") || (data.expires_at && Date.parse(data.expires_at) <= Date.now())) throw new LinkError(409,"Conecta o renueva la autorización de producción de Mercado Pago.");
-  return data as {mercadopago_user_id:string;access_token:string;expires_at:string|null;live_mode:boolean};
+  if (!data?.live_mode || !data.access_token?.startsWith("APP_USR-")) throw new LinkError(409,"Conecta o renueva la autorización de producción de Mercado Pago.");
+  const access_token = await sellerToken(businessId, String(data.mercadopago_user_id));
+  return {...data, access_token} as {mercadopago_user_id:string;access_token:string;expires_at:string|null;live_mode:boolean};
 }
 export async function listPhysicalTerminals(token: string): Promise<Terminal[]> {
   const terminals: Terminal[] = [];
