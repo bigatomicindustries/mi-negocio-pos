@@ -62,6 +62,8 @@ export default function CheckoutCard({
   concept: string;
 }) {
   const [observed, setObserved] = useState(0);
+  const [controlUrl, setControlUrl] = useState("");
+  const isDev = process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co";
   const [row, setRow] = useState<CheckoutRow | null>(null),
     [qr, setQr] = useState(""),
     [message, setMessage] = useState(""),
@@ -224,6 +226,24 @@ export default function CheckoutCard({
         >
           Vencer enlace
         </button>
+      )}
+      {isDev && row && (
+        <div className="space-y-2 rounded-lg border p-3 text-sm">
+          <p>Diagnóstico DEV: preferencia OAuth mínima de $20. No registra venta. No completes el pago.</p>
+          <button type="button" className="rounded-lg border px-3 py-2"
+            disabled={busy || !!controlUrl}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                const result = await checkoutAction("PATCH",{id,oauthControl:true});
+                setControlUrl(checkoutUrl(result.url));
+                setMessage("Preferencia de diagnóstico generada. Abre el enlace con el comprador de prueba, sin pagar.");
+              } catch(e) {
+                setMessage(e instanceof Error ? e.message : "No se pudo generar la prueba.");
+              } finally {setBusy(false);}
+            }}>Generar prueba OAuth mínima</button>
+          {controlUrl && <a className="block underline" href={controlUrl} target="_blank" rel="noreferrer">Abrir prueba OAuth mínima</a>}
+        </div>
       )}
       {row?.sale_id && (
         <Link

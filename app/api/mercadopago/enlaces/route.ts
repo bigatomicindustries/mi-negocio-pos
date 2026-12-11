@@ -120,8 +120,20 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const { id } = await request.json();
+    const { id, oauthControl } = await request.json();
     const r = await authorizedRequest(request, id);
+    if (oauthControl === true) {
+      // Temporary diagnostic. Fail closed outside the dedicated DEV database and test seller.
+      if (process.env.VERCEL_ENV !== "preview" ||
+          process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://pablbrladwjuczhazsms.supabase.co" ||
+          r.collector_id !== "3732279320") throw new LinkError(404, "Prueba no disponible.");
+      const { data: {user} } = await checkoutUser(request).auth.getUser();
+      if (!user) throw new LinkError(401, "Inicia sesión nuevamente.");
+      const { data: profile, error } = await supabaseAdmin.from("profiles")
+        .select("role,active,business_id").eq("id",user.id).maybeSingle();
+      if (error || !profile?.active || profile.role !== "admin" || profile.business_id !== r.business_id)
+        throw new LinkError(403, "Solo el administrador del negocio puede ejecutar esta prueba.");
+    }
     const claimed = await supabaseAdmin
       .from("pos_payment_requests")
       .update({ last_checked_at: new Date().toISOString() })
@@ -138,6 +150,22 @@ export async function PATCH(request: Request) {
         "Espera unos segundos antes de consultar nuevamente.",
       );
     const token = await sellerToken(r.business_id, r.collector_id);
+    if (oauthControl === true) {
+      // Identical minimal payload to the independent PowerShell control; no sale/reference/webhook.
+      // sellerToken has verified the linked account is a Mexican test user.
+      const pref = await provider("/checkout/preferences", token, {
+        items: [{title:"Prueba Mi Negocio",quantity:1,currency_id:"MXN",unit_price:20}]
+      });
+      if (!pref.id || String(pref.collector_id) !== r.collector_id)
+        throw new LinkError(409, "La preferencia de prueba no corresponde al vendedor.");
+      const url = checkoutUrl(pref.init_point);
+      console.info("MP_OAUTH_MINIMAL_CONTROL", JSON.stringify({
+        preference_id: pref.id,
+        collector_id: String(pref.collector_id),
+        application_matches: String(pref.client_id) === process.env.MERCADOPAGO_CLIENT_ID
+      }));
+      return Response.json({url, preference_id: pref.id}, {headers:{"Cache-Control":"no-store"}});
+    }
     // DEV-only diagnostic; never log provider tokens, payer data, or full checkout URLs.
     if (process.env.VERCEL_ENV === "preview" && r.preference_id) {
       try {
