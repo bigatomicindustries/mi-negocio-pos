@@ -24,6 +24,7 @@ const rules = {
   receipts: { roles: ["admin", "manager"] },
   purchases: { roles: ["admin", "manager"] },
   promotions: { roles: ["admin", "manager"] },
+  reports: { roles: ["admin", "manager"] },
 } as const satisfies Record<string, {roles: readonly PosRole[]; tiers?: readonly PlanTier[]}>;
 export type PosModule = keyof typeof rules;
 export function canAccess(module: PosModule, slug?: string | null, role?: string | null): boolean {
@@ -35,7 +36,7 @@ const routes: readonly [string, PosModule][] = [
   ["/configuracion/pagos", "payments"], ["/configuracion/tickets", "receipts"],
   ["/configuracion", "settings"], ["/sucursales", "branches"], ["/usuarios", "employees"],
   ["/transferencias", "transfers"], ["/dispositivos", "devices"], ["/plan", "plan"],
-  ["/integraciones", "integrations"], ["/compras", "purchases"], ["/promociones", "promotions"],
+  ["/integraciones", "integrations"], ["/compras", "purchases"], ["/promociones", "promotions"], ["/reportes", "reports"],
 ];
 export function moduleForPath(pathname: string): PosModule | undefined {
   return routes.find(([path]) => pathname === path || pathname.startsWith(path + "/"))?.[1];

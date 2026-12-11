@@ -1,0 +1,54 @@
+-- Synthetic fixtures only, rolled back even on success.
+begin;
+set local statement_timeout='40s';
+set local plpgsql.check_asserts=on;
+do $qa$
+declare
+ b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); other_br uuid:=gen_random_uuid();
+ u uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); foreign_user uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
+ op uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); args jsonb; args2 jsonb; result jsonb; replay jsonb; list jsonb;
+begin
+ select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
+ insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(cashier,cashier::text||'@example.test','authenticated','authenticated',now()),(foreign_user,foreign_user::text||'@example.test','authenticated','authenticated',now());
+ insert into public.businesses(id,name,slug) values(b,'QA recovery',b::text),(other_b,'QA foreign',other_b::text);
+ insert into public.subscriptions(business_id,plan_id,status,current_period_ends_at) values(b,plan,'active',now()+interval '30 days'),(other_b,plan,'active',now()+interval '30 days');
+ insert into public.profiles(id,full_name,role,business_id) values(u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b),(foreign_user,'QA foreign','admin',other_b);
+ insert into public.branches(id,business_id,name,is_main) values(br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
+ insert into public.profile_branches(profile_id,branch_id,business_id) values(u,br,b),(cashier,br,b),(foreign_user,other_br,other_b);
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(p,b,'QA product',5,15,'piece');
+ insert into public.branch_inventory(business_id,branch_id,product_id,stock) values(b,br,p,10) on conflict(branch_id,product_id) do update set stock=10;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ set local role authenticated;
+ perform public.open_cash_session(100,br);
+ reset role;
+ insert into public.mercadopago_connections(business_id,mercadopago_user_id,access_token,live_mode) values(b,b::text,'fixture',true);
+ insert into public.mercadopago_point_assignments(branch_id,business_id,mercadopago_user_id,terminal_id) values(br,b,b::text,'TEST__'||br::text);
+ set local role authenticated;
+ args:=jsonb_build_object('p_client_operation_id',op,'p_items',jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1)),
+   'p_paid_amount',15,'p_payment_method','card','p_point',true,'p_terminal_id','TEST__'||br::text,'p_branch_id',br,'p_expected_total',15);
+ assert public.prepare_recoverable_web_sale(args)->>'status'='pending';
+ begin
+   perform public.confirm_recoverable_web_sale(br,op);
+   raise exception 'Uncredited order committed' using errcode='XX000';
+ exception when raise_exception then null; end;
+ reset role;
+ assert not exists(select from public.sales where client_operation_id=op);
+ update public.pos_point_orders set outcome='paid',order_id='ORD'||op,payment_id='PAY'||op where operation_id=op;
+ set local role service_role;
+ result:=public.finish_point_sale(op);
+ assert result->>'status'='committed', result::text;
+ assert public.finish_point_sale(op)=result;
+ reset role;
+ assert (select count(*) from public.sales where client_operation_id=op)=1;
+ assert (select stock from public.branch_inventory where product_id=p and branch_id=br)=9;
+ perform public.acknowledge_recoverable_web_sale(br,op);
+ args:=jsonb_set(args,'{p_client_operation_id}',to_jsonb(op2));
+ perform public.prepare_recoverable_web_sale(args);
+ update public.pos_point_orders set outcome='unpaid' where operation_id=op2;
+ assert public.finish_point_sale(op2)->>'status'='rejected';
+ assert not exists(select from public.sales where client_operation_id=op2);
+end $qa$;
+rollback;

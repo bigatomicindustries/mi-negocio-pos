@@ -58,10 +58,26 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208221459_restrict_purchase_rpc_to_authenticated.sql
           psql -X -v ON_ERROR_STOP=1 -c "CREATE SCHEMA IF NOT EXISTS pos_private; REVOKE ALL ON SCHEMA pos_private FROM PUBLIC; GRANT SELECT ON public.profiles TO authenticated;"
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261209182807_pos_receipt_settings.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210211000_pos_reports.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210214500_pos_dashboard_pagination.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210221000_web_purchase_idempotency.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210223000_pos_dashboard_net_financials.sql
+          psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210232249_web_sale_recovery_journal.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211000000_pos_audit_operational_integrity.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211001000_pos_web_manual_movement_idempotency.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211034404_pos_web_operation_recovery_audit.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211043728_pos_reports_financial_breakdown.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261210184355_mercadopago_point_real_link.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211190000_point_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/point_checkout.sql
       - name: Real SQL integration tests
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_purchase_cancellation.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/web_sale_recovery.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_audit_operational_integrity.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_web_manual_movement_idempotency.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_recovery_audit.sql
       - name: Concurrent transactions
         run: bash scripts/test-pos-concurrency.sh
   browser-regression:
@@ -112,3 +128,6 @@ jobs:
           PY
           PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
           PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/dev/test_purchase_cancellation.sql
+          PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/test/pos_audit_operational_integrity.sql
+          PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/test/pos_web_manual_movement_idempotency.sql
+          PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/test/pos_recovery_audit.sql

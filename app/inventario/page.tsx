@@ -9,10 +9,12 @@ import type { Producto, TipoMovimiento } from "./types";
 import { calcularMovimiento } from "./inventory-rules";
 import { cargarInventario } from "./inventory-service";
 import InventorySummary from "./InventorySummary";
+import { manualScope,readManual,prepareManual,submitManual,manualError,type PendingManual } from "@/lib/pending-manual-operation";
 
 export default function InventarioPage() {
 const {
   puedeAdministrar,
+  negocio, perfil,
   sucursalActiva,
   cargandoSucursales,
 } = useAuth();
@@ -21,6 +23,11 @@ const {
   const [summary, setSummary] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
+  const [filtroStock,setFiltroStock]=useState<"todos"|"reposicion"|"agotados">("todos");
+  const scope=manualScope(negocio?.id,perfil?.id,sucursalActiva?.id,"inventory");
+  const [pendiente,setPendiente]=useState<PendingManual|null>(null);
+  const scopeActual=useRef(scope);
+  useEffect(()=>{scopeActual.current=scope;try{setPendiente(readManual(localStorage,scope));}catch(e){setError(manualError(e));}},[scope]);
   const [productoSeleccionado, setProductoSeleccionado] =
   useState<Producto | null>(null);
 
@@ -169,15 +176,12 @@ setSummary(resumen);
   const productosFiltrados = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
 
-    if (!texto) return productos;
-
     return productos.filter((producto) => {
-      return (
-        producto.name.toLowerCase().includes(texto) ||
-        producto.barcode?.toLowerCase().includes(texto)
-      );
+      const match=!texto||producto.name.toLowerCase().includes(texto)||producto.barcode?.toLowerCase().includes(texto);
+      const stock=filtroStock==="todos"||(filtroStock==="reposicion"&&producto.stock<=producto.minimum_stock)||(filtroStock==="agotados"&&producto.stock===0);
+      return match&&stock;
     });
-  }, [productos, busqueda]);
+  }, [productos, busqueda,filtroStock]);
 
   const totalProductos = Number(summary?.count ?? 0);
 const piezasInventario = Number(summary?.pieces ?? 0);
@@ -463,50 +467,33 @@ async function registrarMovimiento() {
     "Cantidad: " + formatoCantidadKg(movimiento.cantidad) + " " + unidad + "\n" +
     "Resultado estimado: " + formatoCantidadKg(movimiento.resultado) + " " + unidad + "\n\n¿Registrar movimiento?"
   )) return;
-  pendienteMovimiento.current = true;
-  setGuardandoStock(true);
-  setError("");
-  setAviso("");
   try {
-    // Match the mobile ledger: entry = stock_in (+), exit = adjustment (-).
-    // Existing web RPCs enforce role, subscription, branch and stock locks.
-    const { data, error } = await supabase.rpc(
-      tipoMovimiento === "entry" ? "add_inventory_stock" : "adjust_inventory_stock",
-      {
-        p_product_id: productoSeleccionado.id,
-        p_quantity: movimiento.delta,
-        p_note: etiqueta + " de mercancía desde inventario" + (motivoMovimiento.trim() ? ": " + motivoMovimiento.trim() : ""),
-        p_branch_id: sucursalMovimiento,
-      }
-    );
-    if (error) throw error;
-    const stock = Number(data?.stock_after);
-    if (data?.stock_after == null || !Number.isFinite(stock)) throw new Error("Respuesta sin confirmación");
-    setProductos(actuales => actuales.map(producto => producto.id === productoSeleccionado.id ? { ...producto, stock } : producto));
-    setProductoSeleccionado(null);
-    setSucursalMovimiento(null);
-    setCantidadAgregar("");
-    setMotivoMovimiento("");
-    setAviso(etiqueta + " registrada. Existencias actuales: " + formatoCantidadKg(stock) + " " + unidad + ".");
+    const op=prepareManual(localStorage,scope,"register_web_inventory_movement",{
+      p_product_id:productoSeleccionado.id,p_quantity:movimiento.delta,
+      p_note:etiqueta+" de mercancía desde inventario"+(motivoMovimiento.trim()?": "+motivoMovimiento.trim():""),
+      p_branch_id:sucursalMovimiento!,
+    });
+    setPendiente(op);
+    await confirmarMovimiento(op);
+  } catch(e) { setError(manualError(e)); }
+}
+async function confirmarMovimiento(op:PendingManual){
+  if(!puedeAdministrar||op.scope!==scope||pendienteMovimiento.current)return;
+  pendienteMovimiento.current=true;setGuardandoStock(true);setError("");setAviso("");
+  try{
+    await submitManual(localStorage,op,(rpc,args)=>supabase.rpc(rpc,args));
+    if(scopeActual.current!==op.scope)return;
+    setPendiente(null);setProductoSeleccionado(null);setSucursalMovimiento(null);setCantidadAgregar("");setMotivoMovimiento("");
+    setAviso("Movimiento confirmado. Se actualizan las existencias.");
     await cargarProductos();
-  } catch (error: unknown) {
-    const mensaje = error && typeof error === "object" && "message" in error ? String(error.message) : "";
-    const codigo = error && typeof error === "object" && "code" in error ? String(error.code) : "";
-    // A network failure may happen after commit. Never automatically resend.
-    if (!codigo || /fetch|network|timeout/i.test(mensaje) || !/^[0-9A-Z]{5}$/.test(codigo) || codigo.startsWith("08")) {
-      setProductoSeleccionado(null);
-      setSucursalMovimiento(null);
-      setCantidadAgregar("");
-      setMotivoMovimiento("");
-      await cargarProductos();
-      setError("No se pudo confirmar el movimiento. Revisa las existencias y el historial de movimientos antes de volver a registrarlo.");
-    } else {
-      setError(mensaje || "No se pudo registrar el movimiento.");
-    }
-  } finally {
-    pendienteMovimiento.current = false;
-    setGuardandoStock(false);
-  }
+  }catch(e){
+    if(scopeActual.current!==op.scope)return;
+    let retry:PendingManual|null=op;
+    try{retry=readManual(localStorage,scope);}catch{}
+    setPendiente(retry);
+    if(retry){setProductoSeleccionado(null);setSucursalMovimiento(null);setCantidadAgregar("");setMotivoMovimiento("");}
+    setError((retry?"Movimiento pendiente de confirmación. Reintenta la misma operación. ":"")+manualError(e));
+  }finally{pendienteMovimiento.current=false;setGuardandoStock(false);}
 }
 
   function formatoDinero(valor: number) {
@@ -571,6 +558,7 @@ async function registrarMovimiento() {
 
         {aviso && <div role="status" className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{aviso}</div>}
 
+        {puedeAdministrar&&pendiente?.scope===scope&&<div role="status" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"><span>Hay un movimiento de inventario pendiente de confirmación.</span><button type="button" disabled={guardandoStock} onClick={()=>void confirmarMovimiento(pendiente)} className="rounded-lg border border-amber-400 px-3 py-2 font-semibold disabled:opacity-50">Confirmar movimiento pendiente</button></div>}
         {/* RESUMEN */}
         <InventorySummary totalProductos={totalProductos} piezasInventario={piezasInventario} kilosInventario={kilosInventario} valorInventario={valorInventario} productosStockBajo={productosStockBajo} puedeAdministrar={puedeAdministrar} formatoCantidadKg={formatoCantidadKg} formatoDinero={formatoDinero} />
 
@@ -585,6 +573,10 @@ async function registrarMovimiento() {
           />
         </div>
 
+        <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Filtrar existencias">
+          {([["todos","Todos"],["reposicion","Por reponer"],["agotados","Agotados"]] as const).map(([value,label])=><button key={value} type="button" aria-pressed={filtroStock===value} onClick={()=>setFiltroStock(value)} className={"rounded-xl border px-3 py-2 text-sm "+(filtroStock===value?"border-emerald-600 bg-emerald-50 font-semibold text-emerald-800":"border-slate-200 bg-white")}>{label}</button>)}
+          <span className="text-xs text-slate-500">{productosFiltrados.length} productos</span>
+        </div>
         {puedeAdministrar && (
           <div className="mt-3">
             <button type="button" aria-expanded={mostrarEliminados}

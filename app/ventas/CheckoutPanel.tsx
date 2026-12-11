@@ -15,6 +15,7 @@ type Props = {
   admin: boolean;
   ready: boolean;
   onCreated: (id: string) => void;
+  onBusyChange?: (busy: boolean) => void;
 };
 export default function CheckoutPanel(p: Props) {
   const [customer, setCustomer] = useState(""),
@@ -40,6 +41,7 @@ export default function CheckoutPanel(p: Props) {
     if (!enabled || sending.current) return;
     sending.current = true;
     setBusy(true);
+    p.onBusyChange?.(true);
     setError("");
     try {
       operation.current ||= crypto.randomUUID();
@@ -61,6 +63,7 @@ export default function CheckoutPanel(p: Props) {
     } finally {
       sending.current = false;
       setBusy(false);
+      p.onBusyChange?.(false);
     }
   }
 
@@ -84,6 +87,7 @@ export default function CheckoutPanel(p: Props) {
         <input
           className="block w-full rounded-lg border p-2"
           value={customer}
+          disabled={busy || !!operation.current}
           maxLength={120}
           onChange={(e) => setCustomer(e.target.value)}
         />
@@ -94,6 +98,7 @@ export default function CheckoutPanel(p: Props) {
           <input
             className="w-full rounded-lg border p-2"
             inputMode="numeric"
+            disabled={busy || !!operation.current}
             maxLength={3}
             value={country}
             onChange={(e) => setCountry(e.target.value)}
@@ -104,6 +109,7 @@ export default function CheckoutPanel(p: Props) {
           <input
             className="w-full rounded-lg border p-2"
             type="tel"
+            disabled={busy || !!operation.current}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />

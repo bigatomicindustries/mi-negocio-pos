@@ -18,7 +18,7 @@ export async function POST(request:Request){
   try{
     const business=await adminBusiness(request);
     const body=await request.json().catch(()=>null);
-    if(!body||typeof body.branchId!=="string"||!uuid.test(body.branchId)||!["link","unlink"].includes(body.action))return reply({error:"Solicitud inválida."},400);
+    if(!body||typeof body.branchId!=="string"||!uuid.test(body.branchId)||!["link","unlink","enable_pdv"].includes(body.action))return reply({error:"Solicitud inválida."},400);
     if(body.action==="unlink"){
       const {error}=await supabaseAdmin.from("mercadopago_point_assignments").delete().eq("business_id",business).eq("branch_id",body.branchId);
       if(error)throw new LinkError(503,"No se pudo quitar la asignación.");
@@ -32,6 +32,17 @@ export async function POST(request:Request){
     const terminal=terminals.find(t=>t.id===body.terminalId);
     if(!terminal)throw new LinkError(404,"La terminal no está disponible en la cuenta autorizada.");
     if(!terminal.store_id||!terminal.pos_id)throw new LinkError(409,"Asocia primero la terminal a una sucursal y caja en Mercado Pago.");
+    if (body.action === "enable_pdv") {
+      const {data} = await supabaseAdmin.from("mercadopago_point_assignments").select("terminal_id")
+        .eq("business_id",business).eq("branch_id",branch.id).eq("terminal_id",terminal.id).maybeSingle();
+      if (!data) throw new LinkError(409,"Primero vincula esta terminal a la sucursal.");
+      const result = await fetch("https://api.mercadopago.com/terminals/v1/setup", {
+        method: "PATCH", headers: {Authorization:"Bearer " + connection.access_token, "Content-Type":"application/json"},
+        body: JSON.stringify({terminals:[{id:terminal.id,operating_mode:"PDV"}]}), signal:AbortSignal.timeout(12000)
+      });
+      if (!result.ok) throw new LinkError(502,"Mercado Pago no confirmó el cambio de modo.");
+      return reply({success:true});
+    }
     const {error}=await supabaseAdmin.from("mercadopago_point_assignments").upsert({branch_id:branch.id,business_id:business,mercadopago_user_id:connection.mercadopago_user_id,terminal_id:terminal.id,store_id:terminal.store_id,pos_id:terminal.pos_id,updated_at:new Date().toISOString()},{onConflict:"branch_id"});
     if(error)throw new LinkError(error.code==="23505"?409:503,error.code==="23505"?"Esta terminal ya está asignada a otra sucursal. Desvincúlala primero.":"No se pudo guardar la asignación. Actualiza la conexión.");
     return reply({success:true});

@@ -27,3 +27,17 @@ test("only allowed sandbox transitions and event payloads", () => {
   assert.deepEqual(pointEventBody("canceled"), { status: "canceled" });
   assert.equal(pointEventBody("failed").status_detail, "insufficient_amount");
 });
+
+import { verifyPointOrder } from "../lib/pointSettlement.ts";
+test("Point credits only the matching merchant, order, device, currency and payment", () => {
+  const attempt = {operation_id:"test-op", merchant_id:"123", terminal_id:"terminal", amount:15, order_id:"ORD1", payment_id:"PAY1"};
+  const payment = {id:"PAY1",amount:"15.00",status:"processed",status_detail:"accredited"};
+  const order = {id:"ORD1",type:"point",user_id:123,external_reference:"test-op",config:{point:{terminal_id:"terminal"}},
+    currency:"MXN",status:"processed",transactions:{payments:[payment]}};
+  assert.equal(verifyPointOrder(order,attempt).outcome,"paid");
+  for (const change of [{currency:"USD"},{user_id:456},{id:"ORD2"},{external_reference:"other"},{config:{}},
+    {transactions:{payments:[{...payment,amount:"150"}]}},{transactions:{payments:[payment,payment]}}])
+    assert.throws(()=>verifyPointOrder({...order,...change},attempt));
+  assert.equal(verifyPointOrder({...order,status:"at_terminal"},attempt).outcome,null);
+  assert.equal(verifyPointOrder({...order,status:"failed",transactions:{payments:[{...payment,status:"failed"}]}},attempt).outcome,"unpaid");
+});

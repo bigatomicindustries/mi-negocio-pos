@@ -1,0 +1,625 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
+import { supabase } from "../../lib/supabase";
+import { runProtectedOperation } from "@/lib/pos-operation-lock";
+import { getDurableOperation,prepareDurableOperation,confirmDurableOperation,acknowledgeDurableOperation,type DurableOperation } from "@/lib/pos-durable-operation";
+import { useAuth } from "@/context/AuthContext";
+
+import type { Compra, Producto, ItemDevolucion, ItemCompraGuardado, Proveedor, SesionCaja } from "./types";
+import { usePurchaseCart } from "./usePurchaseCart";
+import { calcularTotalDevolucion } from "./purchase-rules";
+import { loadPurchases,loadPurchaseProducts,loadSuppliers,loadPurchaseCash,loadSupplierReturnItems,loadPurchaseDetails } from "./purchase-service";
+
+export function usePurchasesController() {
+const {
+  puedeAdministrar,
+  negocio,
+  perfil,
+  cargando,
+  sucursalActiva,
+  cargandoSucursales,
+} = useAuth();
+  const [compras, setCompras] = useState<Compra[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [productos, setProductos] = useState<Producto[]>([]);
+const [mostrarNuevaCompra, setMostrarNuevaCompra] = useState(false);
+
+const { busqueda, setBusqueda, itemsCompra, setItemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra } = usePurchaseCart(productos);
+const [notas, setNotas] = useState("");
+
+const [guardando, setGuardando] = useState(false);
+
+const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+const [proveedorId, setProveedorId] = useState("");
+
+const [mostrarNuevoProveedor, setMostrarNuevoProveedor] =
+  useState(false);
+
+const [nombreProveedor, setNombreProveedor] = useState("");
+const [telefonoProveedor, setTelefonoProveedor] = useState("");
+const [emailProveedor, setEmailProveedor] = useState("");
+const [guardandoProveedor, setGuardandoProveedor] =
+  useState(false);
+  const [compraSeleccionada, setCompraSeleccionada] =
+  useState<Compra | null>(null);
+
+  const [itemsDetalle, setItemsDetalle] =
+  useState<ItemCompraGuardado[]>([]);
+
+const [cargandoDetalle, setCargandoDetalle] =
+  useState(false);
+
+const [sesionCaja, setSesionCaja] =
+  useState<SesionCaja | null>(null);
+
+const [pagarDesdeCaja, setPagarDesdeCaja] =
+  useState(false);
+
+  const [mostrarNuevoProducto, setMostrarNuevoProducto] =
+  useState(false);
+
+const [nombreNuevoProducto, setNombreNuevoProducto] =
+  useState("");
+
+const [codigoNuevoProducto, setCodigoNuevoProducto] =
+  useState("");
+
+const [costoNuevoProducto, setCostoNuevoProducto] =
+  useState("");
+
+const [precioNuevoProducto, setPrecioNuevoProducto] =
+  useState("");
+
+const [guardandoProducto, setGuardandoProducto] =
+  useState(false);
+
+  const [mostrarCancelarCompra, setMostrarCancelarCompra] =
+  useState(false);
+
+const [cancelandoCompra, setCancelandoCompra] =
+  useState(false);
+const [errorCancelacion, setErrorCancelacion] = useState("");
+const [revisionCompras, setRevisionCompras] = useState(0);
+
+  const [mostrarDevolucion, setMostrarDevolucion] =
+  useState(false);
+
+const [itemsDevolucion, setItemsDevolucion] =
+  useState<ItemDevolucion[]>([]);
+
+  const [confirmandoDevolucion, setConfirmandoDevolucion] =
+  useState(false);
+
+const [cargandoDevolucion, setCargandoDevolucion] =
+  useState(false);
+
+const [registrandoDevolucion, setRegistrandoDevolucion] =
+  useState(false);
+
+const [reembolsoACaja, setReembolsoACaja] =
+  useState(false);
+
+const [notasDevolucion, setNotasDevolucion] =
+  useState("");
+
+const pendingKey=negocio?.id&&perfil?.id?pendingPurchaseKey(negocio.id,perfil.id):null;
+const [pendingState,setPendingState]=useState<{key:string;operation:PendingPurchase|null;error:string;server?:DurableOperation|null}|null>(null);
+const [pendingBusy,setPendingBusy]=useState(false);
+const [confirmation,setConfirmation]=useState("");
+const operationInFlight=useRef(false);
+const scopeRef=useRef(pendingKey);
+scopeRef.current=pendingKey;
+const pendingReady=!!pendingKey&&pendingState?.key===pendingKey&&!pendingState.error;
+const pending= pendingState?.key===pendingKey?pendingState.operation:null;
+const storageError=pendingState?.key===pendingKey?pendingState.error:"";
+const pendingStatus=pendingState?.key===pendingKey?pendingState.server?.status??"pending":"pending";
+const pendingMessage=pendingState?.key===pendingKey?pendingState.server?.message??"":"";
+const blocked=!pendingReady||!!pending||pendingBusy;
+// Recover across browsers: the server journal is authoritative. Keep support
+// for a legacy local UUID so an upgrade never turns an uncertain purchase into
+// a new one.
+function fromServer(row:DurableOperation):PendingPurchase {
+ if(row.kind!=="purchase"&&row.kind!=="supplier_return")throw new Error("Tipo de operación de compra inválido.");
+ const branchName=row.branch_id===sucursalActiva?.id?sucursalActiva.name:row.branch_id;
+ return {kind:row.kind==="purchase"?"purchase":"return",args:row.args,branchName} as PendingPurchase;
+}
+async function recoverPurchase(key:string,branchId:string){
+ const server=await getDurableOperation("purchase",branchId);
+ let local:PendingPurchase|null=null;
+ try{local=readPendingPurchase(window.localStorage,key);}catch(e){if(!server)throw e;}
+ if(server&&local&&server.operation_id!==local.args.p_client_operation_id)throw new Error("Existen dos referencias pendientes distintas. Revisa el historial antes de registrar otra compra.");
+ return {server,operation:server?fromServer(server):local};
+}
+useEffect(()=>{
+ if(!pendingKey||cargando||!puedeAdministrar||!sucursalActiva?.id)return;
+ const key=pendingKey,branchId=sucursalActiva.id;
+ let live=true;
+ async function sync(){
+  if(operationInFlight.current)return;
+  try{const {operation,server}=await recoverPurchase(key,branchId);
+   if(!live||operationInFlight.current)return;
+   setPendingState({key,operation,server,error:""});
+   if(operation){setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
+  }catch(e){if(live&&!operationInFlight.current)setPendingState({key,operation:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo consultar compras pendientes."});}
+ }
+ const storage=(e:StorageEvent)=>{if(e.key===key||e.key===null)void sync();};
+ void sync();window.addEventListener("storage",storage);window.addEventListener("focus",sync);
+ const timer=window.setInterval(()=>{if(!document.hidden)void sync();},30000);
+ return ()=>{live=false;window.clearInterval(timer);window.removeEventListener("storage",storage);window.removeEventListener("focus",sync);};
+},[pendingKey,cargando,puedeAdministrar,sucursalActiva?.id]);
+async function submitPurchaseOperation(candidate:PendingPurchase|null){
+ if(!pendingKey||!pendingReady||!puedeAdministrar||!sucursalActiva?.id||operationInFlight.current)return;
+ const key=pendingKey,branchId=sucursalActiva.id;
+ const retryId=candidate?undefined:pending?.args.p_client_operation_id;
+ if(!candidate&&!retryId)return;
+ operationInFlight.current=true;setPendingBusy(true);setGuardando(candidate?.kind==="purchase");setRegistrandoDevolucion(candidate?.kind==="return");setError("");setConfirmation("");
+ const current=()=>scopeRef.current===key;
+ const run=async()=>{
+  const recovered=await recoverPurchase(key,branchId);
+  let op=recovered.operation,server=recovered.server;
+  if(candidate&&op){
+   if(current()){setPendingState({key,operation:op,server,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setCompraSeleccionada(null);setError("Ya existe una operación pendiente. Confírmala antes de registrar otra.");}
+   return;
+  }
+  if(!candidate&&op?.args.p_client_operation_id!==retryId){
+   if(current()){setPendingState({key,operation:op,server,error:""});setError("La operación pendiente cambió o ya fue confirmada. Verifica el historial antes de continuar.");}
+   return;
+  }
+  if(!op){if(!candidate)return;op=candidate;}
+  if(!server)server=await prepareDurableOperation(op.kind==="purchase"?"purchase":"supplier_return",op.args.p_branch_id,null,op.args.p_client_operation_id,op.args);
+  if(current()){setPendingState({key,operation:op,server,error:""});setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
+  const result=await confirmDurableOperation(server);
+  const receipt=result.response?confirmPurchaseReceipt(result.response,op):result.status==="rejected"?{status:"rejected" as const,message:result.message||"Operación rechazada"}:null;
+  if(!receipt)throw new Error("Respuesta de compra incompleta. Reintenta la misma operación.");
+  if(current()){
+   if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);setRevisionCompras(v=>v+1);}
+   else setError("El servidor confirmó que no se registró la operación: "+receipt.message);
+  }
+  // Do not acknowledge automatically: a crash before the result is seen must
+  // leave the terminal receipt discoverable on another device.
+  if(current())setPendingState({key,operation:op,server:result,error:""});
+ };
+ try{await runProtectedOperation(navigator.locks,key,candidate?"new":"retry",run,true);}
+ catch(e){
+  if(current()){
+   try{const {operation,server}=await recoverPurchase(key,branchId);setPendingState({key,operation,server,error:""});}
+   catch{setPendingState(old=>({key,operation:old?.key===key?old.operation:null,error:"No se pudo consultar el servidor. Actualiza y verifica el historial antes de registrar otra operación."}));}
+   setError("Resultado incierto. Revisa la operación pendiente antes de repetir. "+(e&&typeof e==="object"&&"message" in e?String(e.message):""));
+  }
+ }finally{operationInFlight.current=false;setPendingBusy(false);setGuardando(false);setRegistrandoDevolucion(false);}
+}
+
+async function acknowledgePurchaseOperation(){
+ if(!pendingKey||!pendingReady||!puedeAdministrar||!sucursalActiva?.id||!pending||pendingStatus==="pending"||operationInFlight.current)return;
+ const key=pendingKey,branchId=sucursalActiva.id,id=pending.args.p_client_operation_id;
+ operationInFlight.current=true;setPendingBusy(true);setError("");
+ try{
+  const {server,operation}=await recoverPurchase(key,branchId);
+  if(!server||server.operation_id!==id||!operation||server.status==="pending")throw new Error("La operación cambió. Consulta su resultado antes de conciliar.");
+  if(server.response)confirmPurchaseReceipt(server.response,operation);
+  else if(server.status!=="rejected")throw new Error("Confirmación incompleta.");
+  await acknowledgeDurableOperation(server);
+  try{clearPendingPurchase(window.localStorage,key,id);}catch{/* no new legacy writes */}
+  if(scopeRef.current===key){
+   setPendingState({key,operation:null,error:""});setItemsCompra([]);setBusqueda("");setNotas("");setProveedorId("");setPagarDesdeCaja(false);
+   setItemsDevolucion([]);setNotasDevolucion("");setReembolsoACaja(false);setItemsDetalle([]);
+   if(server.status==="committed"){setConfirmation((operation.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+operation.args.p_number);setRevisionCompras(v=>v+1);}
+  }
+ }catch(e){if(scopeRef.current===key){setError("No se pudo conciliar. Consulta el estado antes de repetir. "+(e&&typeof e==="object"&&"message" in e?String(e.message):""));try{const {operation,server}=await recoverPurchase(key,branchId);setPendingState({key,operation,server,error:""});}catch{/* retain last known pending operation */}}}
+ finally{operationInFlight.current=false;setPendingBusy(false);}
+}
+
+useEffect(() => {
+  if (cargando || !puedeAdministrar) return;
+  if (cargandoSucursales) return;
+
+  if (!sucursalActiva) {
+    setCompras([]);
+    setProductos([]);
+    setSesionCaja(null);
+    setLoading(false);
+    return;
+  }
+
+  const branchId = sucursalActiva.id;
+
+  async function cargarCompras() {
+    try {
+      setLoading(true);
+      setError("");
+
+      setCompras(await loadPurchases(branchId));
+      setProductos(await loadPurchaseProducts(branchId));
+      setProveedores(await loadSuppliers());
+      setSesionCaja(await loadPurchaseCash(branchId));
+
+    } catch (error: any) {
+      console.log("ERROR COMPLETO:", error);
+      console.log("MENSAJE:", error?.message);
+      console.log("CODIGO:", error?.code);
+      console.log("DETALLES:", error?.details);
+      console.log("HINT:", error?.hint);
+
+      setError(
+        error?.message ||
+          "No se pudieron cargar los datos."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  cargarCompras();
+}, [
+  cargando,
+  puedeAdministrar,
+  cargandoSucursales,
+  sucursalActiva?.id,
+  revisionCompras,
+]);
+
+  const formatoDinero = (cantidad: number) =>
+    new Intl.NumberFormat("es-MX", {
+      style: "currency",
+      currency: "MXN",
+    }).format(cantidad);
+
+  const formatoFecha = (fecha: string) =>
+    new Date(fecha).toLocaleString("es-MX", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+
+    function nombreProveedorDeCompra(
+  supplierId: string | null
+) {
+  if (!supplierId) return "Sin proveedor";
+
+  const proveedor = proveedores.find(
+    (proveedor) => proveedor.id === supplierId
+  );
+
+  return proveedor?.name ?? "Proveedor no encontrado";
+}
+
+
+async function abrirDevolucion() {
+  if (blocked || !compraSeleccionada) return;
+
+  try {
+    setCargandoDevolucion(true);
+    setError("");
+
+    const preparados=await loadSupplierReturnItems(compraSeleccionada.id);
+    setItemsDevolucion(preparados);
+setNotasDevolucion("");
+setReembolsoACaja(false);
+setConfirmandoDevolucion(false);
+setMostrarDevolucion(true);
+  } catch (error: any) {
+    console.error(
+      "Error preparando devolución:",
+      error
+    );
+
+    setError(
+      error?.message ||
+        "No se pudo preparar la devolución."
+    );
+  } finally {
+    setCargandoDevolucion(false);
+  }
+}
+
+async function registrarDevolucion() {
+  if(blocked||!compraSeleccionada||!sucursalActiva)return;
+  const items=itemsDevolucion.filter(i=>i.quantity_to_return>0).map(i=>({purchase_item_id:i.purchase_item_id,quantity:Number(i.quantity_to_return)}));
+  if(!items.length||items.some(i=>!Number.isSafeInteger(i.quantity)||i.quantity<=0)){setError("Selecciona cantidades enteras positivas para devolver.");return;}
+  if(reembolsoACaja&&!sesionCaja){setError("No hay una sesión de caja abierta para registrar el reembolso.");return;}
+  const id=crypto.randomUUID();
+  await submitPurchaseOperation({kind:"return",branchName:sucursalActiva.name,args:{
+    p_client_operation_id:id,p_number:makePurchaseNumber("return",id),p_purchase_id:compraSeleccionada.id,
+    p_notes:notasDevolucion.trim()||null,p_items:items,p_cash_session_id:reembolsoACaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
+  }});
+}
+
+async function abrirCompra(compra: Compra) {
+  try {
+    setCompraSeleccionada(compra);
+    setItemsDetalle([]);
+    setCargandoDetalle(true);
+    setError("");
+
+    setItemsDetalle(await loadPurchaseDetails(compra.id));
+  } catch (error: any) {
+    console.error("Error cargando detalle de compra:", error);
+
+    setError(
+      error?.message ||
+        "No se pudo cargar el detalle de la compra."
+    );
+  } finally {
+    setCargandoDetalle(false);
+  }
+}
+
+
+function abrirNuevaCompra() {
+  if(blocked)return;
+  setBusqueda("");
+  setItemsCompra([]);
+  setNotas("");
+  setProveedorId("");
+  setPagarDesdeCaja(false);
+  setError("");
+  setMostrarNuevaCompra(true);
+}
+
+
+async function cancelarCompra() {
+  if (blocked || !compraSeleccionada || cancelandoCompra) return;
+
+  try {
+    setCancelandoCompra(true);
+    setErrorCancelacion("");
+    setError("");
+
+    const { error } = await supabase.rpc(
+      "cancel_purchase",
+      {
+        p_purchase_id: compraSeleccionada.id,
+      }
+    );
+
+    if (error) throw error;
+
+    // Actualizamos el historial sin recargar la página
+    setCompras((actuales) =>
+      actuales.map((compra) =>
+        compra.id === compraSeleccionada.id
+          ? {
+              ...compra,
+              status: "cancelled",
+            }
+          : compra
+      )
+    );
+
+    // Actualizamos también la compra abierta
+    setCompraSeleccionada((actual) =>
+      actual
+        ? {
+            ...actual,
+            status: "cancelled",
+          }
+        : null
+    );
+
+    setMostrarCancelarCompra(false);
+    setRevisionCompras((actual) => actual + 1);
+  } catch (error: any) {
+    console.log("Error cancelando compra:", error);
+
+    setErrorCancelacion(
+      error?.message ||
+        "No se pudo cancelar la compra."
+    );
+  } finally {
+    setCancelandoCompra(false);
+  }
+}
+
+async function crearProveedor() {
+  const nombre = nombreProveedor.trim();
+
+  if (!nombre) {
+    setError("Escribe el nombre del proveedor.");
+    return;
+  }
+
+  try {
+    setGuardandoProveedor(true);
+    setError("");
+
+    const { data, error } = await supabase
+      .from("suppliers")
+      .insert({
+        name: nombre,
+        phone: telefonoProveedor.trim() || null,
+        email: emailProveedor.trim() || null,
+      })
+      .select("id, name, phone, email, notes")
+      .single();
+
+    if (error) throw error;
+
+    // Lo agregamos al catálogo sin recargar la página
+    setProveedores((actuales) =>
+      [...actuales, data].sort((a, b) =>
+        a.name.localeCompare(b.name, "es")
+      )
+    );
+
+    // Y queda seleccionado automáticamente
+    setProveedorId(data.id);
+
+    setNombreProveedor("");
+    setTelefonoProveedor("");
+    setEmailProveedor("");
+    setMostrarNuevoProveedor(false);
+
+  } catch (error: any) {
+    console.log("Error creando proveedor:", error);
+
+    setError(
+      error?.message ||
+        "No se pudo crear el proveedor."
+    );
+  } finally {
+    setGuardandoProveedor(false);
+  }
+}
+
+async function crearProducto() {
+  const nombre = nombreNuevoProducto.trim();
+
+  if (!nombre) {
+    setError("Escribe el nombre del producto.");
+    return;
+  }
+
+  if (cargandoSucursales) return;
+
+  if (!sucursalActiva) {
+    setError("No hay una sucursal activa seleccionada.");
+    return;
+  }
+
+  const costo = Number(costoNuevoProducto || 0);
+  const precio = Number(precioNuevoProducto || 0);
+
+  if (costo < 0 || precio < 0) {
+    setError("El costo y el precio no pueden ser negativos.");
+    return;
+  }
+
+  try {
+    setGuardandoProducto(true);
+    setError("");
+
+    // =========================
+    // CREAR PRODUCTO
+    // =========================
+
+const { data: resultadoProducto, error } = await supabase.rpc(
+  "create_product",
+  {
+    p_name: nombre,
+    p_barcode: codigoNuevoProducto.trim() || null,
+    p_cost_price: costo,
+    p_sale_price: precio,
+    p_initial_stock: 0,
+    p_minimum_stock: 0,
+    p_branch_id: sucursalActiva.id,
+  }
+);
+
+if (error) throw error;
+
+const productoId = resultadoProducto?.product_id;
+
+if (!productoId) {
+  throw new Error(
+    "No se pudo obtener el identificador del producto creado."
+  );
+}
+
+    // =========================
+    // OBTENER PRODUCTO CREADO
+    // =========================
+
+    const {
+      data: inventarioCreado,
+      error: inventarioError,
+    } = await supabase
+      .from("branch_inventory")
+      .select(`
+        stock,
+        product:products!inner (
+          id,
+          name,
+          barcode,
+          sale_price
+        )
+      `)
+      .eq("branch_id", sucursalActiva.id)
+      .eq("product_id", productoId)
+      .single();
+
+    if (inventarioError) throw inventarioError;
+
+    const producto = (inventarioCreado as any).product;
+
+    const productoCreado: Producto = {
+      id: producto.id,
+      name: producto.name,
+      barcode: producto.barcode,
+      stock: Number(inventarioCreado.stock),
+      cost_price: costo,
+      sale_price: Number(producto.sale_price),
+    };
+
+    // =========================
+    // AGREGAR AL CATÁLOGO LOCAL
+    // =========================
+
+    setProductos((actuales) =>
+      [...actuales, productoCreado].sort((a, b) =>
+        a.name.localeCompare(b.name, "es")
+      )
+    );
+
+    // =========================
+    // AGREGAR A LA COMPRA
+    // =========================
+
+    setItemsCompra((actuales) => [
+      ...actuales,
+      {
+        product_id: productoCreado.id,
+        name: productoCreado.name,
+        quantity: 1,
+        unit_cost: costo,
+      },
+    ]);
+
+    // =========================
+    // LIMPIAR
+    // =========================
+
+    setNombreNuevoProducto("");
+    setCodigoNuevoProducto("");
+    setCostoNuevoProducto("");
+    setPrecioNuevoProducto("");
+    setBusqueda("");
+    setMostrarNuevoProducto(false);
+
+  } catch (error: any) {
+    console.error("Error creando producto:", error);
+
+    if (error?.code === "23505") {
+      setError(
+        "Ya existe un producto con ese código de barras."
+      );
+    } else {
+      setError(
+        error?.message ||
+          "No se pudo crear el producto."
+      );
+    }
+  } finally {
+    setGuardandoProducto(false);
+  }
+}
+
+async function registrarCompra() {
+  if(blocked||cargandoSucursales||!sucursalActiva)return;
+  const items=itemsCompra.map(i=>({product_id:i.product_id,quantity:Number(i.quantity),unit_cost:Number(i.unit_cost)}));
+  if(!items.length||items.some(i=>!Number.isSafeInteger(i.quantity)||i.quantity<=0||!Number.isFinite(i.unit_cost)||i.unit_cost<0)){setError("Agrega productos con cantidades enteras positivas y costos válidos.");return;}
+  if(pagarDesdeCaja&&!sesionCaja){setError("No hay una sesión de caja abierta para pagar esta compra.");return;}
+  const id=crypto.randomUUID();
+  await submitPurchaseOperation({kind:"purchase",branchName:sucursalActiva.name,args:{
+    p_client_operation_id:id,p_number:makePurchaseNumber("purchase",id),p_supplier_id:proveedorId||null,p_notes:notas.trim()||null,
+    p_items:items,p_cash_session_id:pagarDesdeCaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
+  }});
+}
+const totalDevolucion = calcularTotalDevolucion(itemsDevolucion);
+  return { puedeAdministrar, cargando, compras, loading, error, productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation, storageError, blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion };
+}
+export type PurchasesController = ReturnType<typeof usePurchasesController>;

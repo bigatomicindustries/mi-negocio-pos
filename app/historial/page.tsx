@@ -1,11 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import DetalleVenta from "../components/DetalleVenta";
 import { useAuth } from "@/context/AuthContext";
 import { nombreRol } from "@/lib/roles";
+import { useRouter } from "next/navigation";
+import ActionIcon from "@/components/ActionIcon";
+import SaleReconciliationPanel from "./SaleReconciliationPanel";
+import { useReconciliationSummary } from "./useReconciliationSummary";
 import { fetchAllPages } from "@/lib/pagination";
+import { loadSaleItems,loadSalesPage,type SalesCursor } from "@/lib/pos-dashboard";
 
 type Venta = {
   id: string;
@@ -45,10 +50,17 @@ type SucursalHistorial = {
 
 export default function HistorialPage() {
 const {
-  puedeAdministrar,
+  negocio,
+  perfil,
   sucursalActiva,
   cargandoSucursales,
+  puedeAdministrar,
+  sucursales,
+  cambiarSucursal,
 } = useAuth();
+  const router=useRouter();
+  const [tab,setTab]=useState<"history"|"reconciliation">("history");
+  const [reconcileRevision,setReconcileRevision]=useState(0);
   const [ventas, setVentas] = useState<Venta[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -60,149 +72,62 @@ const [sucursalHistorialId, setSucursalHistorialId] =
   useState<Venta | null>(null);
   const [itemsVenta, setItemsVenta] = useState<VentaItem[]>([]);
 
-async function cargarVentas(branchId: string) {
-  setLoading(true);
-  setError("");
-
-  const { data, error } = await supabase.rpc(
-    "get_sales_history",
-    {
-      p_branch_id: branchId,
+  const [branchRevision,setBranchRevision]=useState(0);
+  const [cursors,setCursors]=useState<(SalesCursor|null)[]>([null]);
+  const [hasMore,setHasMore]=useState(false);
+  const [revision,setRevision]=useState(0);
+  const [detailError,setDetailError]=useState("");
+  const [detailLoading,setDetailLoading]=useState(false);
+  const detailRequest=useRef(0);
+  const cursor=cursors[cursors.length-1];
+  const scopeKey=JSON.stringify([negocio?.id,perfil?.id]);
+  const reconciliationBranch=!cargandoSucursales&&sucursalHistorialId&&sucursalesHistorial.some(b=>b.id===sucursalHistorialId&&b.active)&&sucursales.some(b=>b.id===sucursalHistorialId)?sucursalHistorialId:undefined;
+  const summary=useReconciliationSummary(reconciliationBranch,scopeKey,reconcileRevision);
+  function refreshReconciliation(){setReconcileRevision(v=>v+1);setRevision(v=>v+1);}
+  function recoverOwnSale(){if(!reconciliationBranch)return;if(sucursalActiva?.id!==reconciliationBranch)cambiarSucursal(reconciliationBranch);router.push("/ventas");}
+  useEffect(()=>{
+    if(cargandoSucursales)return;
+    let active=true;
+    async function load(){
+      setLoading(true);setError("");setSucursalHistorialId("");setSucursalesHistorial([]);setVentas([]);setCursors([null]);setHasMore(false);
+      try{
+        const {data,error}=await fetchAllPages((from,to)=>supabase.rpc("get_my_branches_history").order("id").range(from,to));
+        if(error)throw error;
+        if(!active)return;
+        const branches=(data??[]) as SucursalHistorial[];
+        setSucursalesHistorial(branches);
+        const requestedBranch=new URLSearchParams(window.location.search).get("sucursal");
+        const initial=branches.find(b=>b.id===(requestedBranch||sucursalActiva?.id))??branches.find(b=>b.is_main)??branches[0];
+        setSucursalHistorialId(initial?.id??"");
+        if(!initial)setLoading(false);
+      }catch(e){if(active){setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar las sucursales.");setLoading(false);}}
     }
-  );
-
-  if (error) {
-    console.error("Error cargando ventas:", error);
-    setError(error.message);
-    setVentas([]);
-    setLoading(false);
-    return;
-  }
-
-  setVentas((data as Venta[]) ?? []);
-  const requested=new URLSearchParams(location.search).get("venta");
-  const target=(data as Venta[]??[]).find(v=>v.id===requested);
-  if(target)void abrirVenta(target);
-  setLoading(false);
-}
-
-useEffect(() => {
-  if (cargandoSucursales) return;
-
-  async function cargarSucursalesHistorial() {
-    setLoading(true);
-    setError("");
-
-    const { data, error } = await supabase.rpc(
-      "get_my_branches_history"
-    );
-
-    if (error) {
-      console.error(
-        "Error cargando sucursales históricas:",
-        error
-      );
-
-      setError(error.message);
-      setSucursalesHistorial([]);
-      setSucursalHistorialId("");
-      setVentas([]);
-      setLoading(false);
-      return;
+    void load();return ()=>{active=false;};
+  },[cargandoSucursales,scopeKey,sucursalActiva?.id,branchRevision]);
+  useEffect(()=>{
+    if(!sucursalHistorialId||cargandoSucursales)return;
+    let active=true;
+    async function load(){
+      setLoading(true);setError("");setHasMore(false);setVentas([]);
+      try{
+        const page=await loadSalesPage<Venta>(sucursalHistorialId,cursor);
+        if(active){setVentas(page.rows);setHasMore(page.has_more); const id=new URLSearchParams(window.location.search).get("venta"); const target=page.rows.find(v=>v.id===id); if(target)void abrirVenta(target);}
+      }catch(e){if(active)setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar las ventas.");}
+      finally{if(active)setLoading(false);}
     }
-
-    const sucursales =
-      (data as SucursalHistorial[]) ?? [];
-
-    setSucursalesHistorial(sucursales);
-
-    if (sucursales.length === 0) {
-      setSucursalHistorialId("");
-      setVentas([]);
-      setLoading(false);
-      return;
-    }
-
-    const sucursalInicial =
-      sucursales.find(
-        (sucursal) =>
-          sucursal.id === (new URLSearchParams(location.search).get("sucursal") || sucursalActiva?.id)
-      ) ??
-      sucursales.find(
-        (sucursal) => sucursal.is_main
-      ) ??
-      sucursales[0];
-
-    setSucursalHistorialId(sucursalInicial.id);
-
-    await cargarVentas(sucursalInicial.id);
+    void load();return ()=>{active=false;};
+  },[sucursalHistorialId,cursor,cargandoSucursales,scopeKey,revision]);
+  function cerrarDetalle(){detailRequest.current++;setVentaSeleccionada(null);setItemsVenta([]);setDetailLoading(false);setDetailError("");}
+  useEffect(()=>{cerrarDetalle();},[sucursalHistorialId,scopeKey]);
+  async function abrirVenta(venta:Venta){
+    const request=++detailRequest.current;
+    setDetailLoading(true);setDetailError("");setVentaSeleccionada(null);setItemsVenta([]);
+    try{
+      const items=await loadSaleItems(venta.id);
+      if(request===detailRequest.current){setItemsVenta(items);setVentaSeleccionada(venta);}
+    }catch(e){if(request===detailRequest.current)setDetailError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el detalle.");}
+    finally{if(request===detailRequest.current)setDetailLoading(false);}
   }
-
-  void cargarSucursalesHistorial();
-}, [cargandoSucursales]);
-
-async function abrirVenta(venta: Venta) {
-  setVentaSeleccionada(venta);
-  setItemsVenta([]);
-
-  const { data: itemsData, error: itemsError } = await fetchAllPages((from, to) =>
-    supabase.from("sale_items")
-      .select("id,sale_id,product_id,name,unit_price,quantity,subtotal,sale_unit")
-      .eq("sale_id", venta.id).order("id").range(from, to)
-  );
-  if (itemsError) {
-    console.error("Error cargando detalle:", itemsError);
-    return;
-  }
-
-  if (puedeAdministrar) {
-    const { data: costosData, error: costosError } =
-      await supabase.rpc("get_sale_item_costs", {
-        p_sale_ids: [venta.id],
-      });
-
-    if (costosError) {
-      console.error("Error cargando costos:", costosError);
-      return;
-    }
-
-    const costosPorProducto = new Map<string | null, number>(
-      (costosData ?? []).map(
-        (item: {
-          product_id: string | null;
-          unit_cost: number;
-        }): [string | null, number] => [
-          item.product_id,
-          Number(item.unit_cost),
-        ]
-      )
-    );
-
-    const itemsConCosto: VentaItem[] = (itemsData ?? []).map(
-      (item) => ({
-        ...item,
-        unit_price: Number(item.unit_price),
-        unit_cost:
-          costosPorProducto.get(item.product_id) ?? 0,
-        subtotal: Number(item.subtotal),
-      })
-    );
-
-    setItemsVenta(itemsConCosto);
-    return;
-  }
-
-  const itemsSinCosto: VentaItem[] = (itemsData ?? []).map(
-    (item) => ({
-      ...item,
-      unit_price: Number(item.unit_price),
-      unit_cost: 0,
-      subtotal: Number(item.subtotal),
-    })
-  );
-
-  setItemsVenta(itemsSinCosto);
-}
 
   const formatoDinero = (cantidad: number) =>
     new Intl.NumberFormat("es-MX", {
@@ -226,7 +151,7 @@ async function abrirVenta(venta: Venta) {
           </h1>
 
           <p className="mt-2 text-slate-500">
-            Consulta las ventas realizadas
+            Consulta las ventas registradas y resuelve operaciones pendientes.
           </p>
 
 <div className="mt-5">
@@ -236,15 +161,7 @@ async function abrirVenta(venta: Venta) {
 
   <select
     value={sucursalHistorialId}
-    onChange={async (e) => {
-      const branchId = e.target.value;
-
-      setSucursalHistorialId(branchId);
-      setVentaSeleccionada(null);
-      setItemsVenta([]);
-
-      await cargarVentas(branchId);
-    }}
+    onChange={e=>{cerrarDetalle();setVentas([]);setLoading(true);setCursors([null]);setSucursalHistorialId(e.target.value);}}
     className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-green-500 md:max-w-sm"
   >
     {sucursalesHistorial.map((sucursal) => (
@@ -261,6 +178,11 @@ async function abrirVenta(venta: Venta) {
 
         </div>
 
+        <div aria-label="Secciones de historial" className="mb-5 flex gap-5 overflow-x-auto border-b border-slate-200" >
+          <button type="button" aria-pressed={tab==="history"} onClick={()=>setTab("history")} className={"flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold "+(tab==="history"?"border-green-600 text-green-700":"border-transparent text-slate-500 hover:text-slate-900")}><ActionIcon name="receipt"/>Ventas registradas</button>
+          <button type="button" aria-pressed={tab==="reconciliation"} disabled={cargandoSucursales||(!sucursalHistorialId&&loading)} onClick={()=>{cerrarDetalle();setTab("reconciliation");}} className={"flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold disabled:opacity-50 "+(tab==="reconciliation"?"border-green-600 text-green-700":"border-transparent text-slate-500 hover:text-slate-900")}><ActionIcon name="clipboard-check"/>Conciliación {summary.data&&summary.data.total>0&&<span aria-label={summary.data.total+" pendientes"} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{summary.data.total}</span>}</button>
+        </div>
+        {tab==="reconciliation" ? (reconciliationBranch ? <SaleReconciliationPanel key={scopeKey+reconciliationBranch} branchId={reconciliationBranch} canSupervise={puedeAdministrar} summary={summary} revision={reconcileRevision} onRefresh={refreshReconciliation} onRecoverOwn={recoverOwnSale} formatoDinero={formatoDinero}/> : <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">{cargandoSucursales||!sucursalHistorialId?"Selecciona una sucursal para consultar la conciliación.":"La conciliación solo está disponible para sucursales activas y asignadas a tu usuario."}</div>) : <>
         {loading && (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             Cargando ventas...
@@ -269,14 +191,14 @@ async function abrirVenta(venta: Venta) {
 
         {error && (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-5 text-red-700">
-            Error: {error}
+            Error: {error} <button className="ml-2 underline" onClick={()=>sucursalHistorialId?setRevision(v=>v+1):setBranchRevision(v=>v+1)}>Reintentar</button>
           </div>
         )}
 
         {!loading && !error && ventas.length === 0 && (
           <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
             <p className="font-semibold">
-              Todavía no hay ventas
+              {cursors.length>1?"No hay más ventas en esta página":"Todavía no hay ventas"}
             </p>
           </div>
         )}
@@ -357,15 +279,20 @@ async function abrirVenta(venta: Venta) {
           </div>
         )}
 
+        {sucursalHistorialId && <nav aria-label="Paginación de ventas" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <button disabled={loading||cursors.length===1} className="rounded-xl border border-slate-300 px-4 py-2 disabled:opacity-40" onClick={()=>{cerrarDetalle();setCursors(v=>v.slice(0,-1));}}>Anterior</button>
+          <span className="text-sm text-slate-500">Página {cursors.length} · {ventas.length} ventas</span>
+          <button disabled={loading||!hasMore||!ventas.length} className="rounded-xl border border-slate-300 px-4 py-2 disabled:opacity-40" onClick={()=>{const last=ventas[ventas.length-1];if(last){cerrarDetalle();setCursors(v=>[...v,{created_at:last.created_at,id:last.id}]);}}}>Siguiente</button>
+        </nav>}
+        {detailLoading&&<p role="status" className="mt-4">Cargando detalle…</p>}
+        {detailError&&<p role="alert" className="mt-4 text-red-700">{detailError}</p>}
+        </>}
       </div>
 
       <DetalleVenta
   venta={ventaSeleccionada}
   items={itemsVenta}
-  onCerrar={() => {
-    setVentaSeleccionada(null);
-    setItemsVenta([]);
-  }}
+  onCerrar={cerrarDetalle}
 />
 
     </main>

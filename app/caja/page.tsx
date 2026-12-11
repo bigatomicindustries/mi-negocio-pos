@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { nombreRol } from "@/lib/roles";
+import { cashReadbackMessage } from "@/lib/cash-operation-result";
+import { manualScope,readManual,prepareManual,submitManual,manualError,type PendingManual } from "@/lib/pending-manual-operation";
 
 type SesionCaja = {
   id: string;
@@ -41,6 +43,7 @@ function isCashBackdrop(event: { currentTarget: HTMLDialogElement; target: Event
 export default function CajaPage() {
 const {
   puedeAdministrar,
+  negocio,perfil,
   sucursalActiva,
   cargando: cargandoAuth,
   cargandoSucursales,
@@ -56,6 +59,7 @@ const cashDialog = useRef<HTMLDialogElement>(null);
 const cashPending = useRef(false);
 const backdropPressed = useRef(false);
 const [errorOperacionCaja, setErrorOperacionCaja] = useState("");
+const [cashNotice,setCashNotice]=useState<{scope:string;text:string}|null>(null);
 const [sucursalCargada, setSucursalCargada] = useState<string | null>(null);
 const [efectivoContado, setEfectivoContado] = useState("");
 const [cerrandoCaja, setCerrandoCaja] = useState(false);
@@ -70,6 +74,10 @@ const [tipoMovimiento, setTipoMovimiento] =
 const [montoMovimiento, setMontoMovimiento] = useState("");
 const [conceptoMovimiento, setConceptoMovimiento] = useState("");
 const [guardandoMovimiento, setGuardandoMovimiento] = useState(false);
+ const scope=manualScope(negocio?.id,perfil?.id,sucursalActiva?.id,"cash");
+ const [pendiente,setPendiente]=useState<PendingManual|null>(null);
+ const scopeActual=useRef(scope);
+ useEffect(()=>{scopeActual.current=scope;try{setPendiente(readManual(localStorage,scope));}catch(e){setError(manualError(e));}},[scope]);
 
 useEffect(() => {
   if (cargandoAuth || cargandoSucursales) return;
@@ -130,6 +138,7 @@ function abrirModalCaja() {
   setFondoInicial("");
   setEfectivoContado("");
   setErrorOperacionCaja("");
+  setCashNotice(null);
   backdropPressed.current = false;
   cashDialog.current?.showModal();
 }
@@ -142,6 +151,20 @@ function cerrarModalSinCambios() {
   if (!dirty) modal.close();
 }
 
+async function recoverCashChange(kind:"open"|"close",branchId:string,attemptScope:string,amount:number,actor:string|undefined,sessionId:string|null,error:unknown){
+ let message="Resultado incierto: no se pudo consultar el estado de caja. Actualiza y revisa el historial antes de repetir.";
+ try{
+  let query=supabase.from("cash_sessions").select("id,status,opening_amount,closing_amount,opened_by,closed_by").eq("branch_id",branchId);
+  query=kind==="close"&&sessionId?query.eq("id",sessionId):query.eq("status","open");
+  const {data,error:readError}=await query.maybeSingle();
+  if(readError)throw readError;
+  message=cashReadbackMessage(kind,data,amount,actor,error).message;
+ }catch{/* the operation remains uncertain; force a state reload */}
+ if(scopeActual.current!==attemptScope)return;
+ cashDialog.current?.close();
+ setCashNotice({scope:attemptScope,text:message});
+ setSucursalCargada(null);setRevision(n=>n+1);
+}
 async function abrirCaja() {
   if (cashPending.current || operandoCaja || !cajaDisponible || sesionCaja) return;
   if (cargandoSucursales) {
@@ -154,6 +177,7 @@ if (!sucursalActiva) {
   return;
 }
   const monto = Number(fondoInicial);
+  const branchId=sucursalActiva.id,attemptScope=scope,actor=perfil?.id;
 
   if (fondoInicial === "" || !Number.isFinite(monto) || monto < 0) {
     setErrorOperacionCaja("Ingresa un fondo inicial válido");
@@ -186,12 +210,7 @@ const { data, error } = await supabase.rpc(
   } catch (error: any) {
     console.error("ERROR AL ABRIR CAJA:", error);
 
-    setErrorOperacionCaja(
-      error?.message ||
-        error?.details ||
-        error?.hint ||
-        JSON.stringify(error)
-    );
+    await recoverCashChange("open",branchId,attemptScope,monto,actor,null,error);
   } finally {
     cashPending.current = false;
     setAbriendoCaja(false);
@@ -199,14 +218,15 @@ const { data, error } = await supabase.rpc(
 }
 
 async function registrarMovimiento() {
-  if (!sesionCaja) return;
+  if (!sesionCaja || !cajaDisponible || cashPending.current || guardandoMovimiento || operandoCaja) return;
 
   const monto = Number(montoMovimiento);
   const concepto = conceptoMovimiento.trim();
 
   if (
     montoMovimiento === "" ||
-    Number.isNaN(monto) ||
+    !Number.isFinite(monto) ||
+    Math.abs(monto*100-Math.round(monto*100))>0.000001 ||
     monto <= 0
   ) {
     setError("Ingresa una cantidad válida.");
@@ -226,39 +246,30 @@ if (tipoMovimiento === "expense" && monto > efectivoEsperado) {
   return;
 }
 
-  try {
-    setGuardandoMovimiento(true);
-    setError("");
-
-const { data, error } = await supabase.rpc(
-  "register_cash_movement",
-  {
-    p_cash_session_id: sesionCaja.id,
-    p_movement_type: tipoMovimiento,
-    p_amount: monto,
-    p_concept: concepto,
-    p_reference_id: null,
-  }
-);
-
-    if (error) throw error;
-
-    setSucursalCargada(null);
-    setRevision(n => n + 1);
-
-    setMontoMovimiento("");
-    setConceptoMovimiento("");
-    setMostrarMovimiento(false);
-  } catch (error: any) {
-    console.error("Error al registrar movimiento:", error);
-
-    setError(
-      error?.message ||
-        "No se pudo registrar el movimiento."
-    );
-  } finally {
-    setGuardandoMovimiento(false);
-  }
+  try{
+    const op=prepareManual(localStorage,scope,"register_web_cash_movement",{
+      p_cash_session_id:sesionCaja.id,p_movement_type:tipoMovimiento,p_amount:monto,p_concept:concepto,
+    });
+    setPendiente(op);
+    await confirmarMovimiento(op);
+  }catch(e){setError(manualError(e));}
+}
+async function confirmarMovimiento(op:PendingManual){
+  if(op.scope!==scope||cashPending.current||guardandoMovimiento||operandoCaja)return;
+  cashPending.current=true;setGuardandoMovimiento(true);setError("");
+  try{
+    await submitManual(localStorage,op,(rpc,args)=>supabase.rpc(rpc,args));
+    if(scopeActual.current!==op.scope)return;
+    setPendiente(null);setSucursalCargada(null);setRevision(n=>n+1);
+    setMontoMovimiento("");setConceptoMovimiento("");setMostrarMovimiento(false);
+  }catch(e){
+    if(scopeActual.current!==op.scope)return;
+    let retry:PendingManual|null=op;
+    try{retry=readManual(localStorage,scope);}catch{}
+    setPendiente(retry);
+    if(retry)setMostrarMovimiento(false);
+    setError((retry?"Movimiento pendiente de confirmación. Reintenta la misma operación. ":"")+manualError(e));
+  }finally{cashPending.current=false;setGuardandoMovimiento(false);}
 }
 
 async function cerrarCaja() {
@@ -276,6 +287,8 @@ async function cerrarCaja() {
   }
 
   const contadoFinal = Number(efectivoContado);
+  const branchId=sucursalActiva?.id,attemptScope=scope,actor=perfil?.id,sessionId=sesionCaja.id;
+  if(!branchId)return;
 
   try {
     cashPending.current = true;
@@ -307,10 +320,7 @@ async function cerrarCaja() {
       error
     );
 
-    setErrorOperacionCaja(
-      error?.message ||
-        "No se pudo cerrar la caja."
-    );
+    await recoverCashChange("close",branchId,attemptScope,contadoFinal,actor,sessionId,error);
   } finally {
     cashPending.current = false;
     setCerrandoCaja(false);
@@ -354,7 +364,7 @@ const transferCount = Number(summary?.transfer_count ?? 0);
     );
   }
 
-  if (sucursalActiva && !cajaDisponible) return <main className="p-8"><p role="alert">{error || "Cargando información de caja..."}</p><button onClick={() => setRevision(n => n + 1)} className="mt-3 underline">Reintentar</button></main>;
+  if (sucursalActiva && !cajaDisponible) return <main className="p-8">{cashNotice?.scope===scope&&<p role="status" className="mb-3 text-amber-800">{cashNotice.text}</p>}<p role="alert">{error || "Cargando información de caja..."}</p><button onClick={() => setRevision(n => n + 1)} className="mt-3 underline">Reintentar</button></main>;
 
   return (
     <main className="min-h-screen bg-slate-50 p-5 text-slate-900 md:p-10">
@@ -372,6 +382,8 @@ const transferCount = Number(summary?.transfer_count ?? 0);
           </button>
         </div>
 
+        {cashNotice?.scope===scope&&<div role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900">{cashNotice.text} <button type="button" className="ml-2 underline" onClick={()=>setRevision(n=>n+1)}>Actualizar estado</button></div>}
+        {pendiente?.scope===scope&&<div role="status" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"><span>Hay un movimiento de efectivo pendiente de confirmación.</span><button type="button" disabled={guardandoMovimiento||operandoCaja} onClick={()=>void confirmarMovimiento(pendiente)} className="rounded-lg border border-amber-400 px-3 py-2 font-semibold disabled:opacity-50">Confirmar movimiento pendiente</button></div>}
         {/* ESTADO DE CAJA */}
         <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
           <div className="flex items-center gap-3">

@@ -28,3 +28,9 @@ test("corrupt pending data is not silently discarded",()=>{
   assert.throws(()=>readPendingSale(store,key));
   assert.equal(store.getItem(key),"{}");
 });
+
+test("silent storage failure prevents submitting a new sale",()=>{
+  const store=makeStorage();
+  store.setItem=()=>{};
+  assert.throws(()=>savePendingSale(store,key,op),/No se pudo guardar/);
+});

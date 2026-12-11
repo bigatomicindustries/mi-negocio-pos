@@ -34,3 +34,13 @@ test("Mercado Pago integrations are restricted to administrators on every plan",
   }
   assert.equal(moduleForPath("/integraciones"),"integrations");
 });
+
+test("Reportes: administrators and managers only, all plans", () => {
+  for (const tier of ["basic","pro","business"]) {
+    assert.equal(canAccess("reports",tier,"admin"),true);
+    assert.equal(canAccess("reports",tier,"manager"),true);
+    assert.equal(canAccess("reports",tier,"cashier"),false);
+  }
+  assert.equal(canAccess("reports","business",null),false);
+  assert.equal(moduleForPath("/reportes"),"reports");
+});

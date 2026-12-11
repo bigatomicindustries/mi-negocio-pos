@@ -9,6 +9,9 @@ const actor = "10000000-0000-4000-8000-000000000001";
 const business = "10000000-0000-4000-8000-000000000002";
 const branch = "10000000-0000-4000-8000-000000000003";
 const product = "10000000-0000-4000-8000-000000000004";
+const secondBranch = "10000000-0000-4000-8000-000000000019";
+const recentGlobal=[5,4,3,2,1].map((n,i)=>({id:"qa-recent-"+n,number:"QA-RECENT-"+n,total:15,created_at:"2026-12-10T"+(18-i)+":00:00Z",payment_method:"cash",user_id:actor,user_name:"QA admin",user_role:"admin",branch_id:i%2===0?secondBranch:branch}));
+const dashboardRequests=[];let dashboardCashOpen=false;
 const user = { id: actor, aud: "authenticated", role: "authenticated", email: "qa@example.test",
   app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const claims = Buffer.from(JSON.stringify({ sub:actor, aud:"authenticated", role:"authenticated", exp:Math.floor(Date.now()/1000)+3600 })).toString("base64url");
@@ -17,6 +20,17 @@ const session = { access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."+claims+"
 const makePurchase = (id, number) => ({id,number,supplier_id:null,subtotal:10,total:10,status:"completed",notes:null,created_at:"2026-01-01T12:00:00Z"});
 const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCEL"),makePurchase("10000000-0000-4000-8000-000000000006","QA-CLOSED")];
 const cancellations = [];
+const purchaseAttempts=[];const purchaseReceipts=new Map();
+const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
+const quoteAttempts=[];
+const recoveryJournal=new Map(); let loseSaleResponse=false;
+const durableJournal=new Map();let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
+const extraRecovery=Array.from({length:131},(_,i)=>({operation_id:'qa-pending-'+i,user_id:'qa-other-'+i,cashier:'QA cajero '+i,status:i%2?'committed':'pending',created_at:'2026-12-10T12:00:00Z',total:15,payment_method:'cash',sale_number:'QA-REC-'+i,message:null,own:false,args:null}));
+const catalogRequests=[];let saleStock=2;
+const extraProducts=Array.from({length:55},(_,i)=>({stock:3,minimum_stock:0,product:{id:"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"ZZ extra "+String(i+1).padStart(2,"0"),barcode:String(100000000000+i),sale_price:15,sale_unit:"piece"}}));
+const confirmedSaleId="10000000-0000-4000-8000-000000000091";
+const confirmedItemId="10000000-0000-4000-8000-000000000092";
+const savedLine={id:confirmedItemId,name:"QA product",product_id:product,quantity:1,unit_price:15,unit_cost:5,subtotal:15,sale_unit:"piece"};
 const budgetEntries = [160,400,140].map((amount,i) => {
   const day = new Date(); day.setDate(day.getDate() + i - 2);
   const date = [day.getFullYear(),String(day.getMonth()+1).padStart(2,"0"),String(day.getDate()).padStart(2,"0")].join("-");
@@ -40,6 +54,9 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
+  let manualFixture=false; let cashEntries=0;const manualReceipts=new Map();const manualAttempts=[];
+  const manualCashId="10000000-0000-4000-8000-000000000077";
+  const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS","content-type":"application/json"};
@@ -53,7 +70,16 @@ try {
     if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
-    if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
+    if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
+    if(path==="/rest/v1/rpc/get_pos_sales_page") {
+      const q=req.postDataJSON();
+      assert.equal(q.p_limit,50);
+      const rows=Array.from({length:51},(_,i)=>({id:"qa-sale-"+i,number:"QA-V-"+(i+1),total:15,subtotal:15,discount:0,paid_amount:15,change_due:0,payment_method:"cash",created_at:"2026-12-10T12:00:00Z",user_id:actor,user_name:"QA admin",user_role:"admin"}));
+      if(q.p_before_id){assert.equal(q.p_before_id,"qa-sale-49");return send({rows:rows.slice(50),has_more:false});}
+      return send({rows:rows.slice(0,50),has_more:true});
+    }
+    if(path==="/rest/v1/rpc/get_pos_dashboard") { const q=req.postDataJSON();dashboardRequests.push(q);return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,gross_sales:18100,discounts:25,sales_after_discounts:18075,refunds:75,return_count:2,net_sales:18000,sales_cost:6025,returned_cost:25,net_cost:6000,average_ticket:15,gross_profit:12000,sales_reconciliation_difference:0,recent_sales:q.p_all?recentGlobal:recentGlobal.filter(s=>s.branch_id===branch),inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[{id:branch,name:"QA branch",cantidad:0},...(q.p_all?[{id:secondBranch,name:"QA second branch",cantidad:0}]:[])],cash:dashboardCashOpen?{id:"qa-dashboard-cash",status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}:null,cash_sales_count:0,cash_expected:dashboardCashOpen?100:0,branch_cash:[{branch_id:branch,name:"QA branch",session:dashboardCashOpen?{id:"qa-dashboard-cash",status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}:null},...(q.p_all?[{branch_id:secondBranch,name:"QA second branch",session:{id:"qa-other-cash",status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}}]:[])]}); }
+    if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
     if(path==="/rest/v1/crm_contactos" && req.method()==="HEAD") return route.fulfill({status:200,headers:{...headers,"content-range":"0-0/1"},body:""});
@@ -61,11 +87,142 @@ try {
     if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
-    if(path==="/rest/v1/branch_inventory") return list([{stock:2,product:{id:product,name:"QA product",barcode:null,sale_price:15}}]);
+    if(path==="/rest/v1/branch_inventory") {
+      const row={stock:transferFixture?transferStock:saleStock,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}};
+      if(url.searchParams.get("select")?.includes("minimum_stock") && url.searchParams.get("select")?.includes("sale_unit")){
+        const ids=url.searchParams.get("product_id");
+        const filter=url.searchParams.get("product.or");
+        const exact=url.searchParams.get("product.barcode");
+        const limit=Number(url.searchParams.get("limit") || 0);
+        catalogRequests.push({ids,filter,exact,offset,limit,branch:url.searchParams.get("branch_id")});
+        let rows=[row,...extraProducts];
+        if(ids)rows=rows.filter(r=>ids.includes(r.product.id));
+        if(exact)rows=rows.filter(r=>"eq."+r.product.barcode===exact);
+        if(filter){
+          const pattern=filter.match(/name\.ilike\."%([^"]*)%"/)?.[1]?.toLowerCase() ?? "";
+          rows=rows.filter(r=>r.product.name.toLowerCase().includes(pattern)||r.product.barcode?.includes(pattern));
+        }
+        return send(limit?rows.slice(offset,offset+limit):rows.slice(offset));
+      }
+      return list([row]);
+    }
+    if(path==="/rest/v1/business_payment_settings") return send({bank_name:null,account_holder:null,clabe:null,account_number:null,transfer_enabled:false});
+    if(path==="/rest/v1/rpc/quote_pos_sale"){
+      const q=req.postDataJSON();quoteAttempts.push(q);
+      const lines=q.p_items.map(i=>({product_id:i.product_id,quantity:i.quantity,unit_price:15,base_price:15,subtotal:15*i.quantity}));
+      const total=lines.reduce((sum,i)=>sum+i.subtotal,0);
+      return send({subtotal:total,total,discount:0,promotions:[],lines});
+    }
+    if(path==="/rest/v1/rpc/list_recoverable_web_sales") {
+      return send([...recoveryJournal.values()].filter(r=>!r.ack).map(r=>({operation_id:r.args.p_client_operation_id,user_id:actor,cashier:"QA admin",status:r.status,created_at:"2026-12-10T12:00:00Z",total:r.args.p_expected_total,payment_method:r.args.p_payment_method,sale_number:r.response?.number??null,message:null,own:true,args:r.args})));
+    }
+    if(path==="/rest/v1/rpc/list_recoverable_web_sales_page"){
+      const q=req.postDataJSON();
+      const all=[...recoveryJournal.values()].filter(r=>!r.ack).map(r=>({operation_id:r.args.p_client_operation_id,user_id:actor,cashier:"QA admin",status:r.status,created_at:"2026-12-10T12:00:00Z",total:r.args.p_expected_total,payment_method:r.args.p_payment_method,sale_number:r.response?.number??null,message:null,own:true,args:null})).concat(reconciliationFixture?extraRecovery.filter(r=>!r.ack):[]);
+      const filtered=all.filter(r=>(!q.p_status||r.status===q.p_status)&&(!q.p_search||r.sale_number?.toLowerCase().includes(q.p_search.toLowerCase())||r.operation_id.includes(q.p_search))&&(!q.p_cashier||r.cashier?.toLowerCase().includes(q.p_cashier.toLowerCase()))&&(!q.p_from||r.created_at>=q.p_from)&&(!q.p_to||r.created_at<q.p_to));
+      return send({rows:filtered.slice(q.p_offset,q.p_offset+q.p_limit),total:filtered.length,pending_total:all.length});
+    }
+    if(path==="/rest/v1/rpc/resolve_web_sale_as_supervisor"){
+      const q=req.postDataJSON(),r=extraRecovery.find(r=>r.operation_id===q.p_operation_id);
+      assert.ok(r&&!r.own);assert.ok(q.p_reason.length>=10&&q.p_payment_evidence.length>=10);
+      supervisorRequests.push(q);r.ack=true;return send({status:q.p_action==="reject_unpaid"?"rejected":"committed",acknowledged:true});
+    }
+    if(path==="/rest/v1/rpc/get_pending_pos_operation"){
+      const q=req.postDataJSON();
+      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:"transfer:"+q.p_branch_id;
+      return send([...durableJournal.values()].find(r=>r.scope===scope&&!r.acknowledged_at)??null);
+    }
+    if(path==="/rest/v1/rpc/prepare_pos_operation"){
+      const q=req.postDataJSON();
+      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:"transfer:"+q.p_branch_id;
+      const existing=durableJournal.get(q.p_operation_id);
+      if(existing){assert.deepEqual(existing.args,q.p_args);return send(existing);}
+      assert.ok(![...durableJournal.values()].some(r=>r.scope===scope&&!r.acknowledged_at));
+      const r={scope,kind:q.p_kind,branch_id:q.p_branch_id,operation_id:q.p_operation_id,args:q.p_args,status:"pending",response:null,message:null,acknowledged_at:null};
+      durableJournal.set(r.operation_id,r);return send(r);
+    }
+    if(path==="/rest/v1/rpc/confirm_pos_operation"){
+      const q=req.postDataJSON(),r=durableJournal.get(q.p_operation_id);assert.ok(r);assert.equal(r.branch_id,q.p_branch_id);
+      const a=r.args;
+      if(r.kind==="purchase")purchaseAttempts.push(a);
+      if(r.kind==="transfer")transferAttempts.push(a);
+      if(r.status==="pending"){
+        r.status="committed";
+        if(r.kind==="sale_return"){returnAttempts.push(a);returnedQuantity=1;r.response={total:15};if(loseReturnResponse){loseReturnResponse=false;return route.abort("failed");}}
+        else if(r.kind==="purchase"){
+          r.response={status:"committed",id:"10000000-0000-4000-8000-000000000099",number:a.p_number,client_operation_id:a.p_client_operation_id};
+          purchaseReceipts.set(a.p_client_operation_id,{args:a,receipt:r.response});purchases.push(makePurchase(r.response.id,r.response.number));
+          return send({message:"Simulated lost response",code:"XX000"},503);
+        }else if(r.kind==="transfer"){transferCommits++;transferStock-=a.p_items.reduce((sum,i)=>sum+i.quantity,0);r.response={id:r.operation_id};return route.abort("failed");}
+      }
+      return send(r);
+    }
+    if(path==="/rest/v1/rpc/ack_pos_operation"){const r=durableJournal.get(req.postDataJSON().p_operation_id);assert.ok(r&&r.status!=="pending");r.acknowledged_at=new Date().toISOString();return send(true);}
+    if(transferFixture&&path==="/rest/v1/inventory_transfers")return list([]);
+    if(path==="/rest/v1/rpc/prepare_recoverable_web_sale"){
+      const q=req.postDataJSON().p_args;
+      if(!recoveryJournal.has(q.p_client_operation_id))recoveryJournal.set(q.p_client_operation_id,{args:q,status:"pending"});
+      return send({args:q,status:recoveryJournal.get(q.p_client_operation_id).status});
+    }
+    if(path==="/rest/v1/rpc/confirm_recoverable_web_sale"){
+      const r=recoveryJournal.get(req.postDataJSON().p_operation_id);
+      if(!r)throw Error("missing durable operation");
+      if(r.status==="pending"){
+        const q=r.args;saleAttempts.push(q);saleStock--;
+        r.response={sale_id:confirmedSaleId,number:"QA-CHECKOUT",created_at:"2026-12-10T12:00:00Z",total:15,subtotal:15,discount:0,paid_amount:q.p_paid_amount,change_due:5,payment_method:q.p_payment_method,promotions:[],lines:[{product_id:product,quantity:1}]};
+        r.status="committed";
+        if(loseSaleResponse){loseSaleResponse=false;return route.abort("failed");}
+      }
+      return send({status:r.status,response:r.response});
+    }
+    if(path==="/rest/v1/rpc/acknowledge_recoverable_web_sale"){
+      recoveryJournal.get(req.postDataJSON().p_operation_id).ack=true;
+      return send(true);
+    }
+    if(path==="/rest/v1/sale_items")return list([{...savedLine,sale_id:confirmedSaleId}]);
+    if(path==="/rest/v1/rpc/get_pos_sale_items"){
+      const q=req.postDataJSON();return list([{...savedLine,sale_id:q.p_sale_id}]);
+    }
+    if(path==="/rest/v1/rpc/get_sale_return_details"){
+      const q=req.postDataJSON();return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"cash",sale_total:15,total_refunded:returnedQuantity*15,remaining_refundable_amount:(1-returnedQuantity)*15,can_create_return:returnedQuantity===0,items:[{sale_item_id:confirmedItemId,product_id:product,product_name:"QA product",sale_unit:"piece",sold_quantity:1,returned_quantity:returnedQuantity,available_quantity:1-returnedQuantity,unit_price:15,available_amount:(1-returnedQuantity)*15,returnable:returnedQuantity===0}]});
+    }
+    if(path==="/rest/v1/rpc/create_sale_return"){
+      const q=req.postDataJSON();returnAttempts.push(q);returnedQuantity=1;return send({total:15});
+    }
     if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows);
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_summary")return send({count:3,pieces:inventoryRows.reduce((s,p)=>s+p.stock,0),kg:0,value:65,low_stock:inventoryRows.filter(p=>p.stock<=p.minimum_stock).length});
+    if(cashRecoveryFixture&&path==="/rest/v1/cash_sessions"){const exact=url.searchParams.get("id");return send(exact?recoveryCash:recoveryCash?.status==="open"?recoveryCash:null);}
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/open_cash_session"){const q=req.postDataJSON();recoveryCash={id:manualCashId,status:"open",opening_amount:q.p_opening_amount,opened_by:actor,opened_at:"2026-12-10T12:00:00Z",closing_amount:null,closed_at:null};return route.abort("failed");}
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/close_cash_session"){const q=req.postDataJSON();assert.equal(q.p_cash_session_id,recoveryCash.id);recoveryCash={...recoveryCash,status:"closed",closing_amount:q.p_closing_amount,closed_by:actor,closed_at:"2026-12-10T13:00:00Z"};return route.abort("failed");}
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/get_pos_cash_summary")return send({expected:recoveryCash.opening_amount,count:0});
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/get_cash_movements")return list([]);
+    if(manualFixture&&path==="/rest/v1/cash_sessions")return send({id:manualCashId,opened_at:"2026-12-10T12:00:00Z",closed_at:null,opening_amount:1000,status:"open"});
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_cash_summary")return send({expected:1000+cashEntries,entries:cashEntries,count:0});
+    if(manualFixture&&path==="/rest/v1/rpc/get_cash_movements")return list([]);
+    if(manualFixture&&["/rest/v1/rpc/register_web_inventory_movement","/rest/v1/rpc/register_web_cash_movement"].includes(path)){
+      const q=req.postDataJSON();manualAttempts.push(q);
+      const previous=manualReceipts.get(q.p_operation_id);
+      if(previous){assert.deepEqual(previous.q,q);return send(previous.receipt);}
+      let receipt;
+      if(path.endsWith("inventory_movement")){const p=inventoryRows.find(p=>p.id===q.p_product_id);const before=p.stock;p.stock+=q.p_quantity;receipt={movement_id:"qa-stock-move",operation_id:q.p_operation_id,stock_before:before,stock_after:p.stock};}
+      else {cashEntries+=q.p_amount;receipt={id:"qa-cash-move",reference_id:q.p_operation_id};}
+      manualReceipts.set(q.p_operation_id,{q,receipt});
+      return route.abort("failed");
+    }
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
       return list([{id:"10000000-0000-4000-8000-000000000007",purchase_id:url.searchParams.get("purchase_id")?.slice(3),product_id:product,name:"QA product",quantity:2,unit_cost:5,subtotal:10}]);
+    }
+    if(path==="/rest/v1/rpc/register_purchase"){
+      const args=req.postDataJSON();purchaseAttempts.push(args);
+      const existing=purchaseReceipts.get(args.p_client_operation_id);
+      if(existing){assert.deepEqual(args,existing.args);return send(existing.receipt);}
+      const receipt={status:"committed",id:"10000000-0000-4000-8000-000000000099",number:args.p_number,client_operation_id:args.p_client_operation_id};
+      purchaseReceipts.set(args.p_client_operation_id,{args,receipt});
+      purchases.push(makePurchase(receipt.id,receipt.number));
+      return send({message:"Simulated lost response",code:"XX000"},503);
     }
     if(path==="/rest/v1/rpc/cancel_purchase") {
       const id=req.postDataJSON().p_purchase_id;
@@ -95,6 +252,40 @@ try {
   await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
   await accessPage.close();
   console.log("PASS: plan and role navigation, settings and direct route guards");
+  const devicePage=await context.newPage();
+  const deviceRows=Array.from({length:105},(_,i)=>({id:"revoked-"+i,name:"QA revoked "+i,platform:"android",status:"revoked",branch_id:branch,created_at:"2026-12-10T12:00:00Z",linked_at:null,last_sync_at:null,revoked_at:"2026-12-10T12:01:00Z"}));
+  const oldActive={...deviceRows[0],id:"old-active",name:"QA old active",status:"active",created_at:"2025-01-01T12:00:00Z",revoked_at:null};
+  let failUsage=false;
+  await devicePage.route("**/api/devices?*",async route=>{
+    const url=new URL(route.request().url());
+    const status=url.searchParams.get("status"),page=Number(url.searchParams.get("page"));
+    const rows=[...deviceRows,oldActive].filter(d=>d.status===status);
+    return route.fulfill({status:failUsage?500:200,contentType:"application/json",body:JSON.stringify(failUsage?{error:"No se pudo verificar el uso de dispositivos del plan."}:{dispositivos:rows.slice(page*25,page*25+25),activeCount:1,page,status,hasMore:rows.length>(page+1)*25})});
+  });
+  await devicePage.goto(base+"/dispositivos");
+  await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).waitFor({timeout:45000});
+  assert.equal(await devicePage.getByRole("button",{name:"Nuevo dispositivo",exact:true}).isDisabled(),true);
+  assert.ok(await devicePage.getByText("QA old active",{exact:true}).isVisible());
+  await devicePage.getByRole("button",{name:"Historial de desvinculados",exact:true}).click();
+  await devicePage.getByText("QA revoked 24",{exact:true}).waitFor();
+  assert.equal(await devicePage.getByText("QA old active",{exact:true}).count(),0);
+  assert.ok(await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).isVisible());
+  for(let i=1;i<=4;i++){
+    await devicePage.getByRole("button",{name:"Siguiente",exact:true}).click();
+    await devicePage.getByText("QA revoked "+(i*25),{exact:true}).waitFor();
+  }
+  await devicePage.getByText("QA revoked 104",{exact:true}).waitFor();
+  assert.equal(await devicePage.getByRole("button",{name:"Siguiente",exact:true}).isDisabled(),true);
+  assert.ok(await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).isVisible());
+  failUsage=true;
+  await devicePage.getByRole("button",{name:"Actualizar",exact:true}).click();
+  await devicePage.getByText("Uso de dispositivos no disponible",{exact:true}).waitFor();
+  assert.equal(await devicePage.getByRole("button",{name:"Nuevo dispositivo",exact:true}).isDisabled(),true);
+  failUsage=false;
+  await devicePage.getByRole("button",{name:"Actualizar",exact:true}).click();
+  await devicePage.getByText("1 de 1 dispositivos activos",{exact:true}).waitFor();
+  await devicePage.close();
+  console.log("PASS: device usage independent of 105 revoked rows, paginated history, fail-closed usage");
   const contactsPage=await context.newPage();
   await contactsPage.setViewportSize({width:390,height:844});
   await contactsPage.goto(base+"/crm?seccion=contactos");
@@ -123,6 +314,93 @@ try {
   await salePage.goto(base+"/");
   const launcher=salePage.locator(".pos-new-sale");
   await launcher.waitFor({timeout:45000});
+  await salePage.getByRole("heading",{name:"Punto de venta",exact:true}).waitFor();
+  assert.equal(await launcher.count(),1);
+  assert.equal(await launcher.getAttribute("data-cash-state"),"closed");
+  const operational=salePage.getByRole("region",{name:"Operación de la sucursal activa"});
+  await operational.getByRole("link",{name:"Abrir caja",exact:true}).waitFor();
+  assert.equal(await operational.getByRole("link",{name:"Abrir caja",exact:true}).getAttribute("href"),"/caja");
+  assert.equal(await operational.getByRole("link",{name:"Abrir caja",exact:true}).evaluate(el=>el.classList.contains("border-slate-300")),true);
+  assert.equal(await launcher.locator(".pos-sale-cta-plus").count(),0,"no directional arrow");
+  assert.equal(await launcher.getByText("Nueva venta",{exact:true}).count(),1,"one visible title in all layouts");
+  assert.equal(await launcher.evaluate(el=>getComputedStyle(el).backgroundImage),"none");
+  assert.equal(await launcher.innerText(),"Nueva venta");
+  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().height>=76));
+  const salePanel=operational.getByRole("group",{name:"Registrar una venta"});
+  await salePanel.getByText("Abre la caja antes de cobrar.",{exact:true}).waitFor();
+  assert.equal(await launcher.locator(".pos-sale-cash-note").count(),0,"cash instructions stay outside button");
+  const closedSaleBackground=await launcher.evaluate(el=>getComputedStyle(el).backgroundColor);
+  await launcher.hover();
+  await salePage.waitForTimeout(200);
+  assert.notEqual(await launcher.evaluate(el=>getComputedStyle(el).backgroundColor),closedSaleBackground);
+  await salePage.mouse.move(0,0);
+  await salePage.waitForTimeout(200);
+  dashboardCashOpen=true;await salePage.reload();await launcher.waitFor();
+  await operational.getByText("Caja abierta",{exact:true}).waitFor();
+  assert.equal(await launcher.getAttribute("data-cash-state"),"open");
+  assert.equal(await launcher.evaluate(el=>getComputedStyle(el).backgroundColor),closedSaleBackground,"sale stays prominent when cash state changes");
+  assert.equal(await salePanel.locator(".pos-sale-cash-note").count(),0);
+  assert.equal(await operational.getByRole("link",{name:"Ver caja",exact:true}).count(),1);
+  assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
+  const financial= salePage.getByRole("region",{name:"Indicadores financieros de hoy"});
+  const summary=financial.locator(".pos-metrics");
+  const breakdown=financial.getByLabel("Desglose financiero",{exact:true});
+  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().top)<await financial.evaluate(el=>el.getBoundingClientRect().top),"Selling comes before analytics");
+  await summary.getByRole("group",{name:"Ventas de hoy",exact:true}).getByText("1,205",{exact:true}).waitFor();
+  assert.equal(await summary.getByRole("group").count(),4);
+  assert.equal(await breakdown.count(),0,"Financial details belong in Reports");
+  // All four operation cards share the same width and aligned columns.
+  for(const width of [390,640,768,1280]){
+    await salePage.setViewportSize({width,height:900});
+    const cards=await operational.evaluate(el=>{
+      const nodes=[el.querySelector('[aria-label="Registrar una venta"]'),el.querySelector('[aria-label="Estado de caja de la sucursal activa"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/historial"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/inventario"]')];
+      return nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width};});
+    });
+    assert.ok(cards.every(c=>Math.abs(c.w-cards[0].w)<1),"All operation cards have equal widths at "+width);
+    if(width>=768){
+      assert.ok(Math.abs(cards[0].x-cards[2].x)<1&&Math.abs(cards[1].x-cards[3].x)<1,"Rows align at "+width);
+      assert.ok(Math.abs(cards[0].y-cards[1].y)<1&&Math.abs(cards[2].y-cards[3].y)<1,"Two aligned rows at "+width);
+    }else{
+      assert.ok(cards.every(c=>Math.abs(c.x-cards[0].x)<1)&&cards.every((c,i)=>i===0||c.y>cards[i-1].y),"Cards stack on narrow screens");
+    }
+    const headerLayout=await salePage.getByRole("heading",{name:"Punto de venta",exact:true}).evaluate(h=>{
+      const header=h.closest("header");
+      const branches=header.querySelector('[aria-label="Vista de sucursales"]').getBoundingClientRect();
+      const date=header.querySelector("time").getBoundingClientRect();
+      const title=h.parentElement.getBoundingClientRect();
+      return {branches:{top:branches.top,bottom:branches.bottom,left:branches.left,right:branches.right},date:{top:date.top,right:date.right},title:{bottom:title.bottom,right:title.right}};
+    });
+    assert.ok(headerLayout.branches.bottom<=headerLayout.date.top,"Branch selector above date at "+width);
+    if(width===1280){
+      assert.ok(Math.abs(headerLayout.branches.right-headerLayout.date.right)<1,"Date and branch selector aligned right");
+      assert.ok(headerLayout.title.right<=headerLayout.branches.left,"Title and selector separated");
+    }
+    assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow at "+width);
+  }
+  console.log("PASS: four equal-width operation cards at mobile, tablet and desktop sizes");
+  await salePage.setViewportSize({width:1280,height:900});
+  assert.equal(await summary.getByRole("group").count(),4);
+  const boxes=await summary.getByRole("group").evaluateAll(els=>els.map(el=>({y:el.getBoundingClientRect().y,height:el.getBoundingClientRect().height})));
+  assert.ok(boxes.every(el=>el.y===boxes[0].y&&el.height<150),"Desktop KPIs fit one compact row");
+  await salePage.setViewportSize({width:390,height:844});
+  assert.equal(await breakdown.count(),0);
+  console.log("PASS: four compact dashboard KPIs without financial breakdown on desktop/mobile");
+  const recent= salePage.getByRole("region",{name:"Últimas ventas"});
+  await recent.getByRole("button").first().waitFor();
+  assert.equal(await recent.getByRole("button").count(),2);
+  dashboardCashOpen=false;
+  await salePage.getByRole("button",{name:"Todas las sucursales",exact:true}).click();
+  await recent.getByRole("button").filter({hasText:"QA-RECENT-5"}).waitFor();
+  assert.equal(await recent.getByRole("button").count(),5);
+  assert.deepEqual(await recent.getByRole("button").locator("p").filter({hasText:/^QA-RECENT-/}).allTextContents(),["QA-RECENT-5","QA-RECENT-4","QA-RECENT-3","QA-RECENT-2","QA-RECENT-1"]);
+  assert.match(await recent.getByRole("button").first().innerText(),/QA second branch/);
+  assert.equal(dashboardRequests.at(-1).p_all,true);
+  assert.equal(await launcher.getAttribute("data-cash-state"),"closed","another branch’s open register must not imply the active register is open");
+  await salePage.getByRole("button",{name:"QA branch",exact:true}).click();
+  await recent.getByRole("button").filter({hasText:"QA-RECENT-4"}).waitFor();
+  assert.equal(await recent.getByRole("button").count(),2);
+  assert.equal(dashboardRequests.at(-1).p_all,false);
+  console.log("PASS: seller-first dashboard, cash-aware primary action, active-branch isolation, recent sales and mobile layout");
   await launcher.click();
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();
@@ -142,13 +420,183 @@ try {
   assert.equal(new URL(salePage.url()).pathname,"/");
   await salePage.setViewportSize({width:1280,height:900});
   assert.equal(await launcher.getAttribute("href"),"/ventas");
-  assert.equal(await launcher.locator(".pos-sale-mobile-label").isVisible(),false);
+  assert.equal(await launcher.getByText("Nueva venta",{exact:true}).isVisible(),true);
+  assert.equal(await launcher.locator(".pos-sale-cta-plus").count(),0);
+  assert.equal(await launcher.evaluate(el=>getComputedStyle(el).fontSize),"24px");
+  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().height>=76&&el.getBoundingClientRect().height<90));
   await launcher.click();
   await salePage.waitForURL("**/ventas");
   assert.equal(await quickSale.count(),0);
+  await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  const pagination=salePage.getByRole("navigation",{name:"Paginación del catálogo"});
+  await pagination.getByRole("button",{name:"Siguiente"}).click();
+  await salePage.getByText("6 productos en esta página",{exact:true}).waitFor();
+  assert.ok(await salePage.getByText("ZZ extra 55",{exact:true}).isVisible());
+  await pagination.getByRole("button",{name:"Anterior"}).click();
+  await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  const searchCatalog=salePage.getByRole("textbox",{name:"Buscar por nombre o código de barras"});
+  await searchCatalog.fill("ZZ extra 55");
+  await salePage.getByText("1 productos en esta página",{exact:true}).waitFor();
+  assert.ok(await salePage.getByText("ZZ extra 55",{exact:true}).isVisible());
+  assert.ok(catalogRequests.some(r=>r.filter?.includes("ZZ extra 55")&&r.offset===0&&r.limit===51));
+  await searchCatalog.fill("");
+  await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  assert.ok(catalogRequests.some(r=>r.offset===50&&r.limit===51));
+  assert.ok(catalogRequests.filter(r=>!r.ids&&!r.exact).every(r=>r.limit===51&&r.branch==="eq."+branch));
+  await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  const requestsBeforeSale=catalogRequests.length;
+  const payButton=salePage.locator("aside").getByRole("button",{name:/Cobrar/});
+  await payButton.click();
+  const payment=salePage.getByRole("dialog",{name:"Cobrar venta",exact:true});
+  await payment.getByPlaceholder("0.00").fill("20");
+  const confirmQuoteButton=payment.getByRole("button",{name:"Confirmar cobro",exact:true});
+  const manualDiscount=payment.getByRole("spinbutton",{name:"Descuento manual",exact:true});
+  const quoteBeforeBurst=quoteAttempts.length;
+  // Three actual input edits within the debounce window.
+  await manualDiscount.fill("1");
+  await manualDiscount.fill("2");
+  await manualDiscount.fill("3");
+  assert.equal(await confirmQuoteButton.isDisabled(),true);
+  await payment.getByText("Calculando promociones…",{exact:true}).waitFor({state:"hidden"});
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,1,"rapid discount edits should produce one RPC");
+  assert.equal(quoteAttempts.at(-1).p_manual_value,3);
+  assert.equal(await confirmQuoteButton.isEnabled(),true);
+  await manualDiscount.fill("3.0");
+  await salePage.waitForTimeout(350);
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,1,"identical normalized discount must not requote");
+  await manualDiscount.fill("101");
+  assert.equal(await confirmQuoteButton.isDisabled(),true);
+  await salePage.waitForTimeout(350);
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,1,"invalid discount must not issue a quote");
+  await manualDiscount.fill("3");
+  await payment.getByText("Calculando promociones…",{exact:true}).waitFor({state:"hidden"});
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,2,"returning from invalid input requires a fresh quote");
+  await manualDiscount.fill("");
+  await confirmQuoteButton.click();
+  assert.equal(quoteAttempts.length-quoteBeforeBurst,3,"clearing discount requires a fresh quote");
+  console.log("PASS: quote debounce, normalized deduplication, invalidation and checkout guard");
+  const completed=salePage.getByRole("dialog",{name:"Venta completada",exact:true});
+  await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
+  assert.equal(saleAttempts.length,1);
+  assert.equal(saleAttempts[0].p_paid_amount,20);
+  assert.equal(saleAttempts[0].p_expected_total,15);
+  assert.deepEqual(saleAttempts[0].p_items,[{product_id:product,quantity:1}]);
+  await completed.getByRole("button",{name:"Nueva venta",exact:true}).click();
+  await completed.waitFor({state:"detached"});
+  await salePage.getByText("Stock: 1 pieza",{exact:true}).waitFor();
+  const postSaleRequests=catalogRequests.slice(requestsBeforeSale);
+  assert.ok(postSaleRequests.some(r=>r.ids==="in.("+product+")"&&r.branch==="eq."+branch));
+  assert.equal(postSaleRequests.filter(r=>!r.ids).length,0,"checkout must not reload the catalog");
+  console.log("PASS: server-side catalog search, pagination and selective stock refresh");
+  console.log("PASS: checkout through separated payment and completed ticket dialogs");
+  // Lose the response after the server commits, then erase the browser backup.
+  loseSaleResponse=true;
+  await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await payButton.click();
+  await payment.getByPlaceholder("0.00").fill("20");
+  salePage.on("dialog",dialog=>dialog.accept());
+  await payment.getByRole("button",{name:"Confirmar cobro",exact:true}).click();
+  const pendingDialog=salePage.getByRole("alertdialog",{name:"Venta por confirmar"});
+  await salePage.getByRole("status",{name:"Venta pendiente propia"}).getByRole("button",{name:"Recuperar",exact:true}).click();
+  await pendingDialog.getByRole("button",{name:"Recuperar ticket"}).waitFor();
+  assert.equal(saleAttempts.length,2);
+  const recoveryId=saleAttempts.at(-1).p_client_operation_id;
+  await salePage.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith("pos:web-sale:"))localStorage.removeItem(k);});
+  await salePage.reload();
+  await salePage.getByRole("status",{name:"Venta pendiente propia"}).getByRole("button",{name:"Recuperar",exact:true}).click();
+  await pendingDialog.getByRole("button",{name:"Recuperar ticket"}).click();
+  await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
+  assert.equal(saleAttempts.length,2,"server recovery must not execute a second sale");
+  assert.equal(recoveryJournal.get(recoveryId).ack,true);
+  console.log("PASS: lost sale response, cleared local storage, server UUID recovery and one commit");
   await salePage.close();
   console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");
+  const historyPage=await context.newPage();
+  await historyPage.goto(base+"/historial");
+  await historyPage.getByText("QA-V-50",{exact:true}).waitFor({timeout:45000});
+  assert.equal(await historyPage.getByText("QA-V-51",{exact:true}).count(),0);
+  await historyPage.getByRole("button",{name:"Siguiente",exact:true}).click();
+  await historyPage.getByText("QA-V-51",{exact:true}).waitFor();
+  assert.equal(await historyPage.getByText("QA-V-50",{exact:true}).count(),0);
+  assert.equal(await historyPage.getByRole("button",{name:"Siguiente",exact:true}).isDisabled(),true);
+  await historyPage.getByRole("button",{name:"Anterior",exact:true}).click();
+  await historyPage.getByText("QA-V-50",{exact:true}).waitFor();
+  await historyPage.getByText("QA-V-50",{exact:true}).click();
+  const saleDetail=historyPage.getByRole("dialog",{name:"QA-V-50",exact:true});
+  await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
+  const saleReturn=historyPage.getByRole("dialog",{name:"Registrar devolución",exact:true});
+  await saleReturn.locator('input[type="number"]').fill("1");
+  await saleReturn.getByRole("button",{name:"Continuar",exact:true}).click();
+  const confirmReturn=historyPage.getByRole("dialog",{name:"Revisa antes de continuar",exact:true});
+  await confirmReturn.locator("textarea").fill("QA refactor");
+  loseReturnResponse=true;
+  await confirmReturn.getByRole("button",{name:"Confirmar devolución",exact:true}).click();
+  await confirmReturn.waitFor({state:"detached"});
+  assert.equal(returnAttempts.length,1);
+  assert.equal(returnAttempts[0].p_reason,"QA refactor");
+  assert.deepEqual(returnAttempts[0].p_items,[{sale_item_id:confirmedItemId,quantity:1}]);
+  await saleDetail.getByText("Operación registrada correctamente",{exact:true}).waitFor();
+  await historyPage.evaluate(()=>localStorage.clear());await historyPage.reload();
+  await historyPage.getByText("QA-V-50",{exact:true}).click();
+  await saleDetail.getByRole("button",{name:"Entendido, conciliar"}).click();
+  await saleDetail.getByText("Esta venta no tiene productos disponibles para devolución.",{exact:true}).waitFor();
+  assert.equal(returnAttempts.length,1,"reload must not register another partial return");
+  await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
+  await historyPage.close();
+  console.log("PASS: sale return recovery after lost response and deleted browser storage");
+  // Administrative paging and audited supervisor form (SQL tests validate permissions and money).
+  reconciliationFixture=true;
+  const reconcilePage=await context.newPage();await reconcilePage.goto(base+"/ventas");
+  await reconcilePage.getByRole("heading",{name:"Nueva venta",exact:true}).waitFor();
+  assert.equal(await reconcilePage.getByRole("region",{name:"Conciliación de ventas"}).count(),0);
+  assert.equal(await reconcilePage.getByRole("status",{name:"Venta pendiente propia"}).count(),0);
+  await reconcilePage.goto(base+"/historial");
+  await reconcilePage.getByText("QA-V-50",{exact:true}).waitFor({timeout:45000});
+  await reconcilePage.getByRole("button",{name:/Conciliación/}).click();
+  await reconcilePage.getByRole("heading",{name:"Conciliación de ventas",exact:true}).waitFor();
+  const reconciliation=reconcilePage.getByRole("region",{name:"Conciliación de ventas"});
+  assert.equal(await reconciliation.getByLabel("Filtrar cajero").count(),0);
+  await reconciliation.getByRole("button",{name:"Filtros",exact:true}).click();
+  await reconciliation.getByLabel("Filtrar cajero").waitFor();
+  await reconciliation.getByRole("button",{name:"Filtros",exact:true}).click();
+  await reconciliation.getByText("1–25 de 131",{exact:true}).waitFor();
+  for(let i=0;i<5;i++)await reconciliation.getByRole("button",{name:"Siguiente",exact:true}).click();
+  await reconciliation.getByText("126–131 de 131",{exact:true}).waitFor();
+  await reconciliation.getByLabel("Buscar folio").fill("QA-REC-130");
+  await reconciliation.getByText("Folio: QA-REC-130",{exact:true}).waitFor();
+  await reconciliation.getByRole("button",{name:"Conciliar como supervisor"}).click();
+  const resolution=reconciliation.getByRole("region",{name:"Conciliación excepcional"});
+  await resolution.getByLabel("Resultado de la verificación").selectOption("reject_unpaid");
+  await resolution.getByLabel("Motivo",{exact:true}).fill("Prueba de conciliación");
+  await resolution.getByLabel(/Evidencia de verificación/).fill("Pago no recibido, caja revisada");
+  assert.equal(await resolution.getByRole("button",{name:"Rechazar sin pago"}).isDisabled(),true);
+  await resolution.getByRole("checkbox").check();await resolution.getByRole("button",{name:"Rechazar sin pago"}).click();
+  await resolution.waitFor({state:"hidden"});assert.equal(supervisorRequests.length,1);
+  await reconcilePage.getByRole("button",{name:"Ventas registradas",exact:true}).click();
+  await reconcilePage.getByText("QA-V-50",{exact:true}).waitFor();
+  await reconcilePage.setViewportSize({width:390,height:844});
+  await reconcilePage.getByRole("button",{name:/Conciliación/}).click();
+  await reconciliation.getByLabel("Buscar folio").waitFor();
+  assert.ok(await reconcilePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"mobile reconciliation must not overflow");
+  await reconcilePage.close();reconciliationFixture=false;
+  console.log("PASS: 131 pending sales, pagination, folio filter and supervisor evidence");
+  // The transfer can be recovered even if the browser loses every local reference.
+  fixtureTier="business-v1";transferFixture=true;
+  const transferPage=await context.newPage();await transferPage.goto(base+"/transferencias");
+  await transferPage.getByRole("button",{name:"+ Nueva transferencia",exact:true}).click();
+  const transferDialog=transferPage.getByRole("dialog",{name:"Nueva transferencia"});
+  await transferDialog.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await transferDialog.locator("select").selectOption(secondBranch);
+  await transferDialog.getByRole("button",{name:"Enviar transferencia",exact:true}).click();
+  await transferDialog.getByText("Operación registrada correctamente",{exact:true}).waitFor();
+  await transferPage.evaluate(()=>localStorage.clear());await transferPage.reload();
+  await transferPage.getByRole("button",{name:"Entendido, conciliar"}).click();
+  await transferPage.getByText("Transferencia enviada correctamente. El inventario quedó en tránsito.",{exact:true}).waitFor();
+  assert.equal(transferCommits,1);assert.equal(transferAttempts.length,1);assert.equal(transferStock,99);
+  await transferPage.close();transferFixture=false;fixtureTier="basic-v1";
+  console.log("PASS: transfer response lost, server recovery and one stock movement");
   const page=await context.newPage();
+  await page.addInitScript(()=>Object.defineProperty(navigator,"locks",{configurable:true,value:undefined}));
   await page.goto(base+"/compras");
   const row1=page.getByRole("button",{name:/QA-CANCEL/});
   await row1.waitFor({timeout:45000});
@@ -189,6 +637,22 @@ try {
   await page.getByRole("button",{name:/QA-CLOSED.*Completada/s}).waitFor();
   assert.deepEqual(cancellations,[purchases[0].id,purchases[1].id]);
   console.log("PASS: browser auth guard, cancel confirmation, success, failure and preserved status");
+  await page.getByRole("button",{name:/Nueva compra/}).first().click();
+  await page.getByPlaceholder("Nombre o código de barras").fill("QA product");
+  await page.getByRole("button",{name:/QA product.*Stock actual/s}).click();
+  await page.getByRole("button",{name:"Registrar compra",exact:true}).click();
+  const pendingPurchase=page.getByRole("region",{name:"Operación de compra pendiente"});
+  await pendingPurchase.waitFor();
+  await page.getByText("Resultado incierto.",{exact:false}).waitFor();
+  await page.evaluate(()=>localStorage.clear());await page.reload();
+  await pendingPurchase.waitFor({timeout:45000});
+  assert.equal(await page.getByRole("button",{name:/Nueva compra/}).first().isDisabled(),true);
+  await pendingPurchase.getByRole("button",{name:"Entendido, conciliar"}).click();
+  await page.getByText("Compra registrada correctamente:",{exact:false}).waitFor();
+  assert.equal(purchaseAttempts.length,1,"a committed purchase must not run again");
+  assert.equal(purchaseReceipts.size,1);
+  await pendingPurchase.waitFor({state:"hidden"});
+  console.log("PASS: lost purchase response, erased browser storage, same UUID and no Web Locks");
   // Compare actual primary actions, including the budget's dialog save buttons.
   await page.emulateMedia({reducedMotion:"reduce"});
   const budgetPage = await context.newPage();
@@ -338,6 +802,64 @@ try {
   assert.ok(Math.abs(mobileFlow.x-mobileSpending.x)<1);
   console.log("PASS: matching desktop charts, interactive categories and periods in both themes, mobile stacking");
   await budgetPage.close();
+  manualFixture=true;fixtureTier="business-v1";fixtureRole="admin";
+  const inv=await context.newPage();
+  inv.on("dialog",d=>d.accept());
+  await inv.goto(base+"/inventario");
+  await inv.getByRole("heading",{name:"Inventario",exact:true}).waitFor({timeout:45000});
+  await inv.getByText("QA replenishment",{exact:true}).waitFor();
+  await inv.getByRole("button",{name:"Por reponer",exact:true}).click();
+  assert.equal(await inv.getByText("QA sufficient",{exact:true}).count(),0);
+  await inv.getByRole("button",{name:"Agotados",exact:true}).click();
+  assert.equal(await inv.getByText("QA replenishment",{exact:true}).count(),0);
+  await inv.getByRole("button",{name:"Todos",exact:true}).click();
+  await inv.getByRole("row").filter({hasText:"QA replenishment"}).getByRole("button",{name:"Existencias",exact:true}).click();
+  await inv.locator("#cantidad-existencias").fill("1");
+  await inv.getByRole("button",{name:"Registrar movimiento",exact:true}).click();
+  await inv.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor();
+  await inv.reload();
+  await inv.getByRole("button",{name:"Confirmar movimiento pendiente"}).click();
+  await inv.getByText("Movimiento confirmado. Se actualizan las existencias.").waitFor();
+  assert.equal(inventoryRows[0].stock,4);assert.equal(manualAttempts.length,2);assert.deepEqual(manualAttempts[0],manualAttempts[1]);
+  await inv.close();
+  const cashPage=await context.newPage();
+  await cashPage.goto(base+"/caja");
+  await cashPage.getByRole("button",{name:"+ Registrar entrada",exact:true}).click();
+  await cashPage.locator('input[placeholder="0.00"]:visible').fill("25");
+  await cashPage.getByPlaceholder("Ej. Cambio agregado a caja").fill("QA retry");
+  await cashPage.getByRole("button",{name:"Registrar entrada",exact:true}).click();
+  await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor();
+  await cashPage.reload();
+  await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).click();
+  await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor({state:"hidden"});
+  assert.equal(cashEntries,25);assert.equal(manualAttempts.length,4);assert.deepEqual(manualAttempts[2],manualAttempts[3]);
+  await cashPage.close();
+  cashRecoveryFixture=true;
+  const cashRecoveryPage=await context.newPage();await cashRecoveryPage.goto(base+"/caja");
+  await cashRecoveryPage.getByRole("button",{name:"Abrir caja",exact:true}).click();
+  const openDialog=cashRecoveryPage.getByRole("dialog",{name:"Abrir caja"});
+  await openDialog.locator("#cash-opening").fill("100");await openDialog.getByRole("button",{name:"Abrir caja",exact:true}).click();
+  await cashRecoveryPage.getByText("El servidor confirma una caja abierta con el fondo indicado.",{exact:false}).waitFor();
+  await cashRecoveryPage.getByRole("button",{name:"Cerrar caja",exact:true}).click();
+  const closeDialog=cashRecoveryPage.getByRole("dialog",{name:"Cerrar caja"});
+  await closeDialog.locator("#cash-counted").fill("100");await closeDialog.getByRole("button",{name:"Confirmar cierre",exact:true}).click();
+  await cashRecoveryPage.getByText("El servidor confirma el cierre con el efectivo indicado.",{exact:false}).waitFor();
+  await cashRecoveryPage.getByRole("heading",{name:"Caja cerrada",exact:true}).waitFor();
+  await cashRecoveryPage.close();cashRecoveryFixture=false;
+  console.log("PASS: open and close cash response loss recovered via server readback");
+  const reports=await context.newPage();
+  await reports.goto(base+"/reportes");
+  await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
+  const reportBreakdown=reports.getByRole("region",{name:"Desglose financiero"});
+  for(const [label,amount] of [["Ventas brutas","130.00"],["Descuentos","10.00"],["Ventas después de descuentos","120.00"],["Devoluciones","20.00"],["Ventas netas","100.00"],["Costo de productos vendidos","35.00"],["Costo recuperado por devoluciones","5.00"],["Costo neto de ventas","30.00"],["Utilidad bruta","70.00"]]){
+    await reportBreakdown.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
+  }
+  console.log("PASS: financial breakdown relocated to Reports with exact amounts");
+  const downloadPromise=reports.waitForEvent("download");
+  await reports.getByRole("button",{name:"Exportar CSV"}).click();
+  const download=await downloadPromise;assert.match(download.suggestedFilename(),/^reportes-pos-.*\.csv$/);
+  await reports.close();
+  console.log("PASS: inventory alert filters, cash and stock recovery after reload, report CSV download");
   await context.close();
 } finally {
   await browser.close();

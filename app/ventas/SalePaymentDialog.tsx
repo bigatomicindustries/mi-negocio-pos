@@ -1,0 +1,336 @@
+"use client";
+import {useState} from "react";
+import CheckoutPanel from "./CheckoutPanel";
+import ActionIcon from "@/components/ActionIcon";
+import PromotionSummary from "./PromotionSummary";
+import type { SalesController } from "./useSalesController";
+
+type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "procesandoCobro" | "pendingSale" | "pendingReady" | "cart" | "mostrarPago" | "metodoPago" | "setMetodoPago" | "efectivoRecibido" | "setEfectivoRecibido" | "paymentSettings" | "whatsappTransferencia" | "setWhatsappTransferencia" | "errorTransferencia" | "setErrorTransferencia" | "manualKind" | "setManualKind" | "manualValue" | "setManualValue" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "total" | "discount" | "efectivo" | "cambio" | "efectivoInsuficiente" | "cerrarCobro" | "cerrarCobroDesdeFondo" | "cobrarVenta" | "enviarDatosTransferencia" | "formatoDinero"> & {branchId:string;businessName:string;appliedManualValue:number|null;onLinkCreated:(id:string,concept:string)=>void};
+
+export default function SalePaymentDialog({ branchId, businessName, appliedManualValue, onLinkCreated, pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
+  const [linkBusy,setLinkBusy]=useState(false);
+  const concept=cart.map(item=>item.quantity+" × "+item.name).join(", ");
+  return (
+    <>
+{mostrarPago && !pendingSale && pendingReady && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
+    onClick={event => { if (!linkBusy && event.target === event.currentTarget) cerrarCobroDesdeFondo(); }}>
+    <div role="dialog" aria-modal="true" aria-label="Cobrar venta"
+      className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white p-2 shadow-2xl">
+      <div className="min-h-0 overflow-y-auto overscroll-contain rounded-xl p-2 sm:p-3">
+
+      <div className="mb-6">
+        <p className="text-sm font-medium text-green-600">
+          FINALIZAR VENTA
+        </p>
+
+        <h2 className="mt-1 text-2xl font-bold">
+          Cobrar {formatoDinero(total)}
+        </h2>
+
+<p className="mt-2 text-sm text-slate-500">
+  Selecciona cómo pagará el cliente
+</p>
+      </div>
+
+      <fieldset disabled={linkBusy} className="contents">
+      {/* MÉTODO DE PAGO */}
+
+<div className="mb-6">
+  <p className="mb-3 text-sm font-medium text-slate-700">
+    Método de pago
+  </p>
+
+<div className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
+  <button
+    type="button"
+    onClick={() => {
+          setMetodoPago("cash");
+      setWhatsappTransferencia("");
+      setErrorTransferencia("");
+    }}
+    className={`rounded-xl border p-2 text-left sm:p-3 transition ${
+      metodoPago === "cash"
+        ? "border-green-600 bg-green-50 ring-1 ring-green-600"
+        : "border-slate-200 bg-white hover:bg-slate-50"
+    }`}
+  >
+    <div className="text-xl"><ActionIcon name="banknote" /></div>
+
+    <p className="mt-2 font-semibold text-slate-900">
+      Efectivo
+    </p>
+
+    <p className="mt-1 text-xs text-slate-500">
+      Pago en caja
+    </p>
+  </button>
+
+  <button
+    type="button"
+    onClick={() => {
+      setMetodoPago("card");
+      setEfectivoRecibido("");
+      setWhatsappTransferencia("");
+      setErrorTransferencia("");
+    }}
+    className={`rounded-xl border p-2 text-left sm:p-3 transition ${
+      metodoPago === "card"
+        ? "border-green-600 bg-green-50 ring-1 ring-green-600"
+        : "border-slate-200 bg-white hover:bg-slate-50"
+    }`}
+  >
+    <div className="text-xl"><ActionIcon name="credit-card" /></div>
+
+    <p className="mt-2 font-semibold text-slate-900">
+      Tarjeta
+    </p>
+
+    <p className="mt-1 text-xs text-slate-500">
+      Confirmación manual
+    </p>
+  </button>
+
+  <button
+    type="button"
+    onClick={() => {
+          setMetodoPago("transfer");
+      setEfectivoRecibido("");
+      setErrorTransferencia("");
+    }}
+    disabled={!paymentSettings?.transfer_enabled}
+    className={`rounded-xl border p-2 text-left sm:p-3 transition ${
+      metodoPago === "transfer"
+        ? "border-green-600 bg-green-50 ring-1 ring-green-600"
+        : "border-slate-200 bg-white hover:bg-slate-50"
+    } ${
+      !paymentSettings?.transfer_enabled
+        ? "cursor-not-allowed opacity-40"
+        : ""
+    }`}
+  >
+    <div className="text-xl"><ActionIcon name="landmark" /></div>
+
+    <p className="mt-2 font-semibold text-slate-900">
+      Transferencia
+    </p>
+
+    <p className="mt-1 text-xs text-slate-500">
+      {!paymentSettings?.transfer_enabled
+        ? "No disponible"
+        : "Transferencia bancaria"}
+    </p>
+  </button>
+</div>
+
+{pointTerminal && <button type="button" aria-pressed={metodoPago === "point"} disabled={procesandoCobro}
+  onClick={() => setMetodoPago("point")}
+  className={`mt-2 w-full rounded-xl border p-3 text-left ${metodoPago === "point" ? "border-green-600 bg-green-50" : "border-slate-200"}`}>
+  <strong>Terminal Mercado Pago</strong><span className="block text-xs">Point · {pointTerminal}</span>
+</button>}
+<button type="button" aria-pressed={metodoPago==="payment_link"} disabled={procesandoCobro} className={`mt-2 w-full rounded-xl border p-3 text-left font-semibold ${metodoPago==="payment_link"?"border-green-600 bg-green-50":"border-slate-200"}`} onClick={()=>setMetodoPago("payment_link")}>Enlace de pago</button>
+{metodoPago === "cash" && (
+  <>
+    <label className="text-sm font-medium text-slate-700">
+      Efectivo recibido
+    </label>
+
+<input
+  type="text"
+  inputMode="decimal"
+  autoFocus
+  value={efectivoRecibido}
+  onChange={(e) => {
+    const valor = e.target.value;
+
+    if (/^\d*\.?\d{0,2}$/.test(valor)) {
+      setEfectivoRecibido(valor);
+    }
+  }}
+  placeholder="0.00"
+  className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-4 text-2xl font-bold outline-none focus:border-green-500"
+/>
+
+      <div className="mt-4">
+  <p className="mb-2 text-sm font-medium text-slate-500">
+    Pago rápido
+  </p>
+
+  <div className="grid grid-cols-3 gap-2">
+    {[20, 50, 100, 200, 500].map((billete) => (
+      <button
+        key={billete}
+        type="button"
+        onClick={() => {
+          const actual = Number(efectivoRecibido) || 0;
+          setEfectivoRecibido(String(actual + billete));
+        }}
+        className="rounded-xl border border-slate-200 bg-white px-3 py-3 font-semibold text-slate-700 transition hover:border-green-500 hover:bg-green-50 active:scale-95"
+      >
+        ${billete}
+      </button>
+    ))}
+
+    <button
+      type="button"
+      onClick={() => setEfectivoRecibido("")}
+      className="rounded-xl border border-slate-200 px-3 py-3 font-medium text-slate-500 transition hover:bg-slate-50"
+    >
+      Limpiar
+    </button>
+  </div>
+</div>
+
+      <div className="mt-6 rounded-xl bg-slate-50 p-4">
+        <div className="flex items-center justify-between">
+          <span className="text-slate-500">Total</span>
+          <span className="font-semibold">
+            {formatoDinero(total)}
+          </span>
+        </div>
+
+        <div className="mt-3 flex items-center justify-between">
+          <span className="text-slate-500">Cambio</span>
+          <span className="text-xl font-bold">
+            {formatoDinero(cambio)}
+          </span>
+        </div>
+      </div>
+
+      {efectivoInsuficiente && (
+        <p className="mt-3 text-sm font-medium text-red-600">
+          El efectivo recibido es insuficiente.
+        </p>
+      )}
+        </>
+)}
+
+{metodoPago === "transfer" && (
+  <div className="mt-6">
+    <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+      <p className="text-sm font-semibold text-slate-900">
+        Enviar datos de transferencia
+      </p>
+
+      <p className="mt-1 text-sm text-slate-500">
+        Escribe el WhatsApp del cliente para enviarle los
+        datos bancarios y el monto exacto.
+      </p>
+
+      <label className="mt-4 block text-sm font-medium text-slate-700">
+        WhatsApp del cliente
+      </label>
+
+      <div className="mt-2 flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-green-500">
+        <span className="border-r border-slate-200 px-4 py-3 font-semibold text-slate-500">
+          +52
+        </span>
+
+        <input
+          type="tel"
+          inputMode="numeric"
+          value={whatsappTransferencia}
+          onChange={(e) => {
+            setWhatsappTransferencia(
+              e.target.value
+                .replace(/\D/g, "")
+                .slice(0, 10)
+            );
+
+            setErrorTransferencia("");
+          }}
+          placeholder="5512345678"
+          className="min-w-0 flex-1 bg-transparent px-4 py-3 outline-none"
+        />
+      </div>
+
+      <div className="mt-2 flex items-center justify-between">
+        <p className="text-xs text-slate-400">
+          Número mexicano de 10 dígitos
+        </p>
+
+        <p
+          className={`text-xs font-semibold ${
+            whatsappTransferencia.length === 10
+              ? "text-green-600"
+              : "text-slate-400"
+          }`}
+        >
+          {whatsappTransferencia.length}/10
+        </p>
+      </div>
+
+      {errorTransferencia && (
+        <p className="mt-3 text-sm font-medium text-red-600">
+          {errorTransferencia}
+        </p>
+      )}
+
+      <button
+        type="button"
+        onClick={enviarDatosTransferencia}
+        disabled={!quoteReady || whatsappTransferencia.length !== 10}
+        className="mt-4 w-full rounded-xl bg-green-600 px-4 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Enviar datos por WhatsApp
+      </button>
+    </div>
+
+    <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
+      <p className="text-sm font-semibold text-amber-900">
+        Confirma la transferencia antes de registrar la venta
+      </p>
+
+      <p className="mt-1 text-xs leading-5 text-amber-700">
+        Enviar los datos por WhatsApp no registra la venta.
+        Cuando hayas confirmado que recibiste el pago, pulsa
+        el botón de confirmar.
+      </p>
+    </div>
+  </div>
+)}
+
+      {puedeAdministrar&&<div className="mt-6 mb-4 rounded-xl border border-slate-200 p-3">
+        <p className="text-sm font-semibold">Descuento manual (opcional)</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <select aria-label="Tipo de descuento manual" disabled={procesandoCobro} value={manualKind} onChange={e=>setManualKind(e.target.value as "percent"|"fixed")} className="rounded-lg border border-slate-200 bg-white p-2"><option value="percent">Porcentaje (%)</option><option value="fixed">Monto ($)</option></select>
+          <input aria-label="Descuento manual" type="number" min="0" max={manualKind==="percent"?100:99999999} step="0.01" disabled={procesandoCobro} value={manualValue} onChange={e=>setManualValue(e.target.value)} placeholder="0" className="min-w-0 rounded-lg border border-slate-200 p-2"/>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Solo productos por pieza. Se compara con las promociones existentes y se protege el costo.</p>
+      </div>}
+      <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
+
+</fieldset>
+{metodoPago==="payment_link" ? <CheckoutPanel branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={quoteReady && !procesandoCobro && pendingReady && !pendingSale} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/> : <button
+  type="button"
+  onClick={async () => {
+    await cobrarVenta();
+  }}
+  disabled={!pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
+  className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
+>
+  {metodoPago === "cash"
+    ? "Confirmar cobro"
+    : metodoPago === "transfer"
+    ? `Confirmar transferencia ${formatoDinero(total)}`
+    : metodoPago === "point" ? `Enviar ${formatoDinero(total)} a Point`
+    : `Confirmar pago ${formatoDinero(total)}`}
+</button>}
+
+<button
+  onClick={cerrarCobro}
+  disabled={procesandoCobro || linkBusy}
+  className="mt-3 w-full rounded-xl px-5 py-3 font-medium text-slate-500 hover:bg-slate-50"
+>
+  Cancelar
+</button>
+
+</div>
+
+      </div>
+    </div>
+  </div>
+)}
+    </>
+  );
+}
