@@ -248,8 +248,12 @@ export async function GET(request: NextRequest) {
         http_status:tokenResponse.status, live_mode:tokenData.live_mode ?? null,
         token_kind:tokenKind, seller_matches:String(tokenData.user_id)==="3732279320"
       }));
-      if (!tokenResponse.ok || !token || tokenData.live_mode !== false ||
-          String(tokenData.user_id)!=="3732279320" || !["TEST","APP_USR"].includes(tokenKind))
+      // TEST credentials are sandbox-only; some OAuth responses omit live_mode.
+      // An explicit live_mode:true is never accepted by this diagnostic.
+      const sandboxToken = tokenKind==="TEST" && (tokenData.live_mode===false || tokenData.live_mode===undefined);
+      const appTestToken = tokenKind==="APP_USR" && tokenData.live_mode===false;
+      if (!tokenResponse.ok || !token || !(sandboxToken || appTestToken) ||
+          String(tokenData.user_id)!=="3732279320")
         return redirectToIntegrations(request,{mp_connection:"error",reason:"test_token_not_confirmed"});
       const merchantResponse = await fetch("https://api.mercadopago.com/users/me",{
         headers:{Authorization:"Bearer "+token},cache:"no-store",signal:AbortSignal.timeout(12000)
@@ -272,6 +276,8 @@ export async function GET(request: NextRequest) {
       if (!pref.id || String(pref.collector_id)!=="3732279320")
         return redirectToIntegrations(request,{mp_connection:"error",reason:"test_preference_mismatch"});
       const url=checkoutUrl(tokenKind==="TEST" ? pref.sandbox_init_point : pref.init_point);
+      if (tokenKind==="TEST" && !["sandbox.mercadopago.com.mx","sandbox.mercadopago.com"].includes(new URL(url).hostname))
+        return redirectToIntegrations(request,{mp_connection:"error",reason:"sandbox_url_mismatch"});
       console.info("MP_OAUTH_TEST_TOKEN_CONTROL",JSON.stringify({preference_id:pref.id,token_kind:tokenKind,checkout_host:new URL(url).hostname}));
       return redirectToIntegrations(request,{mp_connection:"test_control",control_url:url});
     }
