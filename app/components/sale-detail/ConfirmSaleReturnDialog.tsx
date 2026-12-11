@@ -96,7 +96,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
             ? "Efectivo"
             : detalleDevolucion.payment_method === "card"
             ? "Tarjeta"
-            : "Transferencia"}
+            : detalleDevolucion.payment_method === "payment_link" ? "Enlace de pago" : "Transferencia"}
         </p>
 
 {detalleDevolucion.payment_method === "cash" && (

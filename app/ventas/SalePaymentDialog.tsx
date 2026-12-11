@@ -1,16 +1,20 @@
 "use client";
+import {useState} from "react";
+import CheckoutPanel from "./CheckoutPanel";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "procesandoCobro" | "pendingSale" | "pendingReady" | "cart" | "mostrarPago" | "metodoPago" | "setMetodoPago" | "efectivoRecibido" | "setEfectivoRecibido" | "paymentSettings" | "whatsappTransferencia" | "setWhatsappTransferencia" | "errorTransferencia" | "setErrorTransferencia" | "manualKind" | "setManualKind" | "manualValue" | "setManualValue" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "total" | "discount" | "efectivo" | "cambio" | "efectivoInsuficiente" | "cerrarCobro" | "cerrarCobroDesdeFondo" | "cobrarVenta" | "enviarDatosTransferencia" | "formatoDinero">;
+type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "procesandoCobro" | "pendingSale" | "pendingReady" | "cart" | "mostrarPago" | "metodoPago" | "setMetodoPago" | "efectivoRecibido" | "setEfectivoRecibido" | "paymentSettings" | "whatsappTransferencia" | "setWhatsappTransferencia" | "errorTransferencia" | "setErrorTransferencia" | "manualKind" | "setManualKind" | "manualValue" | "setManualValue" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "total" | "discount" | "efectivo" | "cambio" | "efectivoInsuficiente" | "cerrarCobro" | "cerrarCobroDesdeFondo" | "cobrarVenta" | "enviarDatosTransferencia" | "formatoDinero"> & {branchId:string;businessName:string;appliedManualValue:number|null;onLinkCreated:(id:string,concept:string)=>void};
 
-export default function SalePaymentDialog({ pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
+export default function SalePaymentDialog({ branchId, businessName, appliedManualValue, onLinkCreated, pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
+  const [linkBusy,setLinkBusy]=useState(false);
+  const concept=cart.map(item=>item.quantity+" × "+item.name).join(", ");
   return (
     <>
 {mostrarPago && !pendingSale && pendingReady && (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3"
-    onClick={event => { if (event.target === event.currentTarget) cerrarCobroDesdeFondo(); }}>
+    onClick={event => { if (!linkBusy && event.target === event.currentTarget) cerrarCobroDesdeFondo(); }}>
     <div role="dialog" aria-modal="true" aria-label="Cobrar venta"
       className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white p-2 shadow-2xl">
       <div className="min-h-0 overflow-y-auto overscroll-contain rounded-xl p-2 sm:p-3">
@@ -32,6 +36,7 @@ export default function SalePaymentDialog({ pointTerminal, puedeAdministrar, pro
       {/* MÉTODO DE PAGO */}
 
 <div className="mb-6">
+<fieldset disabled={linkBusy} className="contents">
   <p className="mb-3 text-sm font-medium text-slate-700">
     Método de pago
   </p>
@@ -123,6 +128,7 @@ export default function SalePaymentDialog({ pointTerminal, puedeAdministrar, pro
   className={`mt-2 w-full rounded-xl border p-3 text-left ${metodoPago === "point" ? "border-green-600 bg-green-50" : "border-slate-200"}`}>
   <strong>Terminal Mercado Pago</strong><span className="block text-xs">Point · {pointTerminal}</span>
 </button>}
+<button type="button" aria-pressed={metodoPago==="payment_link"} disabled={procesandoCobro} className={`mt-2 w-full rounded-xl border p-3 text-left font-semibold ${metodoPago==="payment_link"?"border-green-600 bg-green-50":"border-slate-200"}`} onClick={()=>setMetodoPago("payment_link")}>Enlace de pago</button>
 {metodoPago === "cash" && (
   <>
     <label className="text-sm font-medium text-slate-700">
@@ -294,7 +300,8 @@ export default function SalePaymentDialog({ pointTerminal, puedeAdministrar, pro
       </div>}
       <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
 
-<button
+</fieldset>
+{metodoPago==="payment_link" ? <CheckoutPanel branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={quoteReady && !procesandoCobro && pendingReady && !pendingSale} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/> : <button
   type="button"
   onClick={async () => {
     await cobrarVenta();
@@ -308,11 +315,11 @@ export default function SalePaymentDialog({ pointTerminal, puedeAdministrar, pro
     ? `Confirmar transferencia ${formatoDinero(total)}`
     : metodoPago === "point" ? `Enviar ${formatoDinero(total)} a Point`
     : `Confirmar pago ${formatoDinero(total)}`}
-</button>
+</button>}
 
 <button
   onClick={cerrarCobro}
-  disabled={procesandoCobro}
+  disabled={procesandoCobro || linkBusy}
   className="mt-3 w-full rounded-xl px-5 py-3 font-medium text-slate-500 hover:bg-slate-50"
 >
   Cancelar

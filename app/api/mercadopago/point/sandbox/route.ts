@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { createSupabaseUserClient } from "@/lib/supabaseUser";
-import { normalizePointAmount, isPointScenario, canSimulate } from "@/lib/pointOrders";
+import { normalizePointAmount, isSandboxOrderId, isPointScenario, canSimulate } from "@/lib/pointOrders";
 import { sandboxReference, createSandboxOrder, readSandboxOrder, simulateSandboxOrder, PointApiError } from "@/lib/pointOrdersServer";
 
 export const runtime = "nodejs";
@@ -23,7 +23,8 @@ export async function GET(request: Request) {
 }
 function sandboxEnabled() {
   return process.env.MP_POINT_SANDBOX_ENABLED === "true" && Boolean(process.env.MP_POINT_TEST_ACCESS_TOKEN) &&
-    process.env.VERCEL_ENV !== "production" && (process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview");
+    process.env.VERCEL_ENV === "preview" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co";
 }
 export async function POST(request: Request) {
   // No production credentials, merchant OAuth fallback, or client-supplied terminal.
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
       catch { return reply({ error: "Usa un importe válido de $1 a $10,000 MXN." }, 400); }
       return reply({ order: await createSandboxOrder(token, reference, amount) });
     }
-    if (typeof body.orderId !== "string" || !/^ORD[A-Z0-9]{26}$/i.test(body.orderId)) {
+    if (!isSandboxOrderId(body.orderId)) {
       return reply({ error: "Identificador de orden inválido." }, 400);
     }
     if (body.action !== "read" && body.action !== "simulate") return reply({ error: "Acción inválida." }, 400);

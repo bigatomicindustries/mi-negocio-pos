@@ -1,5 +1,9 @@
 // Pure helpers shared by the Point lab and future production adapter.
 export const VIRTUAL_TERMINAL = "NEWLAND_N950__SBX0000001";
+// Sandbox IDs may include the documented TST prefix in addition to the ORD prefix.
+export function isSandboxOrderId(value: unknown): value is string {
+  return typeof value === "string" && /^(?:ORD|ORDTST)[A-Z0-9]{26}$/.test(value) && value === value.trim();
+}
 export const pointScenarios = ["processed", "failed", "canceled", "action_required", "refunded", "expired"] as const;
 export type PointScenario = typeof pointScenarios[number];
 export type PointOrder = { id: string; status: string; statusDetail: string; paymentId: string | null; amount: string };

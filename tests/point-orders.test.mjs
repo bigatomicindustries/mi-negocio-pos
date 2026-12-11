@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizePointAmount, pointOrderBody, pointEventBody, canSimulate, VIRTUAL_TERMINAL, isPointScenario } from "../lib/pointOrders.ts";
+import { normalizePointAmount, pointOrderBody, pointEventBody, canSimulate, VIRTUAL_TERMINAL, isSandboxOrderId, isPointScenario } from "../lib/pointOrders.ts";
 
 test("Point amounts are bounded and precise", () => {
   assert.equal(normalizePointAmount("350.5"), "350.50");
@@ -40,4 +40,12 @@ test("Point credits only the matching merchant, order, device, currency and paym
     assert.throws(()=>verifyPointOrder({...order,...change},attempt));
   assert.equal(verifyPointOrder({...order,status:"at_terminal"},attempt).outcome,null);
   assert.equal(verifyPointOrder({...order,status:"failed",transactions:{payments:[{...payment,status:"failed"}]}},attempt).outcome,"unpaid");
+});
+
+
+test("Point sandbox recognizes standard and test IDs without accepting arbitrary paths", () => {
+  const suffix = "01JY0PGGPZ4DBV73E2PXRBCQ84";
+  assert.equal(isSandboxOrderId("ORD"+suffix),true);
+  assert.equal(isSandboxOrderId("ORDTST"+suffix),true);
+  for (const id of ["ORD", "ORDTST"+suffix+"/events", "ORD"+suffix+"\n", "ORDTST"+suffix.slice(1), "LOCAL-"+suffix, 123, null]) assert.equal(isSandboxOrderId(id),false);
 });

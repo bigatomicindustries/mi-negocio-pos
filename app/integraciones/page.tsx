@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
+import PointSandbox from "./PointSandbox";
 
 type MercadoPagoStatus = {
   connected: boolean;
@@ -597,6 +598,8 @@ export default function IntegracionesPage() {
             )}
           </div>
         </div>
+        {process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co" &&
+          perfil?.role === "admin" && <PointSandbox />}
       </div>
     </main>
   );

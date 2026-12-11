@@ -20,7 +20,7 @@ type Venta = {
   total: number;
   paid_amount: number;
   change_due: number;
-  payment_method: "cash" | "card" | "transfer";
+  payment_method: "cash" | "card" | "transfer" | "payment_link";
   created_at: string;
 
   user_id: string | null;
@@ -96,7 +96,8 @@ const [sucursalHistorialId, setSucursalHistorialId] =
         if(!active)return;
         const branches=(data??[]) as SucursalHistorial[];
         setSucursalesHistorial(branches);
-        const initial=branches.find(b=>b.id===sucursalActiva?.id)??branches.find(b=>b.is_main)??branches[0];
+        const requestedBranch=new URLSearchParams(window.location.search).get("sucursal");
+        const initial=branches.find(b=>b.id===(requestedBranch||sucursalActiva?.id))??branches.find(b=>b.is_main)??branches[0];
         setSucursalHistorialId(initial?.id??"");
         if(!initial)setLoading(false);
       }catch(e){if(active){setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar las sucursales.");setLoading(false);}}
@@ -110,7 +111,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
       setLoading(true);setError("");setHasMore(false);setVentas([]);
       try{
         const page=await loadSalesPage<Venta>(sucursalHistorialId,cursor);
-        if(active){setVentas(page.rows);setHasMore(page.has_more);}
+        if(active){setVentas(page.rows);setHasMore(page.has_more); const id=new URLSearchParams(window.location.search).get("venta"); const target=page.rows.find(v=>v.id===id); if(target)void abrirVenta(target);}
       }catch(e){if(active)setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar las ventas.");}
       finally{if(active)setLoading(false);}
     }
@@ -247,7 +248,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
       ? "Tarjeta"
       : venta.payment_method === "transfer"
       ? "Transferencia"
-      : "Efectivo"}
+      : venta.payment_method === "payment_link" ? "Enlace de pago" : "Efectivo"}
   </span>
 </div>
 
