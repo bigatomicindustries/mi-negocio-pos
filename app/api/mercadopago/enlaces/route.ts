@@ -137,6 +137,36 @@ export async function PATCH(request: Request) {
         "Espera unos segundos antes de consultar nuevamente.",
       );
     const token = await sellerToken(r.business_id, r.collector_id);
+    // DEV-only diagnostic; never log provider tokens, payer data, or full checkout URLs.
+    if (process.env.VERCEL_ENV === "preview" && r.preference_id) {
+      try {
+        const pref = await provider("/checkout/preferences/" + encodeURIComponent(r.preference_id), token);
+        const host = (value: unknown) => { try { return new URL(String(value)).hostname; } catch { return null; } };
+        const diagnostic = {
+          request: r.id,
+          preference_matches: pref.id === r.preference_id,
+          collector_matches: String(pref.collector_id) === r.collector_id,
+          reference_matches: pref.external_reference === r.id,
+          application_id: /^\d+$/.test(String(pref.client_id)) ? String(pref.client_id) : null,
+          application_matches: String(pref.client_id) === process.env.MERCADOPAGO_CLIENT_ID,
+          marketplace: /^MP-MKT-\d+$|^NONE$/.test(String(pref.marketplace)) ? pref.marketplace : null,
+          marketplace_fee: Number.isFinite(pref.marketplace_fee) ? pref.marketplace_fee : null,
+          site_id: pref.site_id === "MLM" ? "MLM" : "other_or_missing",
+          live_mode: typeof pref.live_mode === "boolean" ? pref.live_mode : null,
+          expires: pref.expires === true,
+          active_now: pref.expires !== true || (Date.parse(pref.expiration_date_from) <= Date.now() && Date.parse(pref.expiration_date_to) > Date.now()),
+          item_total_matches: Array.isArray(pref.items) && pref.items.reduce((sum: number, item: {quantity:number;unit_price:number}) => sum + Number(item.quantity) * Number(item.unit_price), 0) === Number(r.amount),
+          currency_matches: Array.isArray(pref.items) && pref.items.every((item: {currency_id:string}) => item.currency_id === "MXN"),
+          init_host: host(pref.init_point),
+          sandbox_host: host(pref.sandbox_init_point),
+          notification_host: host(pref.notification_url),
+          return_host: host(pref.back_urls?.success)
+        };
+        console.info("MP_CHECKOUT_DEV_DIAGNOSTIC", JSON.stringify(diagnostic));
+      } catch {
+        console.warn("MP_CHECKOUT_DEV_DIAGNOSTIC", JSON.stringify({request:r.id,preference_lookup_failed:true}));
+      }
+    }
     const result = await provider(
       "/v1/payments/search?sort=date_last_updated&criteria=desc&external_reference=" +
         encodeURIComponent(id),
