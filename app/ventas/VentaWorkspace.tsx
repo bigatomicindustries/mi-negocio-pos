@@ -2,7 +2,8 @@
 import { useAuth } from "@/context/AuthContext";
 import { useSalesController,type SaleWorkspaceProps } from "./useSalesController";
 import PendingSaleDialog from "./PendingSaleDialog";
-import SaleReconciliationPanel from "./SaleReconciliationPanel";
+import {useState} from "react";
+import ActionIcon from "@/components/ActionIcon";
 import ProductCatalog from "./ProductCatalog";
 import DesktopSaleCart from "./DesktopSaleCart";
 import MobileSaleCart from "./MobileSaleCart";
@@ -14,7 +15,9 @@ export default function VentaWorkspace({ onRequestClose, onSaleCommitted }: Sale
   return <VentaSucursal key={JSON.stringify([negocio?.id, perfil?.id, sucursalActiva?.id])} sucursalActiva={sucursalActiva} cargandoSucursales={cargandoSucursales} onRequestClose={onRequestClose} onSaleCommitted={onSaleCommitted} />;
 }
 function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales"> & SaleWorkspaceProps) {
-  const { onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose } = useSalesController(props);
+  const { onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose } = useSalesController(props);
+  const [openRecoveryId,setOpenRecoveryId]=useState<string|null>(null);
+  const pendingId=pendingSale?.args.p_client_operation_id;
   return (
     <>
     <main className={"min-h-screen bg-slate-50 p-5 text-slate-900 md:p-10" + (onRequestClose ? " pos-quick-sale-main" : "")}>
@@ -44,9 +47,14 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
             <button type="button" disabled={procesandoCobro || recoveryLoading} onClick={() => void repairDamagedReference()} className="ml-2 underline font-medium">Revisé el historial: reparar referencia local</button>
           </div>
         )}
-        <SaleReconciliationPanel branchId={sucursalActiva?.id} canSupervise={puedeAdministrar} rows={recoveryRows} loading={recoveryLoading} error={recoveryError} busy={procesandoCobro} onRefresh={() => void reloadRecovery().catch(() => {})} formatoDinero={formatoDinero} />
-        {pendingReady && pendingSale && (
-          <PendingSaleDialog pendingSale={pendingSale} recovery={ownRecovery} procesandoCobro={procesandoCobro} onRetry={() => void cobrarVenta(true)} formatoDinero={formatoDinero} onExit={onRequestClose ? () => { if (!cobroEnCurso.current && !procesandoCobro) onRequestClose(); } : undefined} />
+        {recoveryError && <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"><ActionIcon name="triangle-alert"/><p className="min-w-0 flex-1">{recoveryError}</p><button type="button" disabled={recoveryLoading||procesandoCobro} onClick={()=>void reloadRecovery().catch(()=>{})} className="font-semibold underline disabled:opacity-50">Reintentar</button></div>}
+        {pendingSale && <div role="status" aria-label="Venta pendiente propia" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+          <ActionIcon name="triangle-alert"/>
+          <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{ownRecovery?.status==="committed"?"Tienes un ticket pendiente de recuperar":ownRecovery?.status==="rejected"?"Tienes una venta rechazada por revisar":"Tienes una venta pendiente de confirmar"}</p><p className="text-xs mt-0.5">No vuelvas a cobrar al cliente. Recupera esta operación antes de realizar otro cobro.</p></div>
+          <button type="button" disabled={!pendingReady||procesandoCobro} onClick={()=>setOpenRecoveryId(pendingId!)} className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-50">Recuperar</button>
+        </div>}
+        {pendingReady && pendingSale && openRecoveryId===pendingId && (
+          <PendingSaleDialog pendingSale={pendingSale} recovery={ownRecovery} procesandoCobro={procesandoCobro} onRetry={() => void cobrarVenta(true)} formatoDinero={formatoDinero} onDismiss={()=>setOpenRecoveryId(null)} onExit={onRequestClose ? () => { if (!cobroEnCurso.current && !procesandoCobro) onRequestClose(); } : undefined} />
         )}
 
         {/* CONTENIDO */}
