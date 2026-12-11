@@ -602,19 +602,47 @@ html:has(#comparador-planes[open]) {
   :root body .crm-contacts-pagination[data-single-page="true"] { display:none; }
 }
 
-/* Seller dashboard: one clear sale launcher, with readable shared theme colors. */
-:root body .pos-seller-cta { display:flex; flex-direction:column; justify-content:center; min-width:0; min-height:132px; text-align:left; }
-.pos-seller-cta .pos-sale-desktop-label { display:flex; align-items:center; gap:1rem; }
-.pos-seller-cta .pos-sale-cta-icon,.pos-seller-cta .pos-sale-cta-plus { display:grid; place-items:center; flex:none; width:3.25rem; height:3.25rem; border-radius:.9rem; background:rgb(0 0 0 / .10); }
-.pos-seller-cta .pos-sale-cta-icon svg { width:1.65rem; height:1.65rem; }
+/* Seller dashboard: the main action stays visually prominent in both cash states.
+   Dark green and white are intentional in both themes for accessible contrast. */
+:root body .pos-seller-cta {
+  display:flex; flex-direction:column; justify-content:center; min-width:0;
+  min-height:156px; padding:1.5rem; text-align:left;
+  color:#fff; background-color:#166534;
+  background-image:linear-gradient(135deg,#15803d 0%,#166534 100%);
+  border:1px solid #15803d; box-shadow:0 5px 16px rgb(21 128 61 / .18);
+  transition:background-color .18s,box-shadow .18s,transform .18s;
+}
+:root body .pos-seller-cta:hover {
+  background-color:#14532d;
+  background-image:linear-gradient(135deg,#166534 0%,#14532d 100%);
+  box-shadow:0 8px 22px rgb(21 128 61 / .25);
+}
+:root body .pos-seller-cta:focus-visible { outline:3px solid var(--pos-accent,#15803d); outline-offset:3px; }
+.pos-seller-cta .pos-sale-cta-content { display:flex; align-items:center; gap:1.15rem; min-width:0; }
+.pos-seller-cta .pos-sale-cta-icon {
+  display:grid; place-items:center; flex:none; width:4rem; height:4rem;
+  border-radius:1rem; background:rgb(255 255 255 / .16); color:#fff;
+}
+.pos-seller-cta .pos-sale-cta-icon svg { width:2rem; height:2rem; }
 .pos-seller-cta .pos-sale-cta-copy { display:grid; gap:.3rem; flex:1; min-width:0; }
-.pos-seller-cta .pos-sale-cta-copy strong { font-size:1.5rem; line-height:1.2; font-weight:700; }
-.pos-seller-cta .pos-sale-cta-copy small { font-size:.875rem; line-height:1.4; font-weight:500; }
-.pos-seller-cta .pos-sale-cta-plus { width:2.25rem; height:2.25rem; border-radius:50%; font-size:1.5rem; }
-.pos-seller-cta[data-cash-state="closed"] .pos-sale-cta-icon,.pos-seller-cta[data-cash-state="closed"] .pos-sale-cta-plus { background:var(--pos-primary-soft,#eaf7ee); color:var(--pos-accent,#166534); }
+.pos-seller-cta .pos-sale-cta-copy strong { font-size:2rem; line-height:1.12; font-weight:700; color:#fff; }
+.pos-seller-cta .pos-sale-description { font-size:.95rem; line-height:1.4; font-weight:500; color:#fff; }
+.pos-seller-cta .pos-sale-badge {
+  width:fit-content; border-radius:999px; padding:.2rem .55rem;
+  background:rgb(0 0 0 / .14); color:#fff; font-size:.72rem; font-weight:600;
+}
+.pos-seller-cta .pos-sale-cash-note { margin-top:.85rem; font-size:.8rem; line-height:1.4; color:#fff; }
+@media (prefers-reduced-motion:no-preference) {
+  :root body .pos-seller-cta:hover { transform:translateY(-1px); }
+}
+@media (prefers-reduced-motion:reduce) {
+  :root body .pos-seller-cta { transition:none; }
+}
 @media screen and (max-width:767px) {
- :root body .pos-seller-cta { padding:1rem; min-height:104px; box-shadow:none; }
- .pos-seller-cta .pos-sale-desktop-label { display:none; }
- .pos-seller-cta .pos-sale-cta-copy strong { font-size:1.25rem; }
- .pos-seller-cta .pos-sale-cta-icon { width:2.75rem; height:2.75rem; }
+  :root body .pos-seller-cta { padding:1rem; min-height:120px; }
+  .pos-seller-cta .pos-sale-cta-content { gap:.75rem; }
+  .pos-seller-cta .pos-sale-cta-copy strong { font-size:1.5rem; }
+  .pos-seller-cta .pos-sale-cta-icon { width:3rem; height:3rem; border-radius:.8rem; }
+  .pos-seller-cta .pos-sale-cta-icon svg { width:1.6rem; height:1.6rem; }
+  .pos-seller-cta .pos-sale-description { font-size:.85rem; }
 }

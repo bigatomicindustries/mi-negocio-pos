@@ -262,10 +262,16 @@ const [ventaSeleccionada, setVentaSeleccionada] =
           </div>
           <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
             <Link href="/ventas" onClick={openQuickSale} aria-label="Nueva venta" data-cash-state={cashOpen?"open":cashClosed?"closed":"unknown"}
-              className={`pos-new-sale pos-seller-cta rounded-2xl p-5 transition ${cashClosed?"border border-slate-200 bg-white text-slate-900 hover:bg-slate-50":"bg-green-600 text-white hover:bg-green-700"}`}>
-              <span className="pos-sale-desktop-label"><span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span><span className="pos-sale-cta-copy"><strong>Nueva venta</strong><small>Registra productos, cobra y emite un ticket.</small></span><span className="pos-sale-cta-plus" aria-hidden="true">→</span></span>
-              <span className="pos-sale-mobile-label"><span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span><span className="pos-sale-cta-copy"><strong>Nueva venta</strong><small>Registrar, cobrar y emitir ticket</small></span><span className="pos-sale-cta-plus" aria-hidden="true">→</span></span>
-              {cashClosed&&<span className="mt-3 block text-xs font-medium text-slate-500">Abre la caja antes de cobrar. Puedes consultar o recuperar una venta.</span>}
+              className="pos-new-sale pos-seller-cta rounded-2xl transition">
+              <span className="pos-sale-cta-content">
+                <span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span>
+                <span className="pos-sale-cta-copy">
+                  <small className="pos-sale-badge">Acción principal</small>
+                  <strong>Nueva venta</strong>
+                  <small className="pos-sale-description">Registra productos, cobra y emite un ticket.</small>
+                </span>
+              </span>
+              {!cashOpen&&<span className="pos-sale-cash-note">{cashClosed?"Abre la caja antes de cobrar. Puedes consultar o recuperar una venta.":"Consulta el estado de caja antes de cobrar."}</span>}
             </Link>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" aria-label="Estado de caja de la sucursal activa" role="group">
               <div className="flex items-start gap-3"><span className={`pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${cashOpen?"bg-green-50":"bg-slate-100"}`}><ActionIcon name="banknote"/></span><div className="min-w-0 flex-1"><p className="text-xs font-medium text-slate-500">Estado de caja</p><p className="mt-1 flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-900"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${cashOpen?"bg-green-500":cashClosed?"bg-amber-500":"bg-slate-300"}`}/>{cashOpen?"Caja abierta":cashClosed?"Caja cerrada":"Estado no disponible"}</p></div></div>
