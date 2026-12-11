@@ -191,15 +191,15 @@ const [ventaSeleccionada, setVentaSeleccionada] =
 
         {/* ENCABEZADO */}
 
-        <header className="space-y-5">
-          <div>
+        <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0">
             <h1 className="text-3xl font-semibold text-slate-900">Punto de venta</h1>
             <p className="mt-1.5 text-sm text-slate-500">Abre tu caja, registra ventas y consulta la operación del día.</p>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-col items-start gap-3 lg:items-end">
             {puedeAdministrar && (
-  <div className="flex flex-wrap items-center gap-2">
+  <div role="group" aria-label="Vista de sucursales" className="flex max-w-full flex-wrap items-center gap-2 lg:justify-end">
     <button
       type="button"
       aria-pressed={vistaDashboard === "all"}
@@ -227,7 +227,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
     </button>
   </div>
 )}
-            <div className="ml-auto flex shrink-0 items-center gap-2 text-sm text-slate-500">
+            <div className="flex items-center gap-2 text-sm text-slate-500">
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="5" width="18" height="16" rx="2"/>
                 <path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>
