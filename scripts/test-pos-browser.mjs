@@ -662,7 +662,7 @@ try {
   const cashPage=await context.newPage();
   await cashPage.goto(base+"/caja");
   await cashPage.getByRole("button",{name:"+ Registrar entrada",exact:true}).click();
-  await cashPage.getByPlaceholder("0.00",{exact:true}).fill("25");
+  await cashPage.locator('input[placeholder="0.00"]:visible').fill("25");
   await cashPage.getByPlaceholder("Ej. Cambio agregado a caja").fill("QA retry");
   await cashPage.getByRole("button",{name:"Registrar entrada",exact:true}).click();
   await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor();
@@ -671,7 +671,7 @@ try {
   await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor({state:"hidden"});
   assert.equal(cashEntries,25);assert.equal(manualAttempts.length,4);assert.deepEqual(manualAttempts[2],manualAttempts[3]);
   await cashPage.close();
-  const reports=await context.newPage({acceptDownloads:true});
+  const reports=await context.newPage();
   await reports.goto(base+"/reportes");
   await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
   const downloadPromise=reports.waitForEvent("download");
