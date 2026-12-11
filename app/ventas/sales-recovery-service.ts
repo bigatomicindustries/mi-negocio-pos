@@ -21,10 +21,22 @@ export async function listRecoverableSales(branchId: string): Promise<RecoveryRo
   return rows;
 }
 export async function prepareRecoverableSale(operation: PendingWebSale): Promise<void> {
+  if (operation.args.p_point) {
+    await pointCheckout(operation, "prepare");
+    return;
+  }
   const { data, error } = await supabase.rpc("prepare_recoverable_web_sale", { p_args: operation.args });
   if (error || data?.args?.p_client_operation_id !== operation.args.p_client_operation_id) throw new Error("No se pudo guardar la operación en el servidor. Revisa las ventas por conciliar.");
 }
 export async function confirmRecoverableSale(operation: PendingWebSale) {
+  if (operation.args.p_point) {
+    for (let poll = 0; poll < 16; poll++) {
+      const result = await pointCheckout(operation, "check");
+      if (result.status !== "pending") return result;
+      await new Promise(resolve => setTimeout(resolve, 3500));
+    }
+    return {status: "pending"};
+  }
   const { data, error } = await supabase.rpc("confirm_recoverable_web_sale", { p_branch_id: operation.args.p_branch_id, p_operation_id: operation.args.p_client_operation_id });
   if (error || !data || !["committed", "rejected"].includes(data.status)) throw new Error("No se pudo confirmar la venta. Recupera la misma operación.");
   return data;
@@ -32,4 +44,16 @@ export async function confirmRecoverableSale(operation: PendingWebSale) {
 export async function acknowledgeRecoverableSale(operation: PendingWebSale) {
   const { data, error } = await supabase.rpc("acknowledge_recoverable_web_sale", { p_branch_id: operation.args.p_branch_id, p_operation_id: operation.args.p_client_operation_id });
   if (error || data !== true) throw new Error("No se pudo conciliar el resultado. Recupera la misma operación.");
+}
+
+async function pointCheckout(operation: PendingWebSale, action: "prepare" | "check") {
+  const {data} = await supabase.auth.getSession();
+  const args = operation.args;
+  const res = await fetch("/api/mercadopago/point/checkout", {
+    method: "POST", headers: {"Content-Type":"application/json", Authorization: "Bearer " + data.session?.access_token},
+    body: JSON.stringify({action, operationId: args.p_client_operation_id, branchId: args.p_branch_id, args: action === "prepare" ? args : undefined})
+  });
+  const result = await res.json();
+  if (!res.ok) throw new Error(result.error ?? "Consulta la operación pendiente.");
+  return result;
 }

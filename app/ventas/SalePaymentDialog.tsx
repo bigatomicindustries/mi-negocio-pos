@@ -3,9 +3,9 @@ import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "puedeAdministrar" | "procesandoCobro" | "pendingSale" | "pendingReady" | "cart" | "mostrarPago" | "metodoPago" | "setMetodoPago" | "efectivoRecibido" | "setEfectivoRecibido" | "paymentSettings" | "whatsappTransferencia" | "setWhatsappTransferencia" | "errorTransferencia" | "setErrorTransferencia" | "manualKind" | "setManualKind" | "manualValue" | "setManualValue" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "total" | "discount" | "efectivo" | "cambio" | "efectivoInsuficiente" | "cerrarCobro" | "cerrarCobroDesdeFondo" | "cobrarVenta" | "enviarDatosTransferencia" | "formatoDinero">;
+type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "procesandoCobro" | "pendingSale" | "pendingReady" | "cart" | "mostrarPago" | "metodoPago" | "setMetodoPago" | "efectivoRecibido" | "setEfectivoRecibido" | "paymentSettings" | "whatsappTransferencia" | "setWhatsappTransferencia" | "errorTransferencia" | "setErrorTransferencia" | "manualKind" | "setManualKind" | "manualValue" | "setManualValue" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "total" | "discount" | "efectivo" | "cambio" | "efectivoInsuficiente" | "cerrarCobro" | "cerrarCobroDesdeFondo" | "cobrarVenta" | "enviarDatosTransferencia" | "formatoDinero">;
 
-export default function SalePaymentDialog({ puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
+export default function SalePaymentDialog({ pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
   return (
     <>
 {mostrarPago && !pendingSale && pendingReady && (
@@ -118,6 +118,11 @@ export default function SalePaymentDialog({ puedeAdministrar, procesandoCobro, p
   </button>
 </div>
 
+{pointTerminal && <button type="button" aria-pressed={metodoPago === "point"} disabled={procesandoCobro}
+  onClick={() => setMetodoPago("point")}
+  className={`mt-2 w-full rounded-xl border p-3 text-left ${metodoPago === "point" ? "border-green-600 bg-green-50" : "border-slate-200"}`}>
+  <strong>Terminal Mercado Pago</strong><span className="block text-xs">Point · {pointTerminal}</span>
+</button>}
 {metodoPago === "cash" && (
   <>
     <label className="text-sm font-medium text-slate-700">
@@ -301,6 +306,7 @@ export default function SalePaymentDialog({ puedeAdministrar, procesandoCobro, p
     ? "Confirmar cobro"
     : metodoPago === "transfer"
     ? `Confirmar transferencia ${formatoDinero(total)}`
+    : metodoPago === "point" ? `Enviar ${formatoDinero(total)} a Point`
     : `Confirmar pago ${formatoDinero(total)}`}
 </button>
 

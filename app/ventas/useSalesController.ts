@@ -4,7 +4,7 @@ import { listRecoverableSales, prepareRecoverableSale, confirmRecoverableSale, a
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readPendingSale, savePendingSale, clearPendingSale, type PendingWebSale } from "@/lib/pendingWebSale";
-import { OperationLockError, runProtectedOperation, requireNewOperationLock } from "@/lib/pos-operation-lock";
+import { runProtectedOperation, requireNewOperationLock } from "@/lib/pos-operation-lock";
 
 import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
 import { supabase } from "@/lib/supabase";
@@ -106,7 +106,15 @@ const tipoDescuentoAlAbrir = useRef<"percent" | "fixed">("percent");
 const [mostrarCarritoMovil, setMostrarCarritoMovil] = useState(false);
 
 const [metodoPago, setMetodoPago] =
-  useState<"cash" | "card" | "transfer">("cash");
+  useState<"cash" | "card" | "transfer" | "point">("cash");
+
+const [pointTerminal, setPointTerminal] = useState<string | null>(null);
+useEffect(() => {
+  let active = true;
+  if (sucursalActiva?.id) void supabase.rpc("checkout_point_terminal", { p_branch_id: sucursalActiva.id })
+    .then(({data}) => { if (active) setPointTerminal(data ?? null); });
+  return () => { active = false; };
+}, [sucursalActiva?.id, mostrarPago]);
 
 const [efectivoRecibido, setEfectivoRecibido] = useState("");
 
@@ -331,7 +339,8 @@ async function cobrarVenta(retry = false) {
           p_client_operation_id: crypto.randomUUID(),
           p_items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
           p_paid_amount: metodoPago === "cash" ? efectivo : total,
-          p_payment_method: metodoPago,
+          p_payment_method: metodoPago === "point" ? "card" : metodoPago,
+          ...(metodoPago === "point" && {p_point: true as const, p_terminal_id: pointTerminal ?? ""}),
           p_branch_id: branchId,
           p_expected_total: total,
           p_manual_kind: appliedManualKind,
@@ -342,13 +351,14 @@ async function cobrarVenta(retry = false) {
     }
     // The server commits this intent before the sale RPC can be attempted.
     // If preparation fails, do not execute a sale or generate another UUID.
-    await prepareRecoverableSale(operation);
+    if (!retry || !operation.args.p_point) await prepareRecoverableSale(operation);
     // The browser copy remains a best-effort backup, not the source of truth.
     try { if (!readPendingSale(window.localStorage, key)) savePendingSale(window.localStorage, key, operation); } catch { /* durable server record already exists */ }
     setPendingSale(operation);
     setMostrarPago(false);
 
     const result = await confirmRecoverableSale(operation);
+    if (result.status === "pending") return;
     if (result.status === "rejected") {
       // A known rollback is persisted; acknowledge only after the cashier sees it.
       alert("No se registró la venta: " + result.message + ". Verifica el pago del cliente antes de iniciar otra.");
@@ -413,7 +423,7 @@ async function cobrarVenta(retry = false) {
   } catch (error) {
     console.error("Error inesperado al confirmar la venta:", error);
     await reloadRecovery().catch(() => {});
-    alert(error instanceof OperationLockError ? error.message : "No se pudo confirmar el resultado. Revisa la operación pendiente antes de volver a cobrar.");
+    alert(error instanceof Error ? error.message : "No se pudo confirmar el resultado. Revisa la operación pendiente antes de volver a cobrar.");
   } finally {
     cobroEnCurso.current = false;
     setProcesandoCobro(false);
@@ -561,6 +571,6 @@ ${formatoDinero(item.subtotal)}`;
     onRequestClose();
   }
 
-  return { onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
+  return { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
 }
 export type SalesController=ReturnType<typeof useSalesController>;
