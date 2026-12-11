@@ -1,3 +1,4 @@
+import { verifiedCheckoutPayment } from "./verifiedCheckoutPayment";
 import "server-only";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { createSupabaseUserClient } from "./supabaseUser";
@@ -171,45 +172,14 @@ export async function provider(
 export async function verifyPayment(id: string, paymentId: string) {
   const r = await checkoutRecord(id);
   const token = await sellerToken(r.business_id, r.collector_id);
-  const payment = await provider(
-    "/v1/payments/" + encodeURIComponent(paymentId),
-    token,
-  );
-  if (
-    !payment ||
-    String(payment.id) !== paymentId ||
-    payment.live_mode !== (process.env.VERCEL_ENV === "production") ||
-    payment.external_reference !== id ||
-    !payment.date_last_updated ||
-    !payment.status ||
-    !Number.isFinite(payment.transaction_amount)
-  )
-    throw new LinkError(409, "La referencia del pago no coincide.");
-  if (!payment.order?.id || !r.preference_id)
-    throw new LinkError(409, "La preferencia está pendiente de conciliación.");
-  const order = await provider(
-    "/merchant_orders/" + encodeURIComponent(String(payment.order.id)),
-    token,
-  );
-  if (
-    String(order.preference_id) !== r.preference_id ||
-    order.external_reference !== id ||
-    !order.payments?.some((p: { id: unknown }) => String(p.id) === paymentId)
-  )
-    throw new LinkError(409, "El pago pertenece a otra preferencia.");
-  const { error } = await supabaseAdmin.rpc("record_checkout_payment", {
-    p_request: id,
-    p_id: paymentId,
-    p_state:
-      payment.transaction_amount_refunded > 0 && payment.status === "approved"
-        ? "partial_refund"
-        : payment.status,
-    p_updated: payment.date_last_updated,
-    p_amount: payment.transaction_amount,
-    p_currency: payment.currency_id,
-    p_collector: String(payment.collector_id),
-    p_paid: payment.date_approved ?? null,
-  });
+  let args;
+  try {
+    args = await verifiedCheckoutPayment(id, paymentId, r.preference_id, process.env.VERCEL_ENV === "production", path => provider(path, token));
+  } catch (e) {
+    if (e instanceof LinkError) throw e;
+    throw new LinkError(409, "La preferencia o el pago no coinciden.");
+  }
+  const { error } = await supabaseAdmin.rpc("record_checkout_payment", args);
   if (error) throw new LinkError(503, "Reintenta la conciliación.");
 }
 export function responseError(e: unknown) {

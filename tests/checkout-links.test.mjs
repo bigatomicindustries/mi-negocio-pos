@@ -63,3 +63,15 @@ test("webhook binds the resource, delivery identifier and timestamp", async () =
   ])
     assert.equal(validCheckoutSignature(id, delivery, value, key, time), false);
 });
+
+test("DEV reconciliation binds the sandbox payment and merchant order to the preference", async () => {
+  const {verifiedCheckoutPayment} = await import("../lib/verifiedCheckoutPayment.ts");
+  const payment = {id: 9, live_mode:false, external_reference:"request",date_last_updated:"2026-12-10T12:00:00Z",
+    status:"approved",currency_id:"MXN",collector_id:3732279320,transaction_amount:15,order:{id:11}};
+  const order={preference_id:"pref",external_reference:"request",payments:[{id:9}]};
+  const check=(p,o)=>verifiedCheckoutPayment("request","9","pref",false,async path=>path==="/v1/payments/9"?p:o);
+  assert.equal((await check(payment,order)).p_amount,15);
+  await assert.rejects(check({...payment,live_mode:true},order));
+  await assert.rejects(check(payment,{...order,preference_id:"other"}));
+  await assert.rejects(check(payment,{...order,payments:[]}));
+});

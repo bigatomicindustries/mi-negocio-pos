@@ -65,8 +65,10 @@ export async function POST(request: Request) {
           expiration_date_from: r.created_at,
           expiration_date_to: r.expires_at,
           notification_url:
-            origin +
-            "/api/mercadopago/enlaces/webhook?source_news=webhooks&request=" +
+            (process.env.VERCEL_ENV === "preview"
+              ? "https://pablbrladwjuczhazsms.supabase.co/functions/v1/checkout-link-webhook-dev"
+              : origin + "/api/mercadopago/enlaces/webhook") +
+            "?source_news=webhooks&request=" +
             r.id,
         });
         const url = checkoutUrl(

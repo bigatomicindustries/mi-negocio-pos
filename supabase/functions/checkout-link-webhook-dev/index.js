@@ -1,0 +1,49 @@
+import { createClient } from "npm:@supabase/supabase-js@2.117.1";
+import { validCheckoutSignature } from "../../../lib/checkoutSignature.ts";
+import { verifiedCheckoutPayment } from "../../../lib/verifiedCheckoutPayment.ts";
+
+const database = "https://pablbrladwjuczhazsms.supabase.co";
+const testSeller = "3732279320";
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+Deno.serve(async request => {
+  if (request.method !== "POST") return new Response(null, {status: 405});
+  if (Deno.env.get("SUPABASE_URL") !== database) return new Response(null, {status: 503});
+  const query = new URL(request.url).searchParams;
+  const id = query.get("request") ?? "", payment = query.get("data.id") ?? "";
+  if (!uuid.test(id) || !validCheckoutSignature(payment, request.headers.get("x-request-id"),
+    request.headers.get("x-signature"), Deno.env.get("MP_LINK_WEBHOOK_SECRET"))) {
+    return new Response(null, {status: 401});
+  }
+
+  try {
+    const db = createClient(database, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), {
+      auth: {persistSession: false, autoRefreshToken: false},
+    });
+    const {data:record, error} = await db.from("pos_payment_requests")
+      .select("business_id,collector_id,preference_id").eq("id",id).eq("collector_id",testSeller).maybeSingle();
+    if (error) throw error;
+    if (!record) return new Response(null,{status:404});
+    const {data:connection,error:connectionError} = await db.from("mercadopago_connections")
+      .select("access_token").eq("business_id",record.business_id).eq("mercadopago_user_id",testSeller).single();
+    if (connectionError) throw connectionError;
+
+    async function readProvider(path) {
+      const result = await fetch("https://api.mercadopago.com"+path,{
+        headers:{Authorization:"Bearer "+connection.access_token}, redirect:"error",signal:AbortSignal.timeout(12000),
+      });
+      if (!result.ok) throw new Error("Provider unavailable");
+      return result.json();
+    }
+    const seller = await readProvider("/users/me");
+    if (String(seller.id)!==testSeller || seller.site_id!=="MLM" || !seller.tags?.includes("test_user")) {
+      return new Response(null,{status:409});
+    }
+    const args = await verifiedCheckoutPayment(id,payment,record.preference_id,false,readProvider);
+    const {error:saveError} = await db.rpc("record_checkout_payment",args);
+    if (saveError) throw saveError;
+    return new Response(null,{status:200});
+  } catch {
+    return new Response(null,{status:503});
+  }
+});
