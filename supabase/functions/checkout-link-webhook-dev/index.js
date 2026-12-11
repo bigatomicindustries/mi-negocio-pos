@@ -11,8 +11,18 @@ Deno.serve(async request => {
   if (Deno.env.get("SUPABASE_URL") !== database) return new Response(null, {status: 503});
   const query = new URL(request.url).searchParams;
   const id = query.get("request") ?? "", payment = query.get("data.id") ?? "";
-  if (!uuid.test(id) || !validCheckoutSignature(payment, request.headers.get("x-request-id"),
-    request.headers.get("x-signature"), Deno.env.get("MP_LINK_WEBHOOK_SECRET"))) {
+  if (!uuid.test(id) || !/^\d+$/.test(payment) || query.get("type") !== "payment") {
+    return new Response(null, {status: 401});
+  }
+  // Authenticate before any database or provider lookup. Two independent keys,
+  // and later require the key corresponding to the request's credential source.
+  const delivery = request.headers.get("x-request-id"), signature = request.headers.get("x-signature");
+  const directSecret = Deno.env.get("MP_LINK_DEV_WEBHOOK_SECRET");
+  const directValid = validCheckoutSignature(payment, delivery, signature, directSecret);
+  const oauthValid = validCheckoutSignature(payment, delivery, signature, Deno.env.get("MP_LINK_WEBHOOK_SECRET"));
+  if (!directValid && !oauthValid) {
+    console.warn("MP_LINK_DEV_SIGNATURE", JSON.stringify({reason:"invalid_signature",
+      direct_secret_configured:!!directSecret, has_delivery:!!delivery, has_signature:!!signature}));
     return new Response(null, {status: 401});
   }
 
@@ -24,6 +34,11 @@ Deno.serve(async request => {
       .select("business_id,collector_id,preference_id").eq("id",id).eq("collector_id",testSeller).maybeSingle();
     if (error) throw error;
     if (!record) return new Response(null,{status:404});
+    const direct = record.business_id === "d59fe01d-6c51-45b2-9595-02fb7ea539e4";
+    if (direct ? !directValid : !oauthValid) {
+      console.warn("MP_LINK_DEV_SIGNATURE",JSON.stringify({reason:"credential_source_mismatch",direct}));
+      return new Response(null,{status:401});
+    }
     const {data:connection,error:connectionError} = await db.from("mercadopago_connections")
       .select("access_token").eq("business_id",record.business_id).eq("mercadopago_user_id",testSeller).single();
     if (connectionError) throw connectionError;
@@ -49,6 +64,7 @@ Deno.serve(async request => {
     const args = await verifiedCheckoutPayment(id,payment,record.preference_id,expectedLiveMode,readProvider);
     const {error:saveError} = await db.rpc("record_checkout_payment",args);
     if (saveError) throw saveError;
+    console.info("MP_LINK_DEV_SIGNATURE",JSON.stringify({result:"reconciled",direct}));
     return new Response(null,{status:200});
   } catch {
     return new Response(null,{status:503});
