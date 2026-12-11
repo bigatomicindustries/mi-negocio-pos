@@ -52,6 +52,21 @@ export async function checkoutRecord(id: string) {
 }
 export async function sellerToken(business:string, collector:string) {
   checkoutOrigin();
+  // Isolated end-to-end test of Checkout Pro, not a substitute for production OAuth.
+  if (process.env.VERCEL_ENV === "preview" &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co" &&
+      business === "d59fe01d-6c51-45b2-9595-02fb7ea539e4" && collector === "3732279320") {
+    const token = process.env.MP_LINK_DEV_ACCESS_TOKEN;
+    if (!token?.startsWith("APP_USR-"))
+      throw new LinkError(503, "Falta configurar el Access Token directo de prueba de Tienda Demo.");
+    const {data:connection,error} = await supabaseAdmin.from("mercadopago_connections")
+      .select("mercadopago_user_id").eq("business_id",business).eq("mercadopago_user_id",collector).maybeSingle();
+    if (error || !connection) throw new LinkError(409,"Vincula primero al vendedor de prueba.");
+    const account = await provider("/users/me",token);
+    if (String(account.id)!==collector || account.site_id!=="MLM" || !Array.isArray(account.tags) || !account.tags.includes("test_user"))
+      throw new LinkError(409,"El Access Token no pertenece al vendedor de prueba autorizado.");
+    return token;
+  }
   return merchantToken(business,collector);
 }
 export async function provider(

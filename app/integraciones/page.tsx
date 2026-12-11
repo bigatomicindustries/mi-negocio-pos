@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
-import { checkoutUrl } from "@/lib/checkoutShare";
 
 type MercadoPagoStatus = {
   connected: boolean;
@@ -38,22 +37,7 @@ export default function IntegracionesPage() {
   const [saving,setSaving] = useState(false);
   const [notice,setNotice] = useState("");
   const [oauthNotice,setOauthNotice] = useState("");
-  const [testControlUrl,setTestControlUrl] = useState("");
-  const devControl = process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co";
-  useEffect(()=>{
-    const params=new URLSearchParams(window.location.search);
-    const state=params.get("mp_connection");
-    if (!state) return;
-    if (state==="test_control" && devControl) {
-      try {
-        setTestControlUrl(checkoutUrl(params.get("control_url")));
-        setOauthNotice("Diagnóstico OAuth de prueba generado. La conexión existente no se reemplazó.");
-      } catch { setOauthNotice("No se obtuvo un enlace de diagnóstico válido."); }
-    } else {
-      setOauthNotice(state==="success"?"Cuenta de producción autorizada correctamente.":state==="cancelled"?"Autorización cancelada.":"No se completó la autorización: "+(params.get("reason")??"error")+".");
-    }
-    window.history.replaceState(null,"",window.location.pathname);
-  },[devControl]);
+  useEffect(()=>{const params=new URLSearchParams(window.location.search);const state=params.get("mp_connection");if(state){setOauthNotice(state==="success"?"Cuenta de producción autorizada correctamente.":state==="cancelled"?"Autorización cancelada.":"No se completó la autorización: "+(params.get("reason")??"error")+". Inténtalo nuevamente.");window.history.replaceState(null,"",window.location.pathname);}},[]);
 
   const [conectando, setConectando] =
     useState(false);
@@ -337,8 +321,6 @@ export default function IntegracionesPage() {
         </div>
 
         {oauthNotice && <p role="status" className="mt-5 rounded-xl border p-4">{oauthNotice}</p>}
-        {devControl && <p className="mt-5 rounded-xl border p-4">Diagnóstico temporal DEV: Volver a autorizar solicitará un token de prueba, sin guardar la autorización nueva.</p>}
-        {devControl && testControlUrl && <div className="mt-3 rounded-xl border p-4 space-y-2"><p>Prueba OAuth aislada de $20. No registra ventas ni inventario. Usa exclusivamente el comprador y los datos de prueba.</p><button type="button" className="rounded-lg border px-3 py-2" onClick={()=>void navigator.clipboard.writeText(testControlUrl).then(()=>setOauthNotice("Enlace de prueba copiado.")).catch(()=>setOauthNotice("No se pudo copiar; usa el enlace."))}>Copiar enlace de diagnóstico</button><a className="ml-3 underline" href={testControlUrl} target="_blank" rel="noreferrer">Abrir prueba OAuth</a></div>}
         {estadoMercadoPago?.reconnect_required && <p className="mt-5 rounded-xl border border-amber-300 p-4">La autorización anterior necesita renovarse para confirmar el modo de producción.</p>}
         {error && (
           <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">

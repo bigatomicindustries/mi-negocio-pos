@@ -27,10 +27,14 @@ Deno.serve(async request => {
     const {data:connection,error:connectionError} = await db.from("mercadopago_connections")
       .select("access_token").eq("business_id",record.business_id).eq("mercadopago_user_id",testSeller).single();
     if (connectionError) throw connectionError;
+    // Match the isolated Checkout Pro credential used by Tienda Demo in Preview.
+    const token = record.business_id === "d59fe01d-6c51-45b2-9595-02fb7ea539e4"
+      ? Deno.env.get("MP_LINK_DEV_ACCESS_TOKEN") : connection.access_token;
+    if (!token?.startsWith("APP_USR-")) return new Response(null,{status:503});
 
     async function readProvider(path) {
       const result = await fetch("https://api.mercadopago.com"+path,{
-        headers:{Authorization:"Bearer "+connection.access_token}, redirect:"error",signal:AbortSignal.timeout(12000),
+        headers:{Authorization:"Bearer "+token}, redirect:"error",signal:AbortSignal.timeout(12000),
       });
       if (!result.ok) throw new Error("Provider unavailable");
       return result.json();
