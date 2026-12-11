@@ -4,6 +4,8 @@ import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
+import { useDurableOperation } from "@/lib/pos-durable-operation";
+import OperationRecoveryPanel from "@/app/components/OperationRecoveryPanel";
 
 type ProductoTransferencia = {
   id: string;
@@ -81,7 +83,8 @@ const {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-const [enviando, setEnviando] = useState(false);
+const operation=useDurableOperation("transfer",sucursalActiva?.id,null,perfil?.role==="admin"?perfil.id:undefined);
+const enviando=operation.busy;
 
 const [cancelandoId, setCancelandoId] = useState<string | null>(null);
 
@@ -595,97 +598,19 @@ function cambiarCantidad(
 }
 
 async function enviarTransferencia() {
-  if (
-    !sucursalActiva ||
-    !destinoId ||
-    items.length === 0 ||
-    enviando
-  ) {
-    return;
-  }
-
-  const itemsValidos = items.every(
-    (item) =>
-      item.quantity > 0 &&
-      item.quantity <= item.stock &&
-      (item.sale_unit !== "piece" ||
-        Number.isInteger(item.quantity))
-  );
-
-  if (!itemsValidos) {
-    setError(
-      "Revisa las cantidades de los productos."
-    );
-    return;
-  }
-
-  setEnviando(true);
-  setError("");
-  setMensajeExito("");
-
-  /*
-   * Este UUID identifica esta solicitud.
-   * La RPC lo utiliza como clave de idempotencia.
-   */
-  const transferId = crypto.randomUUID();
-
-  try {
-    const payload = items.map((item) => ({
-      product_id: item.id,
-      quantity: item.quantity,
-    }));
-
-    const {
-      data,
-      error: transferenciaError,
-    } = await supabase.rpc(
-      "send_inventory_transfer",
-      {
-        p_transfer_id: transferId,
-        p_source_branch_id:
-          sucursalActiva.id,
-        p_destination_branch_id:
-          destinoId,
-        p_items: payload,
-        p_note: null,
-      }
-    );
-
-    if (transferenciaError) {
-      throw transferenciaError;
-    }
-
-    if (!data) {
-      throw new Error(
-        "No se recibió el identificador de la transferencia."
-      );
-    }
-
-    setItems([]);
-    setDestinoId("");
-    setBusqueda("");
-
-const mensaje = "Transferencia enviada correctamente. El inventario quedó en tránsito.";
-    if (soloRegistro) { onClose?.(mensaje); } else {
-      setMostrarRegistro(false);
-      await Promise.all([cargarInventarioOrigen(), cargarHistorialTransferencias()]);
-      setMensajeExito(mensaje);
-    }
-  } catch (error: any) {
-    console.error(
-      "Error enviando transferencia:",
-      error
-    );
-
-    setError(
-      error?.message ||
-        "No se pudo enviar la transferencia."
-    );
-  } finally {
-    setEnviando(false);
-  }
+ if(!sucursalActiva||!destinoId||!items.length||enviando||!operation.ready||operation.row)return;
+ if(!items.every(item=>item.quantity>0&&item.quantity<=item.stock&&(item.sale_unit!=="piece"||Number.isInteger(item.quantity)))){setError("Revisa las cantidades de los productos.");return;}
+ setError("");setMensajeExito("");
+ const id=crypto.randomUUID();
+ const result=await operation.submit(id,{p_transfer_id:id,p_source_branch_id:sucursalActiva.id,p_destination_branch_id:destinoId,p_items:items.map(item=>({product_id:item.id,quantity:item.quantity})),p_note:null});
+ if(result?.status==="committed")await Promise.all([cargarInventarioOrigen(),cargarHistorialTransferencias()]);
 }
-
+async function finishTransfer(committed:boolean){
+ if(!committed)return;
+ setItems([]);setDestinoId("");setBusqueda("");setMostrarRegistro(false);
+ const mensaje="Transferencia enviada correctamente. El inventario quedó en tránsito.";
+ if(soloRegistro)onClose?.(mensaje);else{setMensajeExito(mensaje);await Promise.all([cargarInventarioOrigen(),cargarHistorialTransferencias()]);}
+}
 const transferenciaValida =
   Boolean(destinoId) &&
   items.length > 0 &&
@@ -707,11 +632,12 @@ const transferenciaValida =
         <button type="button" disabled={enviando} onClick={() => cerrarRegistro(true)} className="rounded-xl border border-slate-200 px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Cerrar</button>
       </div>
       <div className="p-4 sm:p-6">
+        {perfil?.role==="admin"&&sucursalActiva&&<OperationRecoveryPanel operation={operation} onAcknowledged={committed=>void finishTransfer(committed)} onResult={()=>void Promise.all([cargarInventarioOrigen(),cargarHistorialTransferencias()])}/>}
         {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         {perfil?.role !== "admin" ? <p className="text-slate-600">No tienes permiso para gestionar transferencias.</p> :
           cargandoSucursales || loading ? <p className="text-slate-500">Cargando inventario...</p> :
           !sucursalActiva ? <p className="text-slate-600">Selecciona una sucursal activa para registrar una transferencia.</p> :
-          <fieldset disabled={enviando} className="min-w-0 border-0 p-0">
+          <fieldset disabled={enviando||!operation.ready||!!operation.row} className="min-w-0 border-0 p-0">
           <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div>
@@ -999,6 +925,7 @@ const transferenciaValida =
           <button type="button" disabled={!sucursalActiva || loading || enviando} onClick={() => { setError(""); setMostrarRegistro(true); }} className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white hover:bg-green-700 disabled:opacity-50">+ Nueva transferencia</button>
         </div>
 
+        {!mostrarRegistro&&<OperationRecoveryPanel operation={operation} onAcknowledged={committed=>void finishTransfer(committed)} onResult={()=>void Promise.all([cargarInventarioOrigen(),cargarHistorialTransferencias()])}/>}
         {error && (
           <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
