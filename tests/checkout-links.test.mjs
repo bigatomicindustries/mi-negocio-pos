@@ -75,3 +75,11 @@ test("DEV reconciliation binds the sandbox payment and merchant order to the pre
   await assert.rejects(check(payment,{...order,preference_id:"other"}));
   await assert.rejects(check(payment,{...order,payments:[]}));
 });
+
+
+test("preference timestamps use milliseconds and explicit UTC offset", async () => {
+  const {checkoutPreferenceDate} = await import("../lib/checkoutPreferenceDate.ts");
+  assert.equal(checkoutPreferenceDate("2026-12-11T18:51:14.649574+00:00"), "2026-12-11T18:51:14.649+00:00");
+  assert.equal(checkoutPreferenceDate("2026-12-11T12:51:14.649-06:00"), "2026-12-11T18:51:14.649+00:00");
+  assert.throws(() => checkoutPreferenceDate("invalid"));
+});

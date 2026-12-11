@@ -9,6 +9,7 @@ import {
   verifyPayment,
 } from "@/lib/checkoutServer";
 import { checkoutUrl } from "@/lib/checkoutShare";
+import { checkoutPreferenceDate } from "@/lib/checkoutPreferenceDate";
 import { LinkError, uuid } from "@/lib/pointLinkServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -64,8 +65,8 @@ export async function POST(request: Request) {
           ],
           // No marketplace commission is collected by Mi Negocio.
           expires: true,
-          expiration_date_from: r.created_at,
-          expiration_date_to: r.expires_at,
+          expiration_date_from: checkoutPreferenceDate(r.created_at),
+          expiration_date_to: checkoutPreferenceDate(r.expires_at),
           ...(process.env.VERCEL_ENV === "preview" && {
             back_urls: {
               success: previewReturnUrl,
@@ -158,6 +159,9 @@ export async function PATCH(request: Request) {
           active_now: pref.expires !== true || (Date.parse(pref.expiration_date_from) <= Date.now() && Date.parse(pref.expiration_date_to) > Date.now()),
           item_total_matches: Array.isArray(pref.items) && pref.items.reduce((sum: number, item: {quantity:number;unit_price:number}) => sum + Number(item.quantity) * Number(item.unit_price), 0) === Number(r.amount),
           currency_matches: Array.isArray(pref.items) && pref.items.every((item: {currency_id:string}) => item.currency_id === "MXN"),
+          init_url_matches: (() => { try { return checkoutUrl(pref.init_point) === r.checkout_url; } catch { return false; } })(),
+          start_matches: Date.parse(pref.expiration_date_from) === Date.parse(r.created_at),
+          end_matches: Date.parse(pref.expiration_date_to) === Date.parse(r.expires_at),
           init_host: host(pref.init_point),
           sandbox_host: host(pref.sandbox_init_point),
           notification_host: host(pref.notification_url),
@@ -200,8 +204,8 @@ export async function DELETE(request: Request) {
       token,
       {
         expires: true,
-        expiration_date_from: r.created_at,
-        expiration_date_to: end,
+        expiration_date_from: checkoutPreferenceDate(r.created_at),
+        expiration_date_to: checkoutPreferenceDate(end),
       },
       "PUT",
     );
