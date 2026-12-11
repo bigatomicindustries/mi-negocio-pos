@@ -3,14 +3,14 @@ import { createHmac } from "node:crypto";
 import { VIRTUAL_TERMINAL, pointOrderBody, pointEventBody, type PointScenario, type PointOrder } from "./pointOrders";
 
 export class PointApiError extends Error {
-  constructor(public status: number) { super("Mercado Pago no confirmó la solicitud (" + status + ")."); }
+  constructor(public status: number, message?: string) { super(message ?? ("Mercado Pago no confirmó la solicitud (" + status + ").")); }
 }
 type ProviderOrder = {
   id?: string; type?: string; external_reference?: string; status?: string; status_detail?: string;
   config?: { point?: { terminal_id?: string } };
   transactions?: { payments?: { id?: string; amount?: string }[] };
 };
-export async function pointRequest(token: string, path: string, body?: object, idempotencyKey?: string) {
+export async function pointRequest(token: string, path: string, body?: object, idempotencyKey?: string, sandboxDiagnostic = false) {
   const response = await fetch("https://api.mercadopago.com/v1/orders" + path, {
     method: body ? "POST" : "GET",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json",
@@ -18,7 +18,17 @@ export async function pointRequest(token: string, path: string, body?: object, i
     ...(body ? { body: JSON.stringify(body) } : {}),
     cache: "no-store", signal: AbortSignal.timeout(15000)
   });
-  if (!response.ok) throw new PointApiError(response.status);
+  if (!response.ok) {
+    if (sandboxDiagnostic) {
+      const payload = await response.json().catch(() => null);
+      const known = new Set(["profile_not_found","pos_not_found","terminal_not_found","forbidden_checking_terminal_owner","unauthorized","invalid_credentials","forbidden","invalid_header_value","required_properties","property_value","invalid_properties","already_queued_order_for_terminal","idempotency_key_already_used","invalid_idempotency_key_length","resource_locked","internal_server_error","not_found","bad_request"]);
+      const candidates = [payload?.code, payload?.error, ...(Array.isArray(payload?.errors) ? payload.errors.map((e: {code?:unknown}) => e?.code) : []), ...(Array.isArray(payload?.cause) ? payload.cause.map((e: {code?:unknown}) => e?.code) : [])];
+      const codes = [...new Set(candidates.filter((c): c is string => typeof c === "string" && known.has(c)))];
+      console.warn("MP_POINT_SANDBOX_CREATE",JSON.stringify({stage:"provider_http",http_status:response.status,codes}));
+      throw new PointApiError(response.status,"Mercado Pago rechazó la creación (HTTP "+response.status+")"+(codes.length ? ": "+codes.join(", ") : "")+".");
+    }
+    throw new PointApiError(response.status);
+  }
   return response.status === 204 ? null : await response.json();
 }
 export function sandboxReference(token: string, business: string, user: string, operation: string): string {
@@ -33,8 +43,18 @@ function safeOrder(order: ProviderOrder, reference: string): PointOrder {
     paymentId: payment?.id ?? null, amount: payment?.amount ?? "" };
 }
 export async function createSandboxOrder(token: string, reference: string, amount: string) {
-  const order = await pointRequest(token, "", pointOrderBody(amount, reference, VIRTUAL_TERMINAL), reference);
-  return safeOrder(order, reference);
+  const order = await pointRequest(token, "", pointOrderBody(amount, reference, VIRTUAL_TERMINAL), reference, true);
+  // Never loosen identity or terminal ownership checks based on an unexpected response.
+  const checks = {
+    id_format: typeof order?.id === "string" && /^ORD[A-Z0-9]{26}$/i.test(order.id),
+    type_matches: order?.type === "point",
+    reference_matches: order?.external_reference === reference,
+    terminal_matches: order?.config?.point?.terminal_id === VIRTUAL_TERMINAL,
+    status_present: typeof order?.status === "string" && !!order.status
+  };
+  console.info("MP_POINT_SANDBOX_CREATE",JSON.stringify({stage:"provider_success",...checks}));
+  try { return safeOrder(order, reference); }
+  catch { throw new PointApiError(502,"Mercado Pago respondió, pero la orden no pasó la validación de seguridad. No generes otra orden."); }
 }
 export async function readSandboxOrder(token: string, reference: string, orderId: string) {
   return safeOrder(await pointRequest(token, "/" + orderId), reference);
