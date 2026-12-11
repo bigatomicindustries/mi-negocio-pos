@@ -151,20 +151,43 @@ export async function PATCH(request: Request) {
       );
     const token = await sellerToken(r.business_id, r.collector_id);
     if (oauthControl === true) {
-      // Identical minimal payload to the independent PowerShell control; no sale/reference/webhook.
-      // sellerToken has verified the linked account is a Mexican test user.
-      const pref = await provider("/checkout/preferences", token, {
-        items: [{title:"Prueba Mi Negocio",quantity:1,currency_id:"MXN",unit_price:20}]
-      });
-      if (!pref.id || String(pref.collector_id) !== r.collector_id)
-        throw new LinkError(409, "La preferencia de prueba no corresponde al vendedor.");
-      const url = checkoutUrl(pref.init_point);
-      console.info("MP_OAUTH_MINIMAL_CONTROL", JSON.stringify({
-        preference_id: pref.id,
-        collector_id: String(pref.collector_id),
-        application_matches: String(pref.client_id) === process.env.MERCADOPAGO_CLIENT_ID
+      // Cumulative controls: each adds one group of fields to the known-good request.
+      // Synthetic references deliberately cannot settle a POS sale. Do not pay these links.
+      const reference = crypto.randomUUID();
+      const base = {
+        external_reference: reference,
+        items: [{id:reference,title:(r.snapshot.business + " · " + r.concept).slice(0,240),
+          quantity:1,currency_id:"MXN",unit_price:20}]
+      };
+      const now = Date.now();
+      const dates = {
+        expires:true,
+        expiration_date_from:checkoutPreferenceDate(new Date(now-1000).toISOString()),
+        expiration_date_to:checkoutPreferenceDate(new Date(now+86400000).toISOString())
+      };
+      const returnUrl = "https://pablbrladwjuczhazsms.supabase.co/functions/v1/checkout-link-return-dev";
+      const returns = {back_urls:{success:returnUrl,pending:returnUrl,failure:returnUrl}};
+      const notifications = {notification_url:"https://pablbrladwjuczhazsms.supabase.co/functions/v1/checkout-link-webhook-dev?source_news=webhooks&request="+reference};
+      const variants = [
+        {label:"A · Producto y referencia",payload:base},
+        {label:"B · A + vigencia",payload:{...base,...dates}},
+        {label:"C · B + URLs de retorno",payload:{...base,...dates,...returns}},
+        {label:"D · C + webhook",payload:{...base,...dates,...returns,...notifications}}
+      ];
+      const results = await Promise.all(variants.map(async variant => {
+        try {
+          const pref = await provider("/checkout/preferences",token,variant.payload);
+          if (!pref.id || String(pref.collector_id)!==r.collector_id || pref.external_reference!==reference)
+            throw new Error("Mismatch");
+          const url=checkoutUrl(pref.init_point);
+          console.info("MP_OAUTH_FIELD_CONTROL",JSON.stringify({label:variant.label,preference_id:pref.id,application_matches:String(pref.client_id)===process.env.MERCADOPAGO_CLIENT_ID}));
+          return {label:variant.label,url};
+        } catch {
+          console.warn("MP_OAUTH_FIELD_CONTROL",JSON.stringify({label:variant.label,creation_failed:true}));
+          return {label:variant.label,url:null};
+        }
       }));
-      return Response.json({url, preference_id: pref.id}, {headers:{"Cache-Control":"no-store"}});
+      return Response.json({variants:results},{headers:{"Cache-Control":"no-store"}});
     }
     // DEV-only diagnostic; never log provider tokens, payer data, or full checkout URLs.
     if (process.env.VERCEL_ENV === "preview" && r.preference_id) {

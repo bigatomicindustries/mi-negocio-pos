@@ -62,7 +62,7 @@ export default function CheckoutCard({
   concept: string;
 }) {
   const [observed, setObserved] = useState(0);
-  const [controlUrl, setControlUrl] = useState("");
+  const [controls, setControls] = useState<{label:string;url:string|null}[]>([]);
   const isDev = process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co";
   const [row, setRow] = useState<CheckoutRow | null>(null),
     [qr, setQr] = useState(""),
@@ -229,20 +229,20 @@ export default function CheckoutCard({
       )}
       {isDev && row && (
         <div className="space-y-2 rounded-lg border p-3 text-sm">
-          <p>Diagnóstico DEV: preferencia OAuth mínima de $20. No registra venta. No completes el pago.</p>
+          <p>Diagnóstico DEV: cuatro preferencias de $20 para aislar los campos. No registran ventas. No completes ningún pago.</p>
           <button type="button" className="rounded-lg border px-3 py-2"
-            disabled={busy || !!controlUrl}
+            disabled={busy || controls.length>0}
             onClick={async () => {
               setBusy(true);
               try {
                 const result = await checkoutAction("PATCH",{id,oauthControl:true});
-                setControlUrl(checkoutUrl(result.url));
-                setMessage("Preferencia de diagnóstico generada. Abre el enlace con el comprador de prueba, sin pagar.");
+                setControls(result.variants.map((v:{label:string;url:unknown})=>({label:v.label,url:v.url?checkoutUrl(v.url):null})));
+                setMessage("Abre las pruebas A, B, C y D con el comprador de prueba. No pagues.");
               } catch(e) {
                 setMessage(e instanceof Error ? e.message : "No se pudo generar la prueba.");
               } finally {setBusy(false);}
-            }}>Generar prueba OAuth mínima</button>
-          {controlUrl && <a className="block underline" href={controlUrl} target="_blank" rel="noreferrer">Abrir prueba OAuth mínima</a>}
+            }}>Generar cuatro pruebas de campos</button>
+          {controls.map(v=>v.url?<a key={v.label} className="block underline" href={v.url} target="_blank" rel="noreferrer">{v.label}</a>:<p key={v.label}>{v.label}: no se creó la preferencia</p>)}
         </div>
       )}
       {row?.sale_id && (
