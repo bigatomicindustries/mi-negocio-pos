@@ -12,6 +12,7 @@ export default function SaleReconciliationPanel({branchId,canSupervise,rows,load
  const [page,setPage]=useState(0),[search,setSearch]=useState(""),[cashier,setCashier]=useState(""),[status,setStatus]=useState(""),[from,setFrom]=useState(""),[to,setTo]=useState("");
  const [result,setResult]=useState<{branch:string;rows:RecoveryRow[];total:number;pending_total:number}|null>(null);
  const [pageLoading,setPageLoading]=useState(false),[pageError,setPageError]=useState(""),[revision,setRevision]=useState(0);
+ const [resolutionAction,setResolutionAction]=useState<"confirm_paid"|"reject_unpaid">("confirm_paid");
  const [selected,setSelected]=useState<RecoveryRow|null>(null),[reason,setReason]=useState(""),[evidence,setEvidence]=useState(""),[checked,setChecked]=useState(false),[resolving,setResolving]=useState(false),[resolutionError,setResolutionError]=useState("");
  const current=result?.branch===branchId?result:null;
  useEffect(()=>{setPage(0);setSelected(null);setReason("");setEvidence("");setChecked(false);},[branchId]);
@@ -32,12 +33,12 @@ export default function SaleReconciliationPanel({branchId,canSupervise,rows,load
   return()=>{active=false;window.clearTimeout(timer);};
  },[branchId,page,search,cashier,status,from,to,revision,rows]);
  function refresh(){onRefresh();setRevision(n=>n+1);}
- function select(row:RecoveryRow){setSelected(row);setReason("");setEvidence("");setChecked(false);setResolutionError("");}
+ function select(row:RecoveryRow){setSelected(row);setResolutionAction("confirm_paid");setReason("");setEvidence("");setChecked(false);setResolutionError("");}
  async function resolve(){
   if(!branchId||!selected||!canSupervise||selected.own||resolving||!checked||reason.trim().length<10||evidence.trim().length<10)return;
   setResolving(true);setResolutionError("");
   try{
-   const {data,error}=await supabase.rpc("resolve_web_sale_as_supervisor",{p_branch_id:branchId,p_operation_id:selected.operation_id,p_action:selected.status==="pending"?"reject_unpaid":"acknowledge",p_reason:reason.trim(),p_payment_evidence:evidence.trim()});
+   const {data,error}=await supabase.rpc("resolve_web_sale_as_supervisor",{p_branch_id:branchId,p_operation_id:selected.operation_id,p_action:selected.status==="pending"?resolutionAction:"acknowledge",p_reason:reason.trim(),p_payment_evidence:evidence.trim()});
    if(error||data?.acknowledged!==true)throw error||new Error("No se pudo verificar la conciliación.");
    setSelected(null);refresh();
   }catch(e){setResolutionError(e&&typeof e==="object"&&"message" in e?String(e.message):"Resultado incierto. Consulta el estado antes de repetir.");}
@@ -64,12 +65,13 @@ export default function SaleReconciliationPanel({branchId,canSupervise,rows,load
   {selected&&<div className="mt-4 rounded-xl border border-amber-300 p-4 text-sm" role="region" aria-label="Conciliación excepcional">
    <h3 className="font-semibold">Conciliación excepcional · {selected.cashier??"Cajero"}</h3>
    <p className="mt-1 break-all">Referencia {selected.operation_id}</p>
-   <p className="mt-2">{selected.status==="pending"?"Solo rechaza una operación pendiente si verificaste que no se recibió dinero. Si hubo pago, no rechaces: conserva la operación para revisión.":"Verifica el resultado y el pago antes de reconocerlo. La identidad del cajero original no cambia."}</p>
+   <p className="mt-2">{selected.status==="pending"?"Verifica el pago antes de resolver. Una venta pagada solo se registrará si su turno original continúa abierto y el importe y existencias siguen siendo válidos. No se genera otro cargo bancario.":"Verifica el resultado y el pago antes de reconocerlo. La identidad del cajero original no cambia."}</p>
+   {selected.status==="pending"&&<label className="mt-3 block">Resultado de la verificación<select value={resolutionAction} onChange={e=>{setResolutionAction(e.target.value as "confirm_paid"|"reject_unpaid");setChecked(false);}} className="block w-full rounded-lg border p-2"><option value="confirm_paid">Pago recibido: registrar venta original</option><option value="reject_unpaid">Pago no recibido: rechazar solicitud</option></select></label>}
    <label className="mt-3 block">Motivo<textarea value={reason} onChange={e=>setReason(e.target.value)} maxLength={1000} className="block w-full rounded-lg border p-2"/></label>
    <label className="mt-3 block">Evidencia de verificación (folio o descripción, sin datos sensibles)<textarea value={evidence} onChange={e=>setEvidence(e.target.value)} maxLength={1000} className="block w-full rounded-lg border p-2"/></label>
-   <label className="mt-3 flex gap-2"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>{selected.status==="pending"?"Confirmo que no se recibió pago.":"Confirmo que revisé el pago y el resultado."}</label>
+   <label className="mt-3 flex gap-2"><input type="checkbox" checked={checked} onChange={e=>setChecked(e.target.checked)}/>{selected.status==="pending"?(resolutionAction==="confirm_paid"?"Confirmo que el pago fue recibido por el importe mostrado y no se registró otra venta.":"Confirmo que no se recibió pago."):"Confirmo que revisé el pago y el resultado."}</label>
    {resolutionError&&<p role="alert" className="mt-2 text-red-700">{resolutionError}</p>}
-   <div className="mt-3 flex gap-2"><button type="button" disabled={resolving} className="rounded-lg border px-3 py-2" onClick={()=>setSelected(null)}>Cancelar</button><button type="button" disabled={resolving||!checked||reason.trim().length<10||evidence.trim().length<10} className="rounded-lg bg-amber-800 px-3 py-2 text-white disabled:opacity-50" onClick={()=>void resolve()}>{resolving?"Conciliando…":selected.status==="pending"?"Rechazar sin pago":"Conciliar resultado"}</button></div>
+   <div className="mt-3 flex gap-2"><button type="button" disabled={resolving} className="rounded-lg border px-3 py-2" onClick={()=>setSelected(null)}>Cancelar</button><button type="button" disabled={resolving||!checked||reason.trim().length<10||evidence.trim().length<10} className="rounded-lg bg-amber-800 px-3 py-2 text-white disabled:opacity-50" onClick={()=>void resolve()}>{resolving?"Conciliando…":selected.status==="pending"?(resolutionAction==="confirm_paid"?"Registrar venta original":"Rechazar sin pago"):"Conciliar resultado"}</button></div>
   </div>}
  </section>;
 }

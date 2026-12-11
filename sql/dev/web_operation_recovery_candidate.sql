@@ -133,8 +133,516 @@ end $$;
 revoke all on function public.list_recoverable_web_sales_page(uuid,integer,integer,text,text,timestamptz,timestamptz,text) from public,anon,authenticated;
 grant execute on function public.list_recoverable_web_sales_page(uuid,integer,integer,text,text,timestamptz,timestamptz,text) to authenticated;
 
+-- Common sale implementation; only private, supervisor-checked calls may attribute another actor.
+CREATE FUNCTION pos_internal.create_pos_sale_attributed(p_items jsonb, p_paid_amount numeric, p_payment_method text, p_branch_id uuid, p_expected_total numeric, p_manual_kind text, p_manual_value numeric, p_attributed_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+
+declare
+  v_quote jsonb;
+  v_line jsonb;
+  v_sale_item_id uuid;
+  v_sale_id uuid;
+  v_cash_session_id uuid;
+  v_business_id uuid;
+
+  v_item jsonb;
+  v_product public.products%rowtype;
+
+  v_quantity numeric;
+  v_subtotal numeric := 0;
+  v_total numeric := 0;
+  v_change_due numeric := 0;
+  v_paid_amount numeric := 0;
+  v_number text;
+
+  v_stock_before numeric;
+  v_stock_after numeric;
+
+begin
+
+  -- =========================
+  -- SEGURIDAD
+  -- =========================
+
+  if auth.uid() is null then
+    raise exception 'Usuario no autenticado';
+  end if;
+
+  if not public.is_active_user() then
+    raise exception 'Usuario inactivo o sin autorización';
+  end if;
+
+  v_business_id := public.current_business_id();
+
+  if v_business_id is null then
+    raise exception
+      'No se pudo determinar el negocio del usuario';
+  end if;
+
+
+  if not exists(select 1 from public.profiles where id=p_attributed_actor and business_id=v_business_id and role in ('admin','manager','cashier')) then raise exception 'Cajero original no disponible'; end if;
+
+  -- =========================
+  -- SUSCRIPCIÓN
+  -- =========================
+
+  if not public.has_operational_subscription() then
+    raise exception
+      'La suscripción del negocio no permite realizar ventas';
+  end if;
+
+
+  -- =========================
+  -- VALIDAR SUCURSAL
+  -- =========================
+
+  if p_branch_id is null then
+    raise exception 'La sucursal es obligatoria';
+  end if;
+
+  if not public.has_branch_access(p_branch_id) then
+    raise exception
+      'No tienes acceso a esta sucursal';
+  end if;
+
+  if not exists (
+    select 1
+    from public.branches br
+    where br.id = p_branch_id
+      and br.business_id = v_business_id
+      and br.active = true
+  ) then
+    raise exception
+      'La sucursal no existe, está inactiva o no pertenece a tu negocio';
+  end if;
+
+
+  -- =========================
+  -- VALIDAR CARRITO
+  -- =========================
+
+  if p_items is null
+     or jsonb_typeof(p_items) <> 'array'
+     or jsonb_array_length(p_items) = 0 then
+    raise exception 'El carrito está vacío';
+  end if;
+
+
+  -- =========================
+  -- VALIDAR MÉTODO DE PAGO
+  -- =========================
+
+  if p_payment_method not in ('cash', 'card', 'transfer') then
+    raise exception 'Método de pago no válido';
+  end if;
+
+
+  -- =========================
+  -- BUSCAR CAJA DE SUCURSAL
+  -- =========================
+
+  select cs.id
+  into v_cash_session_id
+  from public.cash_sessions cs
+  where cs.status = 'open'
+    and cs.business_id = v_business_id
+    and cs.branch_id = p_branch_id
+  order by cs.opened_at desc
+  limit 1;
+
+  if v_cash_session_id is null then
+    raise exception
+      'No hay una caja abierta para esta sucursal. Abre caja antes de registrar una venta.';
+  end if;
+
+
+  -- =========================
+  -- Revalidate the quote inside the existing atomic sale transaction.
+  -- Lock the product prices before quoting.
+  perform 1 from public.products where business_id=v_business_id and id in (select (value->>'product_id')::uuid from jsonb_array_elements(p_items)) order by id for share;
+  v_quote := public.quote_pos_sale(p_items,p_branch_id,p_manual_kind,p_manual_value);
+  if p_expected_total is null or p_expected_total<>(v_quote->>'total')::numeric then
+    raise exception 'El precio o la promoción cambió. Revisa el carrito antes de cobrar.';
+  end if;
+  -- GENERAR NÚMERO DE VENTA
+  -- =========================
+
+  v_number :=
+    'V-' ||
+    to_char(now(), 'YYYYMMDD-HH24MISS') ||
+    '-' ||
+    lpad(floor(random() * 1000)::text, 3, '0');
+
+
+  -- =========================
+  -- CREAR VENTA
+  -- =========================
+
+  insert into public.sales (
+    number,
+    subtotal,
+    discount,
+    total,
+    paid_amount,
+    change_due,
+    cash_session_id,
+    payment_method,
+    user_id,
+    business_id,
+    branch_id
+  )
+  values (
+    v_number,
+    0,
+    0,
+    0,
+    0,
+    0,
+    v_cash_session_id,
+    p_payment_method,
+    p_attributed_actor,
+    v_business_id,
+    p_branch_id
+  )
+  returning id into v_sale_id;
+
+
+  -- =========================
+  -- PROCESAR PRODUCTOS
+  -- =========================
+
+  for v_item in
+    select value
+    from jsonb_array_elements(p_items)
+  loop
+
+    -- Ahora aceptamos cantidades decimales
+    v_quantity := (v_item->>'quantity')::numeric;
+
+    if v_quantity is null or v_quantity <= 0 then
+      raise exception 'Cantidad inválida';
+    end if;
+
+    -- Máximo 3 decimales
+    if v_quantity <> round(v_quantity, 3) then
+      raise exception
+        'La cantidad no puede tener más de 3 decimales';
+    end if;
+
+
+    -- =========================
+    -- BUSCAR PRODUCTO
+    -- =========================
+
+    select *
+    into v_product
+    from public.products
+    where id = (v_item->>'product_id')::uuid
+      and business_id = v_business_id;
+
+    if not found then
+      raise exception
+        'Producto no encontrado o no pertenece a tu negocio';
+    end if;
+
+
+    -- =========================
+    -- VALIDAR UNIDAD DE VENTA
+    -- =========================
+
+    if v_product.sale_unit = 'piece'
+       and v_quantity <> trunc(v_quantity) then
+      raise exception
+        'El producto "%" se vende por pieza y requiere una cantidad entera',
+        v_product.name;
+    end if;
+
+
+    -- =========================
+    -- BLOQUEAR INVENTARIO
+    -- =========================
+
+    select bi.stock
+    into v_stock_before
+    from public.branch_inventory bi
+    where bi.business_id = v_business_id
+      and bi.branch_id = p_branch_id
+      and bi.product_id = v_product.id
+    for update;
+
+    if not found then
+      raise exception
+        'El producto % no tiene inventario asignado en esta sucursal',
+        v_product.name;
+    end if;
+
+
+    -- =========================
+    -- VALIDAR STOCK
+    -- =========================
+
+    if v_stock_before < v_quantity then
+      raise exception
+        'Stock insuficiente para % en esta sucursal. Disponible: %, solicitado: %',
+        v_product.name,
+        v_stock_before,
+        v_quantity;
+    end if;
+
+
+    -- =========================
+    -- CALCULAR NUEVO STOCK
+    -- =========================
+
+    v_stock_after :=
+      v_stock_before - v_quantity;
+
+
+    -- =========================
+    -- CALCULAR SUBTOTAL
+    -- =========================
+
+    v_subtotal :=
+      v_subtotal +
+      (v_product.sale_price * v_quantity);
+
+
+    -- =========================
+    -- DETALLE DE VENTA
+    -- =========================
+
+    for v_line in select value from jsonb_array_elements(v_quote->'lines') where value->>'product_id'=v_product.id::text loop
+      insert into public.sale_items (sale_id,product_id,name,unit_price,unit_cost,quantity,subtotal,business_id)
+      values (v_sale_id,v_product.id,v_product.name,(v_line->>'unit_price')::numeric,v_product.cost_price,(v_line->>'quantity')::numeric,(v_line->>'subtotal')::numeric,v_business_id) returning id into v_sale_item_id;
+    end loop;
+
+
+    -- =========================
+    -- DESCONTAR STOCK
+    -- =========================
+
+    update public.branch_inventory
+    set
+      stock = v_stock_after,
+      updated_at = now()
+    where business_id = v_business_id
+      and branch_id = p_branch_id
+      and product_id = v_product.id;
+
+
+    -- =========================
+    -- MOVIMIENTO INVENTARIO
+    -- =========================
+
+    insert into public.inventory_movements (
+      product_id,
+      movement_type,
+      quantity,
+      stock_before,
+      stock_after,
+      reference_id,
+      note,
+      user_id,
+      business_id,
+      branch_id
+    )
+    values (
+      v_product.id,
+      'sale',
+      -v_quantity,
+      v_stock_before,
+      v_stock_after,
+      v_sale_item_id, -- Unique per product, consistent with the mobile sale RPC.
+      'Venta ' || v_number,
+      p_attributed_actor,
+      v_business_id,
+      p_branch_id
+    );
+
+  end loop;
+
+
+  -- =========================
+  -- TOTAL
+  -- =========================
+
+  v_subtotal := (v_quote->>'subtotal')::numeric;
+  v_total := (v_quote->>'total')::numeric;
+
+
+  -- =========================
+  -- PROCESAR PAGO
+  -- =========================
+
+  if p_payment_method = 'cash' then
+
+    if p_paid_amount is null
+       or p_paid_amount < v_total then
+      raise exception
+        'Efectivo insuficiente. Total: %, recibido: %',
+        v_total,
+        coalesce(p_paid_amount, 0);
+    end if;
+
+    v_paid_amount := p_paid_amount;
+    v_change_due := p_paid_amount - v_total;
+
+  elsif p_payment_method in ('card', 'transfer') then
+
+    v_paid_amount := v_total;
+    v_change_due := 0;
+
+  end if;
+
+
+  -- =========================
+  -- FINALIZAR VENTA
+  -- =========================
+
+  update public.sales
+  set
+    subtotal = v_subtotal,
+    discount = (v_quote->>'discount')::numeric,
+    promotion_details = v_quote->'promotions',
+    total = v_total,
+    paid_amount = v_paid_amount,
+    change_due = v_change_due,
+    payment_method = p_payment_method,
+    updated_at = now()
+  where id = v_sale_id
+    and business_id = v_business_id
+    and branch_id = p_branch_id;
+
+
+  -- =========================
+  -- RESPUESTA
+  -- =========================
+
+  return jsonb_build_object(
+    'sale_id', v_sale_id,
+    'number', v_number,
+    'cash_session_id', v_cash_session_id,
+    'branch_id', p_branch_id,
+    'subtotal', v_subtotal,
+    'discount', (v_quote->>'discount')::numeric,
+    'promotions', v_quote->'promotions',
+    'lines', v_quote->'lines',
+    'total', v_total,
+    'paid_amount', v_paid_amount,
+    'change_due', v_change_due,
+    'payment_method', p_payment_method
+  );
+
+end;
+
+$function$
+;
+create or replace function public.create_pos_sale_with_promotions(p_items jsonb,p_paid_amount numeric,p_payment_method text,p_branch_id uuid,p_expected_total numeric,p_manual_kind text default null,p_manual_value numeric default null) returns jsonb
+language sql security definer set search_path='' as $$
+ select pos_internal.create_pos_sale_attributed(p_items,p_paid_amount,p_payment_method,p_branch_id,p_expected_total,p_manual_kind,p_manual_value,auth.uid());
+$$;
+revoke all on function pos_internal.create_pos_sale_attributed(jsonb,numeric,text,uuid,numeric,text,numeric,uuid) from public,anon,authenticated;
+
+CREATE FUNCTION pos_internal.create_web_sale_attributed(p_client_operation_id uuid, p_items jsonb, p_paid_amount numeric, p_payment_method text, p_branch_id uuid, p_expected_total numeric, p_manual_kind text, p_manual_value numeric, p_promotions boolean, p_attributed_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare
+  v_business uuid;
+  v_user uuid := p_attributed_actor;
+  v_request jsonb;
+  v_result jsonb;
+  v_saved pos_internal.web_sale_operations%rowtype;
+  v_created_at timestamptz;
+begin
+  if auth.uid() is null or v_user is null or public.is_active_user() is not true then
+    raise exception 'Usuario no autenticado o sin autorización';
+  end if;
+  v_business := public.current_business_id();
+  if v_business is null or p_branch_id is null
+     or public.has_branch_access(p_branch_id) is not true
+     or not exists (select 1 from public.branches
+       where id = p_branch_id and business_id = v_business) then
+    raise exception 'No tienes acceso a esta sucursal';
+  end if;
+  if v_user<>auth.uid() and (not p_promotions or not exists(select 1 from public.profiles where id=auth.uid() and business_id=v_business and role in ('admin','manager')) or not exists(select 1 from public.profiles where id=v_user and business_id=v_business and role in ('admin','manager','cashier'))) then
+    raise exception using errcode='42501',message='Atribución de venta no autorizada';
+  end if;
+  if p_client_operation_id is null then
+    raise exception 'El identificador de operación es obligatorio';
+  end if;
+
+  v_request := jsonb_build_object('items', p_items, 'paid_amount', p_paid_amount,
+    'payment_method', p_payment_method, 'branch_id', p_branch_id,
+    'expected_total', p_expected_total, 'manual_kind', p_manual_kind,
+    'manual_value', p_manual_value, 'promotions', p_promotions);
+
+  -- Same business/operation serializes across both web RPCs; lock is transactional.
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    'web-sale:' || v_business::text || ':' || p_client_operation_id::text, 0));
+  if exists(select 1 from pos_internal.web_sale_recovery where business_id=v_business and client_operation_id=p_client_operation_id and status='rejected') then
+    raise exception using errcode='23505',message='La operación ya fue rechazada';
+  end if;
+  select * into v_saved from pos_internal.web_sale_operations
+    where business_id = v_business and client_operation_id = p_client_operation_id;
+  if found then
+    if v_saved.user_id is distinct from v_user
+       or v_saved.branch_id is distinct from p_branch_id
+       or v_saved.request is distinct from v_request then
+      raise exception using errcode = '23505', message = 'La operación ya existe con otros datos';
+    end if;
+    return v_saved.response;
+  end if;
+
+  -- An operation from mobile/offline or another writer must never be reused.
+  if exists (select 1 from public.sales
+      where business_id = v_business and client_operation_id = p_client_operation_id) then
+    raise exception using errcode = '23505', message = 'El identificador ya pertenece a otra venta';
+  end if;
+
+  -- The original functions validate subscription, open cash register, stock,
+  -- prices and discounts. Only a known rolled-back new sale is safe to edit.
+  begin
+    if p_promotions then
+      v_result := pos_internal.create_pos_sale_attributed(p_items, p_paid_amount,
+        p_payment_method, p_branch_id, p_expected_total, p_manual_kind, p_manual_value,v_user);
+    else
+      v_result := public.create_sale(p_items, p_paid_amount, p_payment_method, p_branch_id);
+    end if;
+  exception when raise_exception then
+    raise exception using errcode = 'P0001', message = SQLERRM,
+      detail = 'POS_WEB_SALE_REJECTED';
+  end;
+
+  update public.sales set client_operation_id = p_client_operation_id
+    where id = (v_result->>'sale_id')::uuid and business_id = v_business
+      and branch_id = p_branch_id and user_id = v_user and origin = 'web'
+      and client_operation_id is null
+    returning created_at into v_created_at;
+  if not found then
+    raise exception 'No se pudo asociar la venta a la operación';
+  end if;
+  v_result := v_result || jsonb_build_object('created_at', v_created_at);
+  insert into pos_internal.web_sale_operations
+    (business_id, client_operation_id, user_id, branch_id, request, response)
+    values (v_business, p_client_operation_id, v_user, p_branch_id, v_request, v_result);
+  return v_result;
+end;
+$function$
+;
+create or replace function pos_internal.create_web_sale(p_client_operation_id uuid,p_items jsonb,p_paid_amount numeric,p_payment_method text,p_branch_id uuid,p_expected_total numeric,p_manual_kind text,p_manual_value numeric,p_promotions boolean) returns jsonb
+language sql set search_path='' as $$
+ select pos_internal.create_web_sale_attributed(p_client_operation_id,p_items,p_paid_amount,p_payment_method,p_branch_id,p_expected_total,p_manual_kind,p_manual_value,p_promotions,auth.uid());
+$$;
+revoke all on function pos_internal.create_web_sale_attributed(uuid,jsonb,numeric,text,uuid,numeric,text,numeric,boolean,uuid) from public,anon,authenticated;
+
 -- Supervisors can acknowledge terminal outcomes and reject a demonstrably unpaid
--- pending intent. Never impersonate another cashier or create a new bank payment.
+-- pending intent, or confirm a verified paid intent against the original open shift.
+-- Never impersonate another cashier or create a new bank payment.
 create table pos_internal.web_sale_supervisor_audit (
  business_id uuid not null, operation_id uuid not null, branch_id uuid not null,
  cashier_id uuid not null, supervisor_id uuid not null, action text not null,
@@ -146,10 +654,10 @@ revoke all on pos_internal.web_sale_supervisor_audit from public,anon,authentica
 
 create function public.resolve_web_sale_as_supervisor(p_branch_id uuid,p_operation_id uuid,p_action text,p_reason text,p_payment_evidence text) returns jsonb
 language plpgsql security definer set search_path='' as $$
-declare b uuid:=pos_internal.recovery_scope(p_branch_id); u uuid:=auth.uid(); r pos_internal.web_sale_recovery%rowtype; old_status text;
+declare b uuid:=pos_internal.recovery_scope(p_branch_id); u uuid:=auth.uid(); r pos_internal.web_sale_recovery%rowtype; old_status text; receipt jsonb; original_session uuid;
 begin
  if not exists(select 1 from public.profiles where id=u and business_id=b and role in ('admin','manager')) then raise exception using errcode='42501',message='Permiso de supervisor requerido'; end if;
- if p_action not in ('acknowledge','reject_unpaid') or p_action is null or length(trim(coalesce(p_reason,''))) not between 10 and 1000 or length(trim(coalesce(p_payment_evidence,''))) not between 10 and 1000 then raise exception using errcode='22023',message='Motivo y comprobación del pago obligatorios'; end if;
+ if p_action not in ('acknowledge','reject_unpaid','confirm_paid') or p_action is null or length(trim(coalesce(p_reason,''))) not between 10 and 1000 or length(trim(coalesce(p_payment_evidence,''))) not between 10 and 1000 then raise exception using errcode='22023',message='Motivo y comprobación del pago obligatorios'; end if;
  select * into r from pos_internal.web_sale_recovery where business_id=b and branch_id=p_branch_id and client_operation_id=p_operation_id for update;
  if not found or r.user_id=u then raise exception using errcode='42501',message='Operación no disponible para conciliación de supervisor'; end if;
  if r.acknowledged_at is not null then
@@ -157,11 +665,25 @@ begin
   raise exception using errcode='23505',message='Operación ya conciliada';
  end if;
  old_status:=r.status;
- if p_action='reject_unpaid' then
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('web-sale:'||b::text||':'||p_operation_id::text,0));
+ if p_action='confirm_paid' then
+  if r.status<>'pending' then raise exception 'Solo se confirma una venta pendiente'; end if;
+  if not exists(select 1 from pos_internal.web_sale_operations where business_id=b and client_operation_id=p_operation_id) then
+   -- Never post an old payment into a newer shift. An inactive cashier may still
+   -- be attributed if the original profile is retained in the same business.
+   select id into original_session from public.cash_sessions where business_id=b and branch_id=p_branch_id and status='open' and opened_at<=r.created_at order by opened_at desc limit 1 for update;
+   if original_session is null then raise exception 'El turno original está cerrado. No se puede contabilizar el pago en otra caja; requiere conciliación financiera manual'; end if;
+   if r.args->>'p_manual_kind' is not null and not exists(select 1 from public.profiles where id=r.user_id and business_id=b and role in ('admin','manager')) then raise exception 'No se pudo verificar la autorización original del descuento'; end if;
+  end if;
+  receipt:=pos_internal.create_web_sale_attributed(p_operation_id,r.args->'p_items',(r.args->>'p_paid_amount')::numeric,r.args->>'p_payment_method',p_branch_id,(r.args->>'p_expected_total')::numeric,r.args->>'p_manual_kind',(r.args->>'p_manual_value')::numeric,true,r.user_id);
+  if original_session is not null and (receipt->>'cash_session_id')::uuid is distinct from original_session then raise exception 'La sesión de caja cambió; conserva la operación para revisión'; end if;
+  update pos_internal.web_sale_recovery set status='committed',response=receipt,updated_at=now() where business_id=b and client_operation_id=p_operation_id;
+  r.status:='committed';
+ elsif p_action='reject_unpaid' then
   if r.status<>'pending' or exists(select 1 from pos_internal.web_sale_operations where business_id=b and client_operation_id=p_operation_id) or exists(select 1 from public.sales where business_id=b and client_operation_id=p_operation_id) then raise exception 'No se puede rechazar una venta registrada'; end if;
   update pos_internal.web_sale_recovery set status='rejected',message='Supervisor verificó que no se recibió pago',updated_at=now() where business_id=b and client_operation_id=p_operation_id;
   r.status:='rejected';
- elsif r.status='pending' then raise exception 'La venta pendiente debe confirmarse por el cajero original; no se puede conciliar sin resultado';
+ elsif r.status='pending' then raise exception 'No se puede reconocer una venta sin resultado; verifica el pago y selecciona confirmar o rechazar';
  end if;
  insert into pos_internal.web_sale_supervisor_audit(business_id,operation_id,branch_id,cashier_id,supervisor_id,action,prior_status,reason,payment_evidence) values(b,p_operation_id,p_branch_id,r.user_id,u,p_action,old_status,trim(p_reason),trim(p_payment_evidence));
  update pos_internal.web_sale_recovery set acknowledged_at=now(),updated_at=now() where business_id=b and client_operation_id=p_operation_id;
