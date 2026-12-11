@@ -23,7 +23,8 @@ export async function GET(request: Request) {
 }
 function sandboxEnabled() {
   return process.env.MP_POINT_SANDBOX_ENABLED === "true" && Boolean(process.env.MP_POINT_TEST_ACCESS_TOKEN) &&
-    process.env.VERCEL_ENV !== "production" && (process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview");
+    process.env.VERCEL_ENV === "preview" &&
+    process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co";
 }
 export async function POST(request: Request) {
   // No production credentials, merchant OAuth fallback, or client-supplied terminal.
