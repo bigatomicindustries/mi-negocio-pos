@@ -62,7 +62,7 @@ export async function POST(request: Request) {
               unit_price: Number(r.amount),
             },
           ],
-          marketplace_fee: 0,
+          // No marketplace commission is collected by Mi Negocio.
           expires: true,
           expiration_date_from: r.created_at,
           expiration_date_to: r.expires_at,
@@ -154,6 +154,7 @@ export async function PATCH(request: Request) {
           site_id: pref.site_id === "MLM" ? "MLM" : "other_or_missing",
           live_mode: typeof pref.live_mode === "boolean" ? pref.live_mode : null,
           expires: pref.expires === true,
+          provider_expired: typeof pref.preference_expired === "boolean" ? pref.preference_expired : null,
           active_now: pref.expires !== true || (Date.parse(pref.expiration_date_from) <= Date.now() && Date.parse(pref.expiration_date_to) > Date.now()),
           item_total_matches: Array.isArray(pref.items) && pref.items.reduce((sum: number, item: {quantity:number;unit_price:number}) => sum + Number(item.quantity) * Number(item.unit_price), 0) === Number(r.amount),
           currency_matches: Array.isArray(pref.items) && pref.items.every((item: {currency_id:string}) => item.currency_id === "MXN"),
