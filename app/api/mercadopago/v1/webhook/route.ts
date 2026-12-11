@@ -3,12 +3,21 @@ import { billingConfig, billingFailure, mpRead, confirmAgreement, recordInvoice 
 
 export async function POST(request: Request) {
   try {
-    const config = billingConfig();
+    const body = await request.json().catch(() => null);
     const id = new URL(request.url).searchParams.get("data.id") ?? "";
+    if (body?.type === "order") {
+      const secrets = [process.env.MP_POINT_WEBHOOK_SECRET, process.env.MERCADOPAGO_WEBHOOK_SECRET, process.env.MP_V1_WEBHOOK_SECRET];
+      const signed = secrets.some(secret => secret && verifyWebhook(request.headers.get("x-signature"), request.headers.get("x-request-id"), id, secret));
+      if (!signed) throw new BillingError(401, "Firma inválida.");
+      if (String(body.data?.id).toLowerCase() !== id.toLowerCase()) throw new BillingError(400, "Notificación inválida.");
+      if (body.live_mode === false) return new Response(null, {status: 204});
+      const { reconcilePointNotification } = await import("@/lib/pointNotification");
+      return await reconcilePointNotification(id, body.data.external_reference);
+    }
+    const config = billingConfig();
     if (!verifyWebhook(request.headers.get("x-signature"), request.headers.get("x-request-id"), id, config.secret)) {
       throw new BillingError(401, "Firma inválida.");
     }
-    const body = await request.json().catch(() => null);
     if (!body || String(body.data?.id) !== id) throw new BillingError(400, "Notificación inválida.");
     if (body.type === "subscription_preapproval") {
       await confirmAgreement(id);
