@@ -261,23 +261,23 @@ const [ventaSeleccionada, setVentaSeleccionada] =
             <span className="text-xs font-medium text-slate-500">{sucursalActiva?.name??"Sin sucursal activa"}</span>
           </div>
           <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-            <Link href="/ventas" onClick={openQuickSale} aria-label="Nueva venta" data-cash-state={cashOpen?"open":cashClosed?"closed":"unknown"}
-              className="pos-new-sale pos-seller-cta rounded-2xl transition">
-              <span className="pos-sale-cta-content">
-                <span className="pos-sale-cta-icon"><ActionIcon name="shopping-cart"/></span>
-                <span className="pos-sale-cta-copy">
-                  <small className="pos-sale-badge">Acción principal</small>
-                  <strong>Nueva venta</strong>
-                  <small className="pos-sale-description">Registra productos, cobra y emite un ticket.</small>
-                </span>
-              </span>
-              {!cashOpen&&<span className="pos-sale-cash-note">{cashClosed?"Abre la caja antes de cobrar. Puedes consultar o recuperar una venta.":"Consulta el estado de caja antes de cobrar."}</span>}
-            </Link>
+            <div className="flex min-w-0 flex-col justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" role="group" aria-label="Registrar una venta">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Registra una venta</p>
+                <p className="mt-1 text-sm text-slate-500">Agrega productos, cobra y emite un ticket.</p>
+              </div>
+              <Link href="/ventas" onClick={openQuickSale} aria-label="Nueva venta" data-cash-state={cashOpen?"open":cashClosed?"closed":"unknown"}
+                className="pos-new-sale pos-seller-cta">
+                <ActionIcon name="shopping-cart"/>
+                <span>Nueva venta</span>
+              </Link>
+              {!cashOpen&&<p className="pos-sale-cash-note text-center text-xs text-slate-500">{cashClosed?"Abre la caja antes de cobrar.":"Consulta el estado de caja antes de cobrar."}</p>}
+            </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" aria-label="Estado de caja de la sucursal activa" role="group">
               <div className="flex items-start gap-3"><span className={`pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${cashOpen?"bg-green-50":"bg-slate-100"}`}><ActionIcon name="banknote"/></span><div className="min-w-0 flex-1"><p className="text-xs font-medium text-slate-500">Estado de caja</p><p className="mt-1 flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-900"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${cashOpen?"bg-green-500":cashClosed?"bg-amber-500":"bg-slate-300"}`}/>{cashOpen?"Caja abierta":cashClosed?"Caja cerrada":"Estado no disponible"}</p></div></div>
               <p className="mt-2 text-sm text-slate-500">{cashOpen?"Tu caja está lista para operar.":cashClosed?"Registra el fondo inicial para comenzar a cobrar.":"Consulta la caja antes de realizar un cobro."}</p>
               {cashOpen&&!all&&activeCash&&<div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-slate-500"><span>Fondo: {formatoDinero(Number(activeCash.opening_amount))}</span><span>Ventas: {current?.cash_sales_count??0}</span><span>Efectivo esperado: <strong className="text-slate-900">{formatoDinero(efectivoEsperadoCaja)}</strong></span></div>}
-              <Link href="/caja" className={`mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold transition ${cashClosed?"bg-green-600 text-white hover:bg-green-700":"border border-slate-200 text-slate-700 hover:bg-slate-50"}`}>{cashClosed?"Abrir caja":cashOpen?"Ver caja":"Consultar caja"}</Link>
+              <Link href="/caja" className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">{cashClosed?"Abrir caja":cashOpen?"Ver caja":"Consultar caja"}</Link>
             </div>
           </div>
           <div aria-label="Acciones rápidas" className="mt-3 grid gap-3 sm:grid-cols-2">
