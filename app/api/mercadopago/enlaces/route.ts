@@ -71,11 +71,8 @@ export async function POST(request: Request) {
             "?source_news=webhooks&request=" +
             r.id,
         });
-        const url = checkoutUrl(
-          process.env.VERCEL_ENV === "preview"
-            ? preference.sandbox_init_point
-            : preference.init_point,
-        );
+        // Test-user Checkout Pro preferences also use the provider's init_point.
+        const url = checkoutUrl(preference.init_point);
         if (
           !preference.id ||
           String(preference.collector_id) !== r.collector_id ||
