@@ -2,9 +2,9 @@ BEGIN;
 SET LOCAL statement_timeout='45s';
 SET LOCAL plpgsql.check_asserts=on;
 DO $qa$
-DECLARE b uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); br2 uuid; p uuid; p2 uuid; plan uuid; t uuid:=gen_random_uuid(); t2 uuid:=gen_random_uuid(); payload jsonb;
+DECLARE cap int; extra uuid; b uuid:=gen_random_uuid(); u uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); br2 uuid; p uuid; p2 uuid; plan uuid; t uuid:=gen_random_uuid(); t2 uuid:=gen_random_uuid(); payload jsonb;
 BEGIN
- SELECT id INTO STRICT plan FROM public.plans WHERE active AND max_users>=2 AND max_branches>=2 ORDER BY max_branches DESC,id LIMIT 1;
+ SELECT id,max_branches INTO STRICT plan,cap FROM public.plans WHERE active AND max_users>=2 AND max_branches>=2 ORDER BY max_branches DESC,id LIMIT 1;
  INSERT INTO auth.users(id,email,aud,role,email_confirmed_at) VALUES(u,u::text||'@example.test','authenticated','authenticated',now()),(c,c::text||'@example.test','authenticated','authenticated',now());
  INSERT INTO public.businesses(id,name,slug) VALUES(b,'QA audit regression',b::text);
  INSERT INTO public.subscriptions(business_id,plan_id,status,current_period_ends_at) VALUES(b,plan,'active',now()+interval '30 days');
@@ -15,6 +15,17 @@ BEGIN
  PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
  SET LOCAL ROLE authenticated;
  br2:=public.create_branch('QA destination','QA2');
+ IF cap>=3 THEN
+ BEGIN
+ PERFORM public.create_branch('QA duplicate','qa2');
+ RAISE EXCEPTION 'duplicate code accepted' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN ASSERT lower(SQLERRM) LIKE '%código%'; END;
+ END IF;
+ FOR i IN 3..cap LOOP extra:=public.create_branch('QA extra '||i,'EXTRA'||i); END LOOP;
+ BEGIN
+ PERFORM public.create_branch('QA over limit','OVER');
+ RAISE EXCEPTION 'branch cap exceeded' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN ASSERT lower(SQLERRM) LIKE '%límite%'; END;
  p:=(public.create_product('QA product 1','QA-A-'||b,5,15,100,5,br,'piece')->>'product_id')::uuid;
  p2:=(public.create_product('QA product 2','QA-B-'||b,5,15,100,5,br,'piece')->>'product_id')::uuid;
  BEGIN
@@ -26,7 +37,15 @@ BEGIN
  RAISE EXCEPTION 'fraction minimum accepted' USING ERRCODE='XX000';
  EXCEPTION WHEN raise_exception THEN ASSERT SQLERRM LIKE '%enteras%'; END;
  PERFORM public.create_product('QA kg',NULL,5,15,0.5,0.25,br,'kg');
- PERFORM public.set_employee_branches(c,array[br2]);
+ BEGIN
+ PERFORM public.set_employee_branches(c,array[]::uuid[]);
+ RAISE EXCEPTION 'empty assignments accepted' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN ASSERT lower(SQLERRM) LIKE '%al menos%'; END;
+ BEGIN
+ PERFORM public.set_employee_branches(c,array[gen_random_uuid()]);
+ RAISE EXCEPTION 'invalid assignment accepted' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN ASSERT lower(SQLERRM) LIKE '%válidas%'; END;
+ PERFORM public.set_employee_branches(c,array[br2,br2]);
  payload:=jsonb_build_array(jsonb_build_object('product_id',p,'quantity',30),jsonb_build_object('product_id',p2,'quantity',20));
  PERFORM public.send_inventory_transfer(t,br,br2,payload,'QA transfer');
  PERFORM public.send_inventory_transfer(t,br,br2,payload,'QA transfer');
