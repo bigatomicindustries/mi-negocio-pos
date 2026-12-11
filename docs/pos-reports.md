@@ -10,3 +10,5 @@ Acceso para administradores y gerentes, limitado a sucursales asignadas (incluye
 - Las ventas por producto utilizan partidas persistidas; si no concilian con cabeceras históricas, la interfaz muestra diferencia.
 
 Aplicar migración en DEV, correr suite operacional con rollback y revisar interfaz real antes de desplegar a producción. No altera ventas ni inventario.
+
+El desglose financiero se consulta en Reportes y responde a los filtros de fechas y sucursal. Conserva el subtotal bruto antes de descuentos, el total registrado después de descuentos, devoluciones, costos históricos y costos revertidos; también se exporta a CSV. El punto de venta solo muestra el resumen de hoy. Los permisos de Reportes se mantienen.

@@ -241,6 +241,9 @@ BEGIN
     report := public.get_pos_reports(day,day,br);
     ASSERT (report->'summary'->>'net')::numeric=135, 'reports net';
     ASSERT (report->'summary'->>'cost')::numeric=45, 'reports historical cost';
+    ASSERT (report->'summary'->>'sales_before_discounts')::numeric=165, 'report gross before discounts';
+    ASSERT (report->'summary'->>'sales_cost')::numeric=55 AND (report->'summary'->>'returned_cost')::numeric=10, 'report cost split';
+    ASSERT (report->'summary'->>'sales_reconciliation_difference')::numeric=0, 'report historical headers reconcile';
     ASSERT (report->'summary'->>'gross_profit')::numeric=90, 'reports gross profit';
     ASSERT (report->'summary'->>'inventory_value')::numeric=440, 'reports inventory value';
     ASSERT (report->'summary'->>'return_count')::int=1, 'reports returns';
@@ -421,7 +424,7 @@ BEGIN
   -- Separate fixture branch isolates negative day and discounts from all prior assertions.
   DECLARE
     br2 uuid:=gen_random_uuid(); old_sale uuid:=gen_random_uuid(); old_item uuid:=gen_random_uuid();
-    discounted_sale uuid:=gen_random_uuid(); refund_id uuid:=gen_random_uuid(); dash jsonb; global_dash jsonb;
+    discounted_sale uuid:=gen_random_uuid(); refund_id uuid:=gen_random_uuid(); dash jsonb; global_dash jsonb; report_detail jsonb;
     start_today timestamptz:=((now() AT TIME ZONE 'America/Mexico_City')::date)::timestamp AT TIME ZONE 'America/Mexico_City';
   BEGIN
     INSERT INTO public.branches(id,business_id,name,is_main) VALUES(br2,b,'QA finance branch',false);
@@ -452,7 +455,11 @@ BEGIN
     global_dash:=public.get_pos_dashboard(br,true);
     ASSERT (global_dash->>'net_sales')::numeric=(public.get_pos_dashboard(br,false)->>'net_sales')::numeric+10,'all branches net';
     ASSERT (global_dash->>'gross_profit')::numeric=(public.get_pos_dashboard(br,false)->>'gross_profit')::numeric-8,'all branches profit';
-    ASSERT (public.get_pos_reports((start_today AT TIME ZONE 'America/Mexico_City')::date,(start_today AT TIME ZONE 'America/Mexico_City')::date,br2)->'summary'->>'net')::numeric=10,'reports dashboard net agrees';
+    report_detail:=public.get_pos_reports((start_today AT TIME ZONE 'America/Mexico_City')::date,(start_today AT TIME ZONE 'America/Mexico_City')::date,br2)->'summary';
+    ASSERT (report_detail->>'net')::numeric=10,'reports dashboard net agrees';
+    ASSERT (report_detail->>'sales_before_discounts')::numeric=100 AND (report_detail->>'gross_sales')::numeric=90 AND (report_detail->>'discounts')::numeric=10,'report original sales subtotal';
+    ASSERT (report_detail->>'sales_cost')::numeric=40 AND (report_detail->>'returned_cost')::numeric=22 AND (report_detail->>'cost')::numeric=18,'report historical cost breakdown';
+    ASSERT (report_detail->>'sales_reconciliation_difference')::numeric=0,'report header reconciliation';
     RESET ROLE;
   END;
   -- Separate tenant: deliberately insert interleaved sales in non-chronological order.

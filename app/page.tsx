@@ -68,15 +68,6 @@ function FinancialMetric({label,value,money=false,emphasis=false}:{label:string;
   </div>;
 }
 
-function FinancialRow({label,value,subtract=false,total=false}:{label:string;value:number|null|undefined;subtract?:boolean;total?:boolean}){
-  return <div role="group" aria-label={label} className={`flex items-baseline justify-between gap-3 py-2 text-sm ${total?"border-t border-slate-200 font-semibold text-slate-900":"text-slate-600"}`}>
-    <span className="min-w-0">{label}</span>
-    <span className="shrink-0 text-right font-semibold tabular-nums text-slate-900" data-amount-sign={typeof value==="number"?Math.sign(subtract?-value:value):undefined}>
-      {subtract&&typeof value==="number"&&value>0?"−":""}{financialAmount(value)}
-    </span>
-  </div>;
-}
-
 export default function Home() {
 const {
   negocio,
@@ -302,37 +293,6 @@ const [ventaSeleccionada, setVentaSeleccionada] =
             <FinancialMetric label="Ventas de hoy" value={current?.sales_count}/>
             <FinancialMetric label="Ticket promedio" value={current?.average_ticket} money/>
           </div>
-          <details key={scopeKey} className="group mt-3 rounded-2xl border border-slate-200 bg-white" aria-label="Desglose financiero">
-            <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
-              <span className="pos-icon-box flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100"><ActionIcon name="receipt"/></span>
-              <span className="flex-1">Desglose financiero</span>
-              <span className="text-xs font-medium text-slate-500 group-open:hidden">Ver detalle</span>
-              <span className="hidden text-xs font-medium text-slate-500 group-open:inline">Ocultar</span>
-              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180"><path d="m6 9 6 6 6-6"/></svg>
-            </summary>
-            <div className="border-t border-slate-200 px-4 pb-4 pt-3">
-              <div className={`grid gap-4 ${puedeAdministrar?"lg:grid-cols-2":""}`}>
-                <div className="min-w-0">
-                  <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Ventas</h3>
-                  <FinancialRow label="Ventas brutas" value={current?.gross_sales}/>
-                  <FinancialRow label="Descuentos" value={current?.discounts} subtract/>
-                  <FinancialRow label="Ventas después de descuentos" value={current?.sales_after_discounts}/>
-                  <FinancialRow label="Devoluciones" value={current?.refunds} subtract/>
-                  <FinancialRow label="Ventas netas" value={current?.net_sales} total/>
-                  <p className="mt-1 text-xs text-slate-500">{current?.return_count??"—"} devolución(es) de clientes hoy.</p>
-                </div>
-                {puedeAdministrar&&<div className="min-w-0">
-                  <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Costos y utilidad</h3>
-                  <FinancialRow label="Costo de productos vendidos" value={current?.sales_cost}/>
-                  <FinancialRow label="Costo recuperado por devoluciones" value={current?.returned_cost} subtract/>
-                  <FinancialRow label="Costo neto de ventas" value={current?.net_cost} total/>
-                  <FinancialRow label="Utilidad bruta" value={current?.gross_profit} total/>
-                </div>}
-              </div>
-              <p className="mt-3 text-xs leading-relaxed text-slate-500">Las devoluciones se reconocen en la fecha del reembolso. El ticket promedio es antes de devoluciones; la utilidad bruta no descuenta gastos operativos, impuestos ni comisiones. El saldo de caja se calcula por separado.</p>
-            </div>
-          </details>
-          {current&&current.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {formatoDinero(current.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
         </section>
 
         {/* ESTADO GLOBAL E INVENTARIO */}

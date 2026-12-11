@@ -210,7 +210,7 @@ try {
       manualReceipts.set(q.p_operation_id,{q,receipt});
       return route.abort("failed");
     }
-    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({summary:{net:100,tickets:1,refunds:0,gross_sales:100,discounts:0,average_ticket:100,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
       return list([{id:"10000000-0000-4000-8000-000000000007",purchase_id:url.searchParams.get("purchase_id")?.slice(3),product_id:product,name:"QA product",quantity:2,unit_cost:5,subtotal:10}]);
@@ -344,19 +344,11 @@ try {
   assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
   const financial= salePage.getByRole("region",{name:"Indicadores financieros de hoy"});
   const summary=financial.locator(".pos-metrics");
-  const breakdown=financial.locator("details");
+  const breakdown=financial.getByLabel("Desglose financiero",{exact:true});
   assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().top)<await financial.evaluate(el=>el.getBoundingClientRect().top),"Selling comes before analytics");
   await summary.getByRole("group",{name:"Ventas de hoy",exact:true}).getByText("1,205",{exact:true}).waitFor();
   assert.equal(await summary.getByRole("group").count(),4);
-  assert.equal(await breakdown.evaluate(el=>el.open),false);
-  assert.equal(await breakdown.getByText("Ventas brutas",{exact:true}).isVisible(),false);
-  await breakdown.locator("summary").click();
-  assert.equal(await breakdown.evaluate(el=>el.open),true);
-  for(const [label,amount] of [["Ventas brutas","18,100.00"],["Descuentos","25.00"],["Devoluciones","75.00"],["Ventas netas","18,000.00"],["Costo neto de ventas","6,000.00"],["Utilidad bruta","12,000.00"]]){
-    await breakdown.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
-  }
-  await breakdown.locator("summary").click();
-  assert.equal(await breakdown.evaluate(el=>el.open),false);
+  assert.equal(await breakdown.count(),0,"Financial details belong in Reports");
   // All four operation cards share the same width and aligned columns.
   for(const width of [390,640,768,1280]){
     await salePage.setViewportSize({width,height:900});
@@ -379,8 +371,8 @@ try {
   const boxes=await summary.getByRole("group").evaluateAll(els=>els.map(el=>({y:el.getBoundingClientRect().y,height:el.getBoundingClientRect().height})));
   assert.ok(boxes.every(el=>el.y===boxes[0].y&&el.height<150),"Desktop KPIs fit one compact row");
   await salePage.setViewportSize({width:390,height:844});
-  assert.equal(await breakdown.evaluate(el=>el.open),false);
-  console.log("PASS: four compact KPIs and collapsed financial breakdown on desktop/mobile");
+  assert.equal(await breakdown.count(),0);
+  console.log("PASS: four compact dashboard KPIs without financial breakdown on desktop/mobile");
   const recent= salePage.getByRole("region",{name:"Últimas ventas"});
   await recent.getByRole("button").first().waitFor();
   assert.equal(await recent.getByRole("button").count(),2);
@@ -846,6 +838,11 @@ try {
   const reports=await context.newPage();
   await reports.goto(base+"/reportes");
   await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
+  const reportBreakdown=reports.getByRole("region",{name:"Desglose financiero"});
+  for(const [label,amount] of [["Ventas brutas","130.00"],["Descuentos","10.00"],["Ventas después de descuentos","120.00"],["Devoluciones","20.00"],["Ventas netas","100.00"],["Costo de productos vendidos","35.00"],["Costo recuperado por devoluciones","5.00"],["Costo neto de ventas","30.00"],["Utilidad bruta","70.00"]]){
+    await reportBreakdown.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
+  }
+  console.log("PASS: financial breakdown relocated to Reports with exact amounts");
   const downloadPromise=reports.waitForEvent("download");
   await reports.getByRole("button",{name:"Exportar CSV"}).click();
   const download=await downloadPromise;assert.match(download.suggestedFilename(),/^reportes-pos-.*\.csv$/);
