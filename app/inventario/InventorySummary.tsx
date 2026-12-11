@@ -63,7 +63,7 @@ export default function InventorySummary({ totalProductos, piezasInventario, kil
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
-              Stock bajo
+              Productos por reponer
             </p>
 
             <p

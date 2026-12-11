@@ -64,12 +64,14 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210223000_pos_dashboard_net_financials.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261210232249_web_sale_recovery_journal.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211000000_pos_audit_operational_integrity.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211001000_pos_web_manual_movement_idempotency.sql
       - name: Real SQL integration tests
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_purchase_cancellation.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/web_sale_recovery.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_audit_operational_integrity.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_web_manual_movement_idempotency.sql
       - name: Concurrent transactions
         run: bash scripts/test-pos-concurrency.sh
   browser-regression:
@@ -121,3 +123,4 @@ jobs:
           PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
           PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/dev/test_purchase_cancellation.sql
           PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/test/pos_audit_operational_integrity.sql
+          PGSSLMODE=require psql "$POS_DEV_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/test/pos_web_manual_movement_idempotency.sql
