@@ -81,7 +81,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
   const detailRequest=useRef(0);
   const cursor=cursors[cursors.length-1];
   const scopeKey=JSON.stringify([negocio?.id,perfil?.id]);
-  const reconciliationBranch=sucursalesHistorial.find(b=>b.id===sucursalHistorialId&&b.active)&&sucursales.some(b=>b.id===sucursalHistorialId)?sucursalHistorialId:undefined;
+  const reconciliationBranch=!cargandoSucursales&&sucursalHistorialId&&sucursalesHistorial.some(b=>b.id===sucursalHistorialId&&b.active)&&sucursales.some(b=>b.id===sucursalHistorialId)?sucursalHistorialId:undefined;
   const summary=useReconciliationSummary(reconciliationBranch,scopeKey,reconcileRevision);
   function refreshReconciliation(){setReconcileRevision(v=>v+1);setRevision(v=>v+1);}
   function recoverOwnSale(){if(!reconciliationBranch)return;if(sucursalActiva?.id!==reconciliationBranch)cambiarSucursal(reconciliationBranch);router.push("/ventas");}
@@ -179,7 +179,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
 
         <div aria-label="Secciones de historial" className="mb-5 flex gap-5 overflow-x-auto border-b border-slate-200" >
           <button type="button" aria-pressed={tab==="history"} onClick={()=>setTab("history")} className={"flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold "+(tab==="history"?"border-green-600 text-green-700":"border-transparent text-slate-500 hover:text-slate-900")}><ActionIcon name="receipt"/>Ventas registradas</button>
-          <button type="button" aria-pressed={tab==="reconciliation"} onClick={()=>{cerrarDetalle();setTab("reconciliation");}} className={"flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold "+(tab==="reconciliation"?"border-green-600 text-green-700":"border-transparent text-slate-500 hover:text-slate-900")}><ActionIcon name="clipboard-check"/>Conciliación {summary.data&&summary.data.total>0&&<span aria-label={summary.data.total+" pendientes"} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{summary.data.total}</span>}</button>
+          <button type="button" aria-pressed={tab==="reconciliation"} disabled={cargandoSucursales||(!sucursalHistorialId&&loading)} onClick={()=>{cerrarDetalle();setTab("reconciliation");}} className={"flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold disabled:opacity-50 "+(tab==="reconciliation"?"border-green-600 text-green-700":"border-transparent text-slate-500 hover:text-slate-900")}><ActionIcon name="clipboard-check"/>Conciliación {summary.data&&summary.data.total>0&&<span aria-label={summary.data.total+" pendientes"} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{summary.data.total}</span>}</button>
         </div>
         {tab==="reconciliation" ? (reconciliationBranch ? <SaleReconciliationPanel key={scopeKey+reconciliationBranch} branchId={reconciliationBranch} canSupervise={puedeAdministrar} summary={summary} revision={reconcileRevision} onRefresh={refreshReconciliation} onRecoverOwn={recoverOwnSale} formatoDinero={formatoDinero}/> : <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">{cargandoSucursales||!sucursalHistorialId?"Selecciona una sucursal para consultar la conciliación.":"La conciliación solo está disponible para sucursales activas y asignadas a tu usuario."}</div>) : <>
         {loading && (

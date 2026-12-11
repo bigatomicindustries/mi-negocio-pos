@@ -496,7 +496,9 @@ try {
   assert.equal(await reconcilePage.getByRole("region",{name:"Conciliación de ventas"}).count(),0);
   assert.equal(await reconcilePage.getByRole("status",{name:"Venta pendiente propia"}).count(),0);
   await reconcilePage.goto(base+"/historial");
+  await reconcilePage.getByText("QA-V-50",{exact:true}).waitFor({timeout:45000});
   await reconcilePage.getByRole("button",{name:/Conciliación/}).click();
+  await reconcilePage.getByRole("heading",{name:"Conciliación de ventas",exact:true}).waitFor();
   const reconciliation=reconcilePage.getByRole("region",{name:"Conciliación de ventas"});
   assert.equal(await reconciliation.getByLabel("Filtrar cajero").count(),0);
   await reconciliation.getByRole("button",{name:"Filtros",exact:true}).click();
