@@ -49,6 +49,8 @@ export async function POST(request: Request) {
     if (claim.new) {
       try {
         const token = await sellerToken(r.business_id, r.collector_id);
+        const previewReturnUrl =
+          "https://pablbrladwjuczhazsms.supabase.co/functions/v1/checkout-link-return-dev";
         const preference = await provider("/checkout/preferences", token, {
           external_reference: r.id,
           items: [
@@ -64,6 +66,13 @@ export async function POST(request: Request) {
           expires: true,
           expiration_date_from: r.created_at,
           expiration_date_to: r.expires_at,
+          ...(process.env.VERCEL_ENV === "preview" && {
+            back_urls: {
+              success: previewReturnUrl,
+              pending: previewReturnUrl,
+              failure: previewReturnUrl,
+            },
+          }),
           notification_url:
             (process.env.VERCEL_ENV === "preview"
               ? "https://pablbrladwjuczhazsms.supabase.co/functions/v1/checkout-link-webhook-dev"
