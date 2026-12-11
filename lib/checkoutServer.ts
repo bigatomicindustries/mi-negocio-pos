@@ -94,7 +94,38 @@ export async function verifyPayment(id: string, paymentId: string) {
   const token = await sellerToken(r.business_id, r.collector_id);
   let args;
   try {
-    args = await verifiedCheckoutPayment(id, paymentId, r.preference_id, process.env.VERCEL_ENV === "production", path => provider(path, token));
+    const diagnostic = process.env.VERCEL_ENV === "preview" &&
+      process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co" &&
+      r.business_id === "d59fe01d-6c51-45b2-9595-02fb7ea539e4" &&
+      r.collector_id === "3732279320";
+    args = await verifiedCheckoutPayment(id, paymentId, r.preference_id, process.env.VERCEL_ENV === "production", async path => {
+      const data = await provider(path, token);
+      if (diagnostic && path.startsWith("/v1/payments/")) {
+        console.info("MP_RECONCILE_DEV", JSON.stringify({
+          request:id, stage:"payment", id_matches:String(data?.id)===paymentId,
+          live_mode:typeof data?.live_mode==="boolean"?data.live_mode:null,
+          reference_matches:data?.external_reference===id,
+          updated_present:!!data?.date_last_updated,
+          status_present:!!data?.status,
+          status:["approved","pending","rejected","in_process","cancelled","refunded","charged_back","authorized"].includes(data?.status)?data.status:"other",
+          currency_matches:data?.currency_id==="MXN",
+          collector_matches:String(data?.collector_id)===r.collector_id,
+          amount_matches:Number.isFinite(data?.transaction_amount)&&data.transaction_amount===Number(r.amount),
+          amount_numeric:Number.isFinite(data?.transaction_amount),
+          order_present:!!data?.order?.id,
+          order_type: data?.order?.type==="mercadopago"?"mercadopago":null
+        }));
+      }
+      if (diagnostic && path.startsWith("/merchant_orders/")) {
+        console.info("MP_RECONCILE_DEV",JSON.stringify({
+          request:id,stage:"merchant_order",
+          preference_matches:String(data?.preference_id)===r.preference_id,
+          reference_matches:data?.external_reference===id,
+          payment_matches:Array.isArray(data?.payments)&&data.payments.some((p:{id:unknown})=>String(p.id)===paymentId)
+        }));
+      }
+      return data;
+    });
   } catch (e) {
     if (e instanceof LinkError) throw e;
     throw new LinkError(409, "La preferencia o el pago no coinciden.");
