@@ -98,3 +98,16 @@ test("preference window starts safely in the past without extending expiry", asy
   assert.throws(()=>checkoutPreferenceWindow("invalid",expires,now));
   assert.throws(()=>checkoutPreferenceWindow("2026-12-11T20:00:00Z","2026-12-11T20:30:00Z",now));
 });
+
+
+test("direct APP_USR test-seller reconciliation still requires exact mode and order binding", async () => {
+  const {verifiedCheckoutPayment} = await import("../lib/verifiedCheckoutPayment.ts");
+  const payment = {id:9,live_mode:true,external_reference:"request",date_last_updated:"2026-12-11T21:39:00Z",status:"approved",currency_id:"MXN",collector_id:3732279320,transaction_amount:20,order:{id:11}};
+  const order={preference_id:"pref",external_reference:"request",payments:[{id:9}]};
+  const check=(p,o)=>verifiedCheckoutPayment("request","9","pref",true,async path=>path==="/v1/payments/9"?p:o);
+  assert.equal((await check(payment,order)).p_amount,20);
+  await assert.rejects(check({...payment,live_mode:false},order));
+  await assert.rejects(check({...payment,external_reference:"wrong"},order));
+  await assert.rejects(check(payment,{...order,preference_id:"wrong"}));
+  await assert.rejects(check(payment,{...order,payments:[]}));
+});

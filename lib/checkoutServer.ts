@@ -98,7 +98,9 @@ export async function verifyPayment(id: string, paymentId: string) {
       process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co" &&
       r.business_id === "d59fe01d-6c51-45b2-9595-02fb7ea539e4" &&
       r.collector_id === "3732279320";
-    args = await verifiedCheckoutPayment(id, paymentId, r.preference_id, process.env.VERCEL_ENV === "production", async path => {
+    // The isolated demo uses direct APP_USR credentials of an API-verified test seller.
+    // Mercado Pago marks those simulated payments live_mode:true; keep all other checks.
+    args = await verifiedCheckoutPayment(id, paymentId, r.preference_id, process.env.VERCEL_ENV === "production" || diagnostic, async path => {
       const data = await provider(path, token);
       if (diagnostic && path.startsWith("/v1/payments/")) {
         console.info("MP_RECONCILE_DEV", JSON.stringify({

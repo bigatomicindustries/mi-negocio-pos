@@ -43,7 +43,10 @@ Deno.serve(async request => {
     if (String(seller.id)!==testSeller || seller.site_id!=="MLM" || !seller.tags?.includes("test_user")) {
       return new Response(null,{status:409});
     }
-    const args = await verifiedCheckoutPayment(id,payment,record.preference_id,false,readProvider);
+    // The direct APP_USR test-seller flow reports live_mode:true.
+    // Seller identity and signed webhook are checked above; all reconciliation checks remain.
+    const expectedLiveMode = record.business_id === "d59fe01d-6c51-45b2-9595-02fb7ea539e4";
+    const args = await verifiedCheckoutPayment(id,payment,record.preference_id,expectedLiveMode,readProvider);
     const {error:saveError} = await db.rpc("record_checkout_payment",args);
     if (saveError) throw saveError;
     return new Response(null,{status:200});
