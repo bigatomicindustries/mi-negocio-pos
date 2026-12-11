@@ -250,7 +250,7 @@ export default function SaleDetailsDialog({ operation, refreshReturnDetails, ven
 
 <div className="mt-4">
   <OperationRecoveryPanel operation={operation} onResult={refreshReturnDetails} onAcknowledged={refreshReturnDetails}/>
-  {detalleDevolucion.can_create_return && operation.ready && !operation.row ? (
+  {operation.ready && !operation.row && (detalleDevolucion.can_create_return ? (
     <button
       type="button"
       onClick={abrirModalDevolucion}
@@ -265,7 +265,7 @@ export default function SaleDetailsDialog({ operation, refreshReturnDetails, ven
                 Esta venta no tiene productos disponibles para devolución.
               </p>
             </div>
-          )}
+          ))}
         </div>
       </>
     )}

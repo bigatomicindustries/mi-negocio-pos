@@ -24,6 +24,8 @@ const purchaseAttempts=[];const purchaseReceipts=new Map();
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
 const quoteAttempts=[];
 const recoveryJournal=new Map(); let loseSaleResponse=false;
+const durableJournal=new Map();let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
+const extraRecovery=Array.from({length:131},(_,i)=>({operation_id:'qa-pending-'+i,user_id:'qa-other-'+i,cashier:'QA cajero '+i,status:i%2?'committed':'pending',created_at:'2026-12-10T12:00:00Z',total:15,payment_method:'cash',sale_number:'QA-REC-'+i,message:null,own:false,args:null}));
 const catalogRequests=[];let saleStock=2;
 const extraProducts=Array.from({length:55},(_,i)=>({stock:3,minimum_stock:0,product:{id:"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"ZZ extra "+String(i+1).padStart(2,"0"),barcode:String(100000000000+i),sale_price:15,sale_unit:"piece"}}));
 const confirmedSaleId="10000000-0000-4000-8000-000000000091";
@@ -68,7 +70,7 @@ try {
     if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
-    if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
+    if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
     if(path==="/rest/v1/rpc/get_pos_sales_page") {
       const q=req.postDataJSON();
       assert.equal(q.p_limit,50);
@@ -77,7 +79,7 @@ try {
       return send({rows:rows.slice(0,50),has_more:true});
     }
     if(path==="/rest/v1/rpc/get_pos_dashboard") { const q=req.postDataJSON();dashboardRequests.push(q);return send({day:"2026-12-10",timezone:"America/Mexico_City",sales_count:1205,income:18075,gross_sales:18100,discounts:25,sales_after_discounts:18075,refunds:75,return_count:2,net_sales:18000,sales_cost:6025,returned_cost:25,net_cost:6000,average_ticket:15,gross_profit:12000,sales_reconciliation_difference:0,recent_sales:q.p_all?recentGlobal:recentGlobal.filter(s=>s.branch_id===branch),inventory_count:1205,low_stock_count:0,low_stock:[],branch_alerts:[{id:branch,name:"QA branch",cantidad:0},...(q.p_all?[{id:secondBranch,name:"QA second branch",cantidad:0}]:[])],cash:null,cash_sales_count:0,cash_expected:0,branch_cash:[]}); }
-    if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true}]);
+    if(path==="/rest/v1/rpc/get_my_branches") return send([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
     if(path==="/rest/v1/rpc/my_trial_end" || path==="/rest/v1/rpc/claim_trial_welcome") return send(null);
     if(path==="/rest/v1/crm_acceso_negocios") return send({habilitado:true});
     if(path==="/rest/v1/crm_contactos" && req.method()==="HEAD") return route.fulfill({status:200,headers:{...headers,"content-range":"0-0/1"},body:""});
@@ -86,7 +88,7 @@ try {
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
     if(path==="/rest/v1/branch_inventory") {
-      const row={stock:saleStock,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}};
+      const row={stock:transferFixture?transferStock:saleStock,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}};
       if(url.searchParams.get("select")?.includes("minimum_stock") && url.searchParams.get("select")?.includes("sale_unit")){
         const ids=url.searchParams.get("product_id");
         const filter=url.searchParams.get("product.or");
@@ -114,6 +116,49 @@ try {
     if(path==="/rest/v1/rpc/list_recoverable_web_sales") {
       return send([...recoveryJournal.values()].filter(r=>!r.ack).map(r=>({operation_id:r.args.p_client_operation_id,user_id:actor,cashier:"QA admin",status:r.status,created_at:"2026-12-10T12:00:00Z",total:r.args.p_expected_total,payment_method:r.args.p_payment_method,sale_number:r.response?.number??null,message:null,own:true,args:r.args})));
     }
+    if(path==="/rest/v1/rpc/list_recoverable_web_sales_page"){
+      const q=req.postDataJSON();
+      const all=[...recoveryJournal.values()].filter(r=>!r.ack).map(r=>({operation_id:r.args.p_client_operation_id,user_id:actor,cashier:"QA admin",status:r.status,created_at:"2026-12-10T12:00:00Z",total:r.args.p_expected_total,payment_method:r.args.p_payment_method,sale_number:r.response?.number??null,message:null,own:true,args:null})).concat(reconciliationFixture?extraRecovery.filter(r=>!r.ack):[]);
+      const filtered=all.filter(r=>(!q.p_status||r.status===q.p_status)&&(!q.p_search||r.sale_number?.toLowerCase().includes(q.p_search.toLowerCase())||r.operation_id.includes(q.p_search))&&(!q.p_cashier||r.cashier?.toLowerCase().includes(q.p_cashier.toLowerCase()))&&(!q.p_from||r.created_at>=q.p_from)&&(!q.p_to||r.created_at<q.p_to));
+      return send({rows:filtered.slice(q.p_offset,q.p_offset+q.p_limit),total:filtered.length,pending_total:all.length});
+    }
+    if(path==="/rest/v1/rpc/resolve_web_sale_as_supervisor"){
+      const q=req.postDataJSON(),r=extraRecovery.find(r=>r.operation_id===q.p_operation_id);
+      assert.ok(r&&!r.own);assert.ok(q.p_reason.length>=10&&q.p_payment_evidence.length>=10);
+      supervisorRequests.push(q);r.ack=true;return send({status:q.p_action==="reject_unpaid"?"rejected":"committed",acknowledged:true});
+    }
+    if(path==="/rest/v1/rpc/get_pending_pos_operation"){
+      const q=req.postDataJSON();
+      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:"transfer:"+q.p_branch_id;
+      return send([...durableJournal.values()].find(r=>r.scope===scope&&!r.acknowledged_at)??null);
+    }
+    if(path==="/rest/v1/rpc/prepare_pos_operation"){
+      const q=req.postDataJSON();
+      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:"transfer:"+q.p_branch_id;
+      const existing=durableJournal.get(q.p_operation_id);
+      if(existing){assert.deepEqual(existing.args,q.p_args);return send(existing);}
+      assert.ok(![...durableJournal.values()].some(r=>r.scope===scope&&!r.acknowledged_at));
+      const r={scope,kind:q.p_kind,branch_id:q.p_branch_id,operation_id:q.p_operation_id,args:q.p_args,status:"pending",response:null,message:null,acknowledged_at:null};
+      durableJournal.set(r.operation_id,r);return send(r);
+    }
+    if(path==="/rest/v1/rpc/confirm_pos_operation"){
+      const q=req.postDataJSON(),r=durableJournal.get(q.p_operation_id);assert.ok(r);assert.equal(r.branch_id,q.p_branch_id);
+      const a=r.args;
+      if(r.kind==="purchase")purchaseAttempts.push(a);
+      if(r.kind==="transfer")transferAttempts.push(a);
+      if(r.status==="pending"){
+        r.status="committed";
+        if(r.kind==="sale_return"){returnAttempts.push(a);returnedQuantity=1;r.response={total:15};if(loseReturnResponse){loseReturnResponse=false;return route.abort("failed");}}
+        else if(r.kind==="purchase"){
+          r.response={status:"committed",id:"10000000-0000-4000-8000-000000000099",number:a.p_number,client_operation_id:a.p_client_operation_id};
+          purchaseReceipts.set(a.p_client_operation_id,{args:a,receipt:r.response});purchases.push(makePurchase(r.response.id,r.response.number));
+          return send({message:"Simulated lost response",code:"XX000"},503);
+        }else if(r.kind==="transfer"){transferCommits++;transferStock-=a.p_items.reduce((sum,i)=>sum+i.quantity,0);r.response={id:r.operation_id};return route.abort("failed");}
+      }
+      return send(r);
+    }
+    if(path==="/rest/v1/rpc/ack_pos_operation"){const r=durableJournal.get(req.postDataJSON().p_operation_id);assert.ok(r&&r.status!=="pending");r.acknowledged_at=new Date().toISOString();return send(true);}
+    if(transferFixture&&path==="/rest/v1/inventory_transfers")return list([]);
     if(path==="/rest/v1/rpc/prepare_recoverable_web_sale"){
       const q=req.postDataJSON().p_args;
       if(!recoveryJournal.has(q.p_client_operation_id))recoveryJournal.set(q.p_client_operation_id,{args:q,status:"pending"});
@@ -147,6 +192,11 @@ try {
     if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows);
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_summary")return send({count:3,pieces:inventoryRows.reduce((s,p)=>s+p.stock,0),kg:0,value:65,low_stock:inventoryRows.filter(p=>p.stock<=p.minimum_stock).length});
+    if(cashRecoveryFixture&&path==="/rest/v1/cash_sessions"){const exact=url.searchParams.get("id");return send(exact?recoveryCash:recoveryCash?.status==="open"?recoveryCash:null);}
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/open_cash_session"){const q=req.postDataJSON();recoveryCash={id:manualCashId,status:"open",opening_amount:q.p_opening_amount,opened_by:actor,opened_at:"2026-12-10T12:00:00Z",closing_amount:null,closed_at:null};return route.abort("failed");}
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/close_cash_session"){const q=req.postDataJSON();assert.equal(q.p_cash_session_id,recoveryCash.id);recoveryCash={...recoveryCash,status:"closed",closing_amount:q.p_closing_amount,closed_by:actor,closed_at:"2026-12-10T13:00:00Z"};return route.abort("failed");}
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/get_pos_cash_summary")return send({expected:recoveryCash.opening_amount,count:0});
+    if(cashRecoveryFixture&&path==="/rest/v1/rpc/get_cash_movements")return list([]);
     if(manualFixture&&path==="/rest/v1/cash_sessions")return send({id:manualCashId,opened_at:"2026-12-10T12:00:00Z",closed_at:null,opening_amount:1000,status:"open"});
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_cash_summary")return send({expected:1000+cashEntries,entries:cashEntries,count:0});
     if(manualFixture&&path==="/rest/v1/rpc/get_cash_movements")return list([]);
@@ -422,17 +472,57 @@ try {
   await saleReturn.getByRole("button",{name:"Continuar",exact:true}).click();
   const confirmReturn=historyPage.getByRole("dialog",{name:"Revisa antes de continuar",exact:true});
   await confirmReturn.locator("textarea").fill("QA refactor");
-  historyPage.once("dialog",dialog=>dialog.accept());
+  loseReturnResponse=true;
   await confirmReturn.getByRole("button",{name:"Confirmar devolución",exact:true}).click();
   await confirmReturn.waitFor({state:"detached"});
   assert.equal(returnAttempts.length,1);
   assert.equal(returnAttempts[0].p_reason,"QA refactor");
   assert.deepEqual(returnAttempts[0].p_items,[{sale_item_id:confirmedItemId,quantity:1}]);
+  await saleDetail.getByText("Operación registrada correctamente",{exact:true}).waitFor();
+  await historyPage.evaluate(()=>localStorage.clear());await historyPage.reload();
+  await historyPage.getByText("QA-V-50",{exact:true}).click();
+  await saleDetail.getByRole("button",{name:"Entendido, conciliar"}).click();
   await saleDetail.getByText("Esta venta no tiene productos disponibles para devolución.",{exact:true}).waitFor();
+  assert.equal(returnAttempts.length,1,"reload must not register another partial return");
   await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
   await historyPage.close();
-  console.log("PASS: history cursor navigation, sale detail and return confirmation");
+  console.log("PASS: sale return recovery after lost response and deleted browser storage");
+  // Administrative paging and audited supervisor form (SQL tests validate permissions and money).
+  reconciliationFixture=true;
+  const reconcilePage=await context.newPage();await reconcilePage.goto(base+"/ventas");
+  const reconciliation=reconcilePage.getByRole("region",{name:"Conciliación de ventas"});
+  await reconciliation.getByText("1–25 de 131",{exact:true}).waitFor();
+  for(let i=0;i<5;i++)await reconciliation.getByRole("button",{name:"Siguiente",exact:true}).click();
+  await reconciliation.getByText("126–131 de 131",{exact:true}).waitFor();
+  await reconciliation.getByLabel("Buscar folio").fill("QA-REC-130");
+  await reconciliation.getByText("Folio: QA-REC-130",{exact:true}).waitFor();
+  await reconciliation.getByRole("button",{name:"Conciliar como supervisor"}).click();
+  const resolution=reconciliation.getByRole("region",{name:"Conciliación excepcional"});
+  await resolution.getByLabel("Resultado de la verificación").selectOption("reject_unpaid");
+  await resolution.getByLabel("Motivo",{exact:true}).fill("Prueba de conciliación");
+  await resolution.getByLabel(/Evidencia de verificación/).fill("Pago no recibido, caja revisada");
+  assert.equal(await resolution.getByRole("button",{name:"Rechazar sin pago"}).isDisabled(),true);
+  await resolution.getByRole("checkbox").check();await resolution.getByRole("button",{name:"Rechazar sin pago"}).click();
+  await resolution.waitFor({state:"hidden"});assert.equal(supervisorRequests.length,1);
+  await reconcilePage.close();reconciliationFixture=false;
+  console.log("PASS: 131 pending sales, pagination, folio filter and supervisor evidence");
+  // The transfer can be recovered even if the browser loses every local reference.
+  fixtureTier="business-v1";transferFixture=true;
+  const transferPage=await context.newPage();await transferPage.goto(base+"/transferencias");
+  await transferPage.getByRole("button",{name:"+ Nueva transferencia",exact:true}).click();
+  const transferDialog=transferPage.getByRole("dialog",{name:"Nueva transferencia"});
+  await transferDialog.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await transferDialog.locator("select").selectOption(secondBranch);
+  await transferDialog.getByRole("button",{name:"Enviar transferencia",exact:true}).click();
+  await transferDialog.getByText("Operación registrada correctamente",{exact:true}).waitFor();
+  await transferPage.evaluate(()=>localStorage.clear());await transferPage.reload();
+  await transferPage.getByRole("button",{name:"Entendido, conciliar"}).click();
+  await transferPage.getByText("Transferencia enviada correctamente. El inventario quedó en tránsito.",{exact:true}).waitFor();
+  assert.equal(transferCommits,1);assert.equal(transferAttempts.length,1);assert.equal(transferStock,99);
+  await transferPage.close();transferFixture=false;fixtureTier="basic-v1";
+  console.log("PASS: transfer response lost, server recovery and one stock movement");
   const page=await context.newPage();
+  await page.addInitScript(()=>Object.defineProperty(navigator,"locks",{configurable:true,value:undefined}));
   await page.goto(base+"/compras");
   const row1=page.getByRole("button",{name:/QA-CANCEL/});
   await row1.waitFor({timeout:45000});
@@ -479,8 +569,8 @@ try {
   await page.getByRole("button",{name:"Registrar compra",exact:true}).click();
   const pendingPurchase=page.getByRole("region",{name:"Operación de compra pendiente"});
   await pendingPurchase.waitFor();
-  await page.getByText("No se pudo confirmar la operación.",{exact:false}).waitFor();
-  await page.reload();
+  await page.getByText("Resultado incierto.",{exact:false}).waitFor();
+  await page.evaluate(()=>localStorage.clear());await page.reload();
   await pendingPurchase.waitFor({timeout:45000});
   assert.equal(await page.getByRole("button",{name:/Nueva compra/}).first().isDisabled(),true);
   await pendingPurchase.getByRole("button",{name:"Reintentar confirmación"}).click();
@@ -489,7 +579,7 @@ try {
   assert.deepEqual(purchaseAttempts[0],purchaseAttempts[1]);
   assert.equal(purchaseReceipts.size,1);
   await pendingPurchase.waitFor({state:"hidden"});
-  console.log("PASS: lost purchase response, reload and same UUID retry");
+  console.log("PASS: lost purchase response, erased browser storage, same UUID and no Web Locks");
   // Compare actual primary actions, including the budget's dialog save buttons.
   await page.emulateMedia({reducedMotion:"reduce"});
   const budgetPage = await context.newPage();
@@ -671,6 +761,19 @@ try {
   await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor({state:"hidden"});
   assert.equal(cashEntries,25);assert.equal(manualAttempts.length,4);assert.deepEqual(manualAttempts[2],manualAttempts[3]);
   await cashPage.close();
+  cashRecoveryFixture=true;
+  const cashRecoveryPage=await context.newPage();await cashRecoveryPage.goto(base+"/caja");
+  await cashRecoveryPage.getByRole("button",{name:"Abrir caja",exact:true}).click();
+  const openDialog=cashRecoveryPage.getByRole("dialog",{name:"Abrir caja"});
+  await openDialog.locator("#cash-opening").fill("100");await openDialog.getByRole("button",{name:"Abrir caja",exact:true}).click();
+  await cashRecoveryPage.getByText("El servidor confirma una caja abierta con el fondo indicado.",{exact:false}).waitFor();
+  await cashRecoveryPage.getByRole("button",{name:"Cerrar caja",exact:true}).click();
+  const closeDialog=cashRecoveryPage.getByRole("dialog",{name:"Cerrar caja"});
+  await closeDialog.locator("#cash-counted").fill("100");await closeDialog.getByRole("button",{name:"Confirmar cierre",exact:true}).click();
+  await cashRecoveryPage.getByText("El servidor confirma el cierre con el efectivo indicado.",{exact:false}).waitFor();
+  await cashRecoveryPage.getByRole("heading",{name:"Caja cerrada",exact:true}).waitFor();
+  await cashRecoveryPage.close();cashRecoveryFixture=false;
+  console.log("PASS: open and close cash response loss recovered via server readback");
   const reports=await context.newPage();
   await reports.goto(base+"/reportes");
   await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
