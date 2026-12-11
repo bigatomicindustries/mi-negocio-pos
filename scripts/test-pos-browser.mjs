@@ -52,6 +52,9 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
+  let manualFixture=false; let cashEntries=0;const manualReceipts=new Map();const manualAttempts=[];
+  const manualCashId="10000000-0000-4000-8000-000000000077";
+  const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS","content-type":"application/json"};
@@ -142,6 +145,22 @@ try {
       const q=req.postDataJSON();returnAttempts.push(q);returnedQuantity=1;return send({total:15});
     }
     if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows);
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_summary")return send({count:3,pieces:inventoryRows.reduce((s,p)=>s+p.stock,0),kg:0,value:65,low_stock:inventoryRows.filter(p=>p.stock<=p.minimum_stock).length});
+    if(manualFixture&&path==="/rest/v1/cash_sessions")return send({id:manualCashId,opened_at:"2026-12-10T12:00:00Z",closed_at:null,opening_amount:1000,status:"open"});
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_cash_summary")return send({expected:1000+cashEntries,entries:cashEntries,count:0});
+    if(manualFixture&&path==="/rest/v1/rpc/get_cash_movements")return list([]);
+    if(manualFixture&&["/rest/v1/rpc/register_web_inventory_movement","/rest/v1/rpc/register_web_cash_movement"].includes(path)){
+      const q=req.postDataJSON();manualAttempts.push(q);
+      const previous=manualReceipts.get(q.p_operation_id);
+      if(previous){assert.deepEqual(previous.q,q);return send(previous.receipt);}
+      let receipt;
+      if(path.endsWith("inventory_movement")){const p=inventoryRows.find(p=>p.id===q.p_product_id);const before=p.stock;p.stock+=q.p_quantity;receipt={movement_id:"qa-stock-move",operation_id:q.p_operation_id,stock_before:before,stock_after:p.stock};}
+      else {cashEntries+=q.p_amount;receipt={id:"qa-cash-move",reference_id:q.p_operation_id};}
+      manualReceipts.set(q.p_operation_id,{q,receipt});
+      return route.abort("failed");
+    }
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({summary:{net:100,tickets:1,refunds:0,gross_sales:100,discounts:0,average_ticket:100,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
       return list([{id:"10000000-0000-4000-8000-000000000007",purchase_id:url.searchParams.get("purchase_id")?.slice(3),product_id:product,name:"QA product",quantity:2,unit_cost:5,subtotal:10}]);
@@ -620,6 +639,46 @@ try {
   assert.ok(Math.abs(mobileFlow.x-mobileSpending.x)<1);
   console.log("PASS: matching desktop charts, interactive categories and periods in both themes, mobile stacking");
   await budgetPage.close();
+  manualFixture=true;fixtureTier="business-v1";fixtureRole="admin";
+  const inv=await context.newPage();
+  inv.on("dialog",d=>d.accept());
+  await inv.goto(base+"/inventario");
+  await inv.getByRole("heading",{name:"Inventario",exact:true}).waitFor({timeout:45000});
+  await inv.getByText("QA replenishment",{exact:true}).waitFor();
+  await inv.getByRole("button",{name:"Por reponer",exact:true}).click();
+  assert.equal(await inv.getByText("QA sufficient",{exact:true}).count(),0);
+  await inv.getByRole("button",{name:"Agotados",exact:true}).click();
+  assert.equal(await inv.getByText("QA replenishment",{exact:true}).count(),0);
+  await inv.getByRole("button",{name:"Todos",exact:true}).click();
+  await inv.getByRole("row").filter({hasText:"QA replenishment"}).getByRole("button",{name:"Existencias",exact:true}).click();
+  await inv.locator("#cantidad-existencias").fill("1");
+  await inv.getByRole("button",{name:"Registrar movimiento",exact:true}).click();
+  await inv.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor();
+  await inv.reload();
+  await inv.getByRole("button",{name:"Confirmar movimiento pendiente"}).click();
+  await inv.getByText("Movimiento confirmado. Se actualizan las existencias.").waitFor();
+  assert.equal(inventoryRows[0].stock,4);assert.equal(manualAttempts.length,2);assert.deepEqual(manualAttempts[0],manualAttempts[1]);
+  await inv.close();
+  const cashPage=await context.newPage();
+  await cashPage.goto(base+"/caja");
+  await cashPage.getByRole("button",{name:"+ Registrar entrada",exact:true}).click();
+  await cashPage.locator('input[placeholder="0.00"]:visible').fill("25");
+  await cashPage.getByPlaceholder("Ej. Cambio agregado a caja").fill("QA retry");
+  await cashPage.getByRole("button",{name:"Registrar entrada",exact:true}).click();
+  await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor();
+  await cashPage.reload();
+  await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).click();
+  await cashPage.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor({state:"hidden"});
+  assert.equal(cashEntries,25);assert.equal(manualAttempts.length,4);assert.deepEqual(manualAttempts[2],manualAttempts[3]);
+  await cashPage.close();
+  const reports=await context.newPage();
+  await reports.goto(base+"/reportes");
+  await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
+  const downloadPromise=reports.waitForEvent("download");
+  await reports.getByRole("button",{name:"Exportar CSV"}).click();
+  const download=await downloadPromise;assert.match(download.suggestedFilename(),/^reportes-pos-.*\.csv$/);
+  await reports.close();
+  console.log("PASS: inventory alert filters, cash and stock recovery after reload, report CSV download");
   await context.close();
 } finally {
   await browser.close();

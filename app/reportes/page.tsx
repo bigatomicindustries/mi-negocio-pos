@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
+import { downloadCsv,type CsvValue } from "@/lib/report-csv";
 
 type Summary = { net:number; tickets:number; refunds:number; gross_sales:number; discounts:number; average_ticket:number; cost:number; gross_profit:number; profit_after_losses:number; inventory_value:number; average_inventory_value:number; rotation:number|null; losses:number; loss_movements:number; cash_shortages:number; cash_overages:number; return_count:number; line_difference:number };
 type Product = { product_id:string|null; name:string; unit:string; quantity:number; net:number; cost:number; profit:number };
@@ -49,6 +50,21 @@ export default function ReportsPage() {
   const report=result?.key===key?result.data:null;
   const error=result?.key===key?result.error:"";
   const s=report?.summary;
+  function exportar(){
+    if(!report||!s)return;
+    const rows:CsvValue[][]=[["Sección","Concepto","Unidad","Cantidad","Tickets","Ventas netas MXN","Costo MXN","Utilidad MXN","Devoluciones MXN","Importe/valor"]];
+    const add=(section:string,concept:string,value:CsvValue)=>rows.push([section,concept,"",null,null,null,null,null,null,value]);
+    add("Filtros","Desde",from);add("Filtros","Hasta",to);add("Filtros","Sucursal",sucursales.find(b=>b.id===selected)?.name??"Todas las autorizadas");
+    add("Resumen","Ventas netas",s.net);add("Resumen","Ventas antes de devoluciones",s.gross_sales);add("Resumen","Descuentos",s.discounts);add("Resumen","Tickets",s.tickets);add("Resumen","Devoluciones",s.refunds);add("Resumen","Costo neto",s.cost);add("Resumen","Utilidad bruta",s.gross_profit);add("Resumen","Utilidad operativa estimada",s.profit_after_losses);add("Resumen","Inventario actual",s.inventory_value);add("Resumen","Inventario promedio estimado",s.average_inventory_value);add("Resumen","Rotación estimada",s.rotation);add("Resumen","Ticket promedio",s.average_ticket);add("Resumen","Pérdidas estimadas",s.losses);add("Resumen","Faltantes",s.cash_shortages);add("Resumen","Sobrantes",s.cash_overages);
+    for(const d of report.daily)rows.push(["Ventas por día",d.day,"",null,d.tickets,d.net]);
+    for(const h of report.hourly)rows.push(["Ventas por hora (antes de devoluciones)",String(h.hour).padStart(2,"0")+":00","",null,h.tickets,null,null,null,null,h.sales]);
+    for(const [section,products] of [["Productos por ingreso (hasta 100)",report.products],["Productos por cantidad (hasta 100 por unidad)",report.quantity_products],["Rentabilidad por producto (hasta 100)",report.profit_products]] as const)
+      for(const p of products)rows.push([section,p.name,p.unit,p.quantity,null,p.net,p.cost,p.profit]);
+    for(const [section,groups] of [["Empleados",report.employees],["Sucursales",report.branches]] as const)
+      for(const g of groups)rows.push([section,g.name,"",null,g.tickets,g.net,null,null,g.refunds]);
+    for(const [label,value] of [["Ventas en efectivo",report.cash.sales_cash],["Entradas",report.cash.entries],["Salidas",report.cash.exits],["Flujo neto",report.cash.net_cash],["Tarjeta neta registrada",report.cash.card_net],["Transferencia neta registrada",report.cash.transfer_net]] as const)add("Caja y pagos",label,value);
+    downloadCsv("reportes-pos-"+from+"_"+to+".csv",rows.map(row=>Array.from({length:10},(_,i)=>row[i])));
+  }
   const groupRows=(rows:Group[])=>rows.map(r=>[r.name,number(r.tickets),money(r.refunds),money(r.net)]);
   return <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6"><div className="mx-auto max-w-7xl space-y-6">
     <header><h1 className="text-3xl font-semibold text-slate-900">Reportes</h1><p className="mt-2 text-slate-500">Inteligencia comercial · Ventas, rentabilidad, inventario y caja.</p></header>
@@ -58,6 +74,7 @@ export default function ReportsPage() {
       <label className="flex flex-col gap-1 text-sm font-medium">Sucursal<select className="rounded-xl border border-slate-300 p-2" value={selected} onChange={e=>setBranch(e.target.value)}><option value="">Todas las autorizadas</option>{sucursales.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       {sucursalActiva&&<button className="rounded-xl border border-slate-300 px-4 py-2 text-sm" onClick={()=>setBranch(sucursalActiva.id)}>Sucursal actual</button>}
       <button className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" onClick={()=>setRevision(v=>v+1)}>Actualizar</button>
+      <button type="button" disabled={!report} onClick={exportar} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Exportar CSV</button>
     </section>
     <p className="text-xs text-slate-500">Fechas en horario de Ciudad de México. Las devoluciones se contabilizan el día en que se registran.</p>
     {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s?<p role="status" className="p-5 text-slate-500">Cargando reportes…</p>:<>
