@@ -357,6 +357,23 @@ try {
   }
   await breakdown.locator("summary").click();
   assert.equal(await breakdown.evaluate(el=>el.open),false);
+  // All four operation cards share the same width and aligned columns.
+  for(const width of [390,640,768,1280]){
+    await salePage.setViewportSize({width,height:900});
+    const cards=await operational.evaluate(el=>{
+      const nodes=[el.querySelector('[aria-label="Registrar una venta"]'),el.querySelector('[aria-label="Estado de caja de la sucursal activa"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/historial"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/inventario"]')];
+      return nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width};});
+    });
+    assert.ok(cards.every(c=>Math.abs(c.w-cards[0].w)<1),"All operation cards have equal widths at "+width);
+    if(width>=768){
+      assert.ok(Math.abs(cards[0].x-cards[2].x)<1&&Math.abs(cards[1].x-cards[3].x)<1,"Rows align at "+width);
+      assert.ok(Math.abs(cards[0].y-cards[1].y)<1&&Math.abs(cards[2].y-cards[3].y)<1,"Two aligned rows at "+width);
+    }else{
+      assert.ok(cards.every(c=>Math.abs(c.x-cards[0].x)<1)&&cards.every((c,i)=>i===0||c.y>cards[i-1].y),"Cards stack on narrow screens");
+    }
+    assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow at "+width);
+  }
+  console.log("PASS: four equal-width operation cards at mobile, tablet and desktop sizes");
   await salePage.setViewportSize({width:1280,height:900});
   assert.equal(await summary.getByRole("group").count(),4);
   const boxes=await summary.getByRole("group").evaluateAll(els=>els.map(el=>({y:el.getBoundingClientRect().y,height:el.getBoundingClientRect().height})));
