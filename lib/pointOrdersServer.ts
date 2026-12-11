@@ -1,6 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
-import { VIRTUAL_TERMINAL, pointOrderBody, pointEventBody, type PointScenario, type PointOrder } from "./pointOrders";
+import { VIRTUAL_TERMINAL, isSandboxOrderId, pointOrderBody, pointEventBody, type PointScenario, type PointOrder } from "./pointOrders";
 
 export class PointApiError extends Error {
   constructor(public status: number, message?: string) { super(message ?? ("Mercado Pago no confirmó la solicitud (" + status + ").")); }
@@ -35,7 +35,7 @@ export function sandboxReference(token: string, business: string, user: string, 
   return "qa_" + createHmac("sha256", token).update(JSON.stringify(["point-sandbox-v1", business, user, operation])).digest("hex").slice(0, 48);
 }
 function safeOrder(order: ProviderOrder, reference: string): PointOrder {
-  if (!order || !order.id || !/^ORD[A-Z0-9]{26}$/i.test(order.id) ||
+  if (!order || !isSandboxOrderId(order.id) ||
       order.type !== "point" || order.external_reference !== reference ||
       order.config?.point?.terminal_id !== VIRTUAL_TERMINAL || !order.status) throw new PointApiError(404);
   const payment = order.transactions?.payments?.[0];
@@ -46,19 +46,26 @@ export async function createSandboxOrder(token: string, reference: string, amoun
   const order = await pointRequest(token, "", pointOrderBody(amount, reference, VIRTUAL_TERMINAL), reference, true);
   // Never loosen identity or terminal ownership checks based on an unexpected response.
   const checks = {
-    id_format: typeof order?.id === "string" && /^ORD[A-Z0-9]{26}$/i.test(order.id),
+    id_format: isSandboxOrderId(order?.id),
+    id_length: typeof order?.id === "string" ? order.id.length : null,
+    test_prefix: typeof order?.id === "string" && order.id.startsWith("ORDTST"),
+    amount_matches: typeof order?.transactions?.payments?.[0]?.amount === "string" && Number(order.transactions.payments[0].amount) === Number(amount),
     type_matches: order?.type === "point",
     reference_matches: order?.external_reference === reference,
     terminal_matches: order?.config?.point?.terminal_id === VIRTUAL_TERMINAL,
     status_present: typeof order?.status === "string" && !!order.status
   };
   console.info("MP_POINT_SANDBOX_CREATE",JSON.stringify({stage:"provider_success",...checks}));
-  try { return safeOrder(order, reference); }
+  try { const verified = safeOrder(order, reference); if (!checks.amount_matches || order.transactions?.payments?.length !== 1) throw new PointApiError(502); return verified; }
   catch { throw new PointApiError(502,"Mercado Pago respondió, pero la orden no pasó la validación de seguridad. No generes otra orden."); }
 }
 export async function readSandboxOrder(token: string, reference: string, orderId: string) {
-  return safeOrder(await pointRequest(token, "/" + orderId), reference);
+  if (!isSandboxOrderId(orderId)) throw new PointApiError(404);
+  const result = safeOrder(await pointRequest(token, "/" + encodeURIComponent(orderId)), reference);
+  if (result.id !== orderId) throw new PointApiError(404);
+  return result;
 }
 export async function simulateSandboxOrder(token: string, orderId: string, scenario: PointScenario) {
-  await pointRequest(token, "/" + orderId + "/events", pointEventBody(scenario));
+  if (!isSandboxOrderId(orderId)) throw new PointApiError(404);
+  await pointRequest(token, "/" + encodeURIComponent(orderId) + "/events", pointEventBody(scenario));
 }
