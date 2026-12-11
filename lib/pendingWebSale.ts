@@ -1,6 +1,8 @@
 export type PendingWebSale = {
   args: {
     p_client_operation_id: string;
+    p_point?: true;
+    p_terminal_id?: string;
     p_items: {product_id: string; quantity: number}[];
     p_paid_amount: number;
     p_payment_method: "cash" | "card" | "transfer";

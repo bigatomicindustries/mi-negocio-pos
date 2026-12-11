@@ -10,7 +10,7 @@ type ProviderOrder = {
   config?: { point?: { terminal_id?: string } };
   transactions?: { payments?: { id?: string; amount?: string }[] };
 };
-async function pointRequest(token: string, path: string, body?: object, idempotencyKey?: string) {
+export async function pointRequest(token: string, path: string, body?: object, idempotencyKey?: string) {
   const response = await fetch("https://api.mercadopago.com/v1/orders" + path, {
     method: body ? "POST" : "GET",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json",
