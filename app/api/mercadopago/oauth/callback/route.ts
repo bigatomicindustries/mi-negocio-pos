@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { checkoutUrl } from "@/lib/checkoutShare";
 
 export const runtime = "nodejs";
 
@@ -209,6 +210,7 @@ export async function GET(request: NextRequest) {
     // 6. INTERCAMBIAR CODE POR TOKENS
     // =====================================================
 
+    const devControl = process.env.VERCEL_ENV === "preview" && supabaseUrl === "https://pablbrladwjuczhazsms.supabase.co" && clientId === "116986124678127";
     const tokenResponse = await fetch(
       "https://api.mercadopago.com/oauth/token",
       {
@@ -219,7 +221,7 @@ export async function GET(request: NextRequest) {
           Accept: "application/json",
         },
         body: new URLSearchParams({
-          test_token: "false",
+          test_token: devControl ? "true" : "false",
           grant_type: "authorization_code",
           client_id: clientId,
           client_secret: clientSecret,
@@ -237,6 +239,42 @@ export async function GET(request: NextRequest) {
           message?: string;
           error?: string;
         };
+
+    // Temporary test-token experiment: never overwrite an existing merchant connection.
+    if (devControl) {
+      const token = tokenData.access_token;
+      const tokenKind = token?.startsWith("TEST-") ? "TEST" : token?.startsWith("APP_USR-") ? "APP_USR" : "other";
+      console.info("MP_OAUTH_TEST_TOKEN_CONTROL", JSON.stringify({
+        http_status:tokenResponse.status, live_mode:tokenData.live_mode ?? null,
+        token_kind:tokenKind, seller_matches:String(tokenData.user_id)==="3732279320"
+      }));
+      if (!tokenResponse.ok || !token || tokenData.live_mode !== false ||
+          String(tokenData.user_id)!=="3732279320" || !["TEST","APP_USR"].includes(tokenKind))
+        return redirectToIntegrations(request,{mp_connection:"error",reason:"test_token_not_confirmed"});
+      const merchantResponse = await fetch("https://api.mercadopago.com/users/me",{
+        headers:{Authorization:"Bearer "+token},cache:"no-store",signal:AbortSignal.timeout(12000)
+      });
+      if (!merchantResponse.ok) {
+        console.warn("MP_OAUTH_TEST_TOKEN_CONTROL",JSON.stringify({merchant_http_status:merchantResponse.status}));
+        return redirectToIntegrations(request,{mp_connection:"error",reason:"test_seller_lookup_failed"});
+      }
+      const merchant = await merchantResponse.json();
+      if (String(merchant.id)!=="3732279320" || merchant.site_id!=="MLM" || !merchant.tags?.includes("test_user"))
+        return redirectToIntegrations(request,{mp_connection:"error",reason:"test_seller_mismatch"});
+      const prefResponse=await fetch("https://api.mercadopago.com/checkout/preferences",{
+        method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+        body:JSON.stringify({items:[{title:"Prueba Mi Negocio OAuth test_token",quantity:1,currency_id:"MXN",unit_price:20}]}),
+        cache:"no-store",signal:AbortSignal.timeout(15000)
+      });
+      console.info("MP_OAUTH_TEST_TOKEN_CONTROL",JSON.stringify({preference_http_status:prefResponse.status}));
+      if (!prefResponse.ok) return redirectToIntegrations(request,{mp_connection:"error",reason:"test_preference_failed"});
+      const pref=await prefResponse.json();
+      if (!pref.id || String(pref.collector_id)!=="3732279320")
+        return redirectToIntegrations(request,{mp_connection:"error",reason:"test_preference_mismatch"});
+      const url=checkoutUrl(tokenKind==="TEST" ? pref.sandbox_init_point : pref.init_point);
+      console.info("MP_OAUTH_TEST_TOKEN_CONTROL",JSON.stringify({preference_id:pref.id,token_kind:tokenKind,checkout_host:new URL(url).hostname}));
+      return redirectToIntegrations(request,{mp_connection:"test_control",control_url:url});
+    }
 
     if (
       !tokenResponse.ok ||
