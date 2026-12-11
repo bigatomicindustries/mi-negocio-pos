@@ -1,9 +1,9 @@
 import type { PendingWebSale } from "@/lib/pendingWebSale";
 import type { RecoveryRow } from "./sales-recovery-service";
 
-type Props = { pendingSale: PendingWebSale; recovery?: RecoveryRow; procesandoCobro: boolean; onRetry: () => void; formatoDinero: (cantidad: number) => string; onExit?: () => void };
+type Props = { pendingSale: PendingWebSale; recovery?: RecoveryRow; procesandoCobro: boolean; onRetry: () => void; formatoDinero: (cantidad: number) => string; onExit?: () => void; onDismiss?: () => void };
 
-export default function PendingSaleDialog({ pendingSale, recovery, procesandoCobro, onRetry, formatoDinero, onExit }: Props) {
+export default function PendingSaleDialog({ pendingSale, recovery, procesandoCobro, onRetry, formatoDinero, onExit, onDismiss }: Props) {
   return (
           <div role="alertdialog" aria-modal="true" aria-label="Venta por confirmar" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
             <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
@@ -16,6 +16,7 @@ export default function PendingSaleDialog({ pendingSale, recovery, procesandoCob
                 className="mt-4 w-full rounded-xl bg-green-600 px-4 py-3 font-semibold text-white disabled:opacity-50">
                 {procesandoCobro ? "Confirmando…" : recovery?.status === "committed" ? "Recuperar ticket" : recovery?.status === "rejected" ? "Revisar resultado" : "Reintentar confirmación"}
               </button>
+              {onDismiss && <button type="button" disabled={procesandoCobro} onClick={onDismiss} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-medium disabled:opacity-50">Cerrar (conservar pendiente)</button>}
               {onExit && <button type="button" disabled={procesandoCobro} onClick={onExit} className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-3 font-medium disabled:opacity-50">Volver al panel (conservar operación pendiente)</button>}
             </div>
           </div>

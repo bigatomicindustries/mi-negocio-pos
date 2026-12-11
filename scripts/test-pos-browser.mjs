@@ -442,11 +442,13 @@ try {
   salePage.on("dialog",dialog=>dialog.accept());
   await payment.getByRole("button",{name:"Confirmar cobro",exact:true}).click();
   const pendingDialog=salePage.getByRole("alertdialog",{name:"Venta por confirmar"});
+  await salePage.getByRole("status",{name:"Venta pendiente propia"}).getByRole("button",{name:"Recuperar",exact:true}).click();
   await pendingDialog.getByRole("button",{name:"Recuperar ticket"}).waitFor();
   assert.equal(saleAttempts.length,2);
   const recoveryId=saleAttempts.at(-1).p_client_operation_id;
   await salePage.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith("pos:web-sale:"))localStorage.removeItem(k);});
   await salePage.reload();
+  await salePage.getByRole("status",{name:"Venta pendiente propia"}).getByRole("button",{name:"Recuperar",exact:true}).click();
   await pendingDialog.getByRole("button",{name:"Recuperar ticket"}).click();
   await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
   assert.equal(saleAttempts.length,2,"server recovery must not execute a second sale");
@@ -490,7 +492,18 @@ try {
   // Administrative paging and audited supervisor form (SQL tests validate permissions and money).
   reconciliationFixture=true;
   const reconcilePage=await context.newPage();await reconcilePage.goto(base+"/ventas");
+  await reconcilePage.getByRole("heading",{name:"Nueva venta",exact:true}).waitFor();
+  assert.equal(await reconcilePage.getByRole("region",{name:"Conciliación de ventas"}).count(),0);
+  assert.equal(await reconcilePage.getByRole("status",{name:"Venta pendiente propia"}).count(),0);
+  await reconcilePage.goto(base+"/historial");
+  await reconcilePage.getByText("QA-V-50",{exact:true}).waitFor({timeout:45000});
+  await reconcilePage.getByRole("button",{name:/Conciliación/}).click();
+  await reconcilePage.getByRole("heading",{name:"Conciliación de ventas",exact:true}).waitFor();
   const reconciliation=reconcilePage.getByRole("region",{name:"Conciliación de ventas"});
+  assert.equal(await reconciliation.getByLabel("Filtrar cajero").count(),0);
+  await reconciliation.getByRole("button",{name:"Filtros",exact:true}).click();
+  await reconciliation.getByLabel("Filtrar cajero").waitFor();
+  await reconciliation.getByRole("button",{name:"Filtros",exact:true}).click();
   await reconciliation.getByText("1–25 de 131",{exact:true}).waitFor();
   for(let i=0;i<5;i++)await reconciliation.getByRole("button",{name:"Siguiente",exact:true}).click();
   await reconciliation.getByText("126–131 de 131",{exact:true}).waitFor();
@@ -504,6 +517,12 @@ try {
   assert.equal(await resolution.getByRole("button",{name:"Rechazar sin pago"}).isDisabled(),true);
   await resolution.getByRole("checkbox").check();await resolution.getByRole("button",{name:"Rechazar sin pago"}).click();
   await resolution.waitFor({state:"hidden"});assert.equal(supervisorRequests.length,1);
+  await reconcilePage.getByRole("button",{name:"Ventas registradas",exact:true}).click();
+  await reconcilePage.getByText("QA-V-50",{exact:true}).waitFor();
+  await reconcilePage.setViewportSize({width:390,height:844});
+  await reconcilePage.getByRole("button",{name:/Conciliación/}).click();
+  await reconciliation.getByLabel("Buscar folio").waitFor();
+  assert.ok(await reconcilePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"mobile reconciliation must not overflow");
   await reconcilePage.close();reconciliationFixture=false;
   console.log("PASS: 131 pending sales, pagination, folio filter and supervisor evidence");
   // The transfer can be recovered even if the browser loses every local reference.

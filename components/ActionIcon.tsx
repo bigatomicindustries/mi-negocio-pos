@@ -58,6 +58,9 @@ const icons = {
     <path d="M10.268 21a2 2 0 0 0 3.464 0" />
     <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />
   </>,
+  "clipboard-check": <><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="m9 14 2 2 4-4"/></>,
+  "sliders-horizontal": <><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="17" r="2" fill="currentColor"/></>,
+  "search": <><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></>,
   "arrow-up-right": <>
     <path d="M7 7h10v10" />
     <path d="M7 17 17 7" />
