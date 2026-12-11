@@ -83,3 +83,18 @@ test("preference timestamps use milliseconds and explicit UTC offset", async () 
   assert.equal(checkoutPreferenceDate("2026-12-11T12:51:14.649-06:00"), "2026-12-11T18:51:14.649+00:00");
   assert.throws(() => checkoutPreferenceDate("invalid"));
 });
+
+
+test("preference window starts safely in the past without extending expiry", async () => {
+  const {checkoutPreferenceWindow} = await import("../lib/checkoutPreferenceDate.ts");
+  const now = Date.parse("2026-12-11T20:40:00.000Z");
+  const expires = "2026-12-12T20:40:00.000Z";
+  for (const created of ["2026-12-11T20:39:59.000Z","2026-12-11T20:40:01.000Z"]) {
+    const w = checkoutPreferenceWindow(created, expires, now);
+    assert.equal(w.expires,true);
+    assert.ok(Date.parse(w.expiration_date_from) <= now-60000);
+    assert.equal(Date.parse(w.expiration_date_to),Date.parse(expires));
+  }
+  assert.throws(()=>checkoutPreferenceWindow("invalid",expires,now));
+  assert.throws(()=>checkoutPreferenceWindow("2026-12-11T20:00:00Z","2026-12-11T20:30:00Z",now));
+});

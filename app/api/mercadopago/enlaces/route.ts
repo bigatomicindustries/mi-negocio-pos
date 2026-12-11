@@ -9,7 +9,7 @@ import {
   verifyPayment,
 } from "@/lib/checkoutServer";
 import { checkoutUrl } from "@/lib/checkoutShare";
-import { checkoutPreferenceDate } from "@/lib/checkoutPreferenceDate";
+import { checkoutPreferenceDate, checkoutPreferenceWindow } from "@/lib/checkoutPreferenceDate";
 import { LinkError, uuid } from "@/lib/pointLinkServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
@@ -64,9 +64,7 @@ export async function POST(request: Request) {
             },
           ],
           // No marketplace commission is collected by Mi Negocio.
-          expires: true,
-          expiration_date_from: checkoutPreferenceDate(r.created_at),
-          expiration_date_to: checkoutPreferenceDate(r.expires_at),
+          ...checkoutPreferenceWindow(r.created_at, r.expires_at),
           ...(process.env.VERCEL_ENV === "preview" && {
             back_urls: {
               success: previewReturnUrl,
@@ -89,6 +87,7 @@ export async function POST(request: Request) {
           preference.external_reference !== r.id
         )
           throw new Error();
+        if (process.env.VERCEL_ENV === "preview") console.info("MP_CHECKOUT_CREATED", JSON.stringify({request:r.id,preference_id:preference.id,application_matches:String(preference.client_id)===process.env.MERCADOPAGO_CLIENT_ID}));
         const saved = await supabaseAdmin
           .from("pos_payment_requests")
           .update({
@@ -120,20 +119,8 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const { id, oauthControl } = await request.json();
+    const { id } = await request.json();
     const r = await authorizedRequest(request, id);
-    if (oauthControl === true) {
-      // Temporary diagnostic. Fail closed outside the dedicated DEV database and test seller.
-      if (process.env.VERCEL_ENV !== "preview" ||
-          process.env.NEXT_PUBLIC_SUPABASE_URL !== "https://pablbrladwjuczhazsms.supabase.co" ||
-          r.collector_id !== "3732279320") throw new LinkError(404, "Prueba no disponible.");
-      const { data: {user} } = await checkoutUser(request).auth.getUser();
-      if (!user) throw new LinkError(401, "Inicia sesión nuevamente.");
-      const { data: profile, error } = await supabaseAdmin.from("profiles")
-        .select("role,active,business_id").eq("id",user.id).maybeSingle();
-      if (error || !profile?.active || profile.role !== "admin" || profile.business_id !== r.business_id)
-        throw new LinkError(403, "Solo el administrador del negocio puede ejecutar esta prueba.");
-    }
     const claimed = await supabaseAdmin
       .from("pos_payment_requests")
       .update({ last_checked_at: new Date().toISOString() })
@@ -150,45 +137,6 @@ export async function PATCH(request: Request) {
         "Espera unos segundos antes de consultar nuevamente.",
       );
     const token = await sellerToken(r.business_id, r.collector_id);
-    if (oauthControl === true) {
-      // Cumulative controls: each adds one group of fields to the known-good request.
-      // Synthetic references deliberately cannot settle a POS sale. Do not pay these links.
-      const reference = crypto.randomUUID();
-      const base = {
-        external_reference: reference,
-        items: [{id:reference,title:(r.snapshot.business + " · " + r.concept).slice(0,240),
-          quantity:1,currency_id:"MXN",unit_price:20}]
-      };
-      const now = Date.now();
-      const dates = {
-        expires:true,
-        expiration_date_from:checkoutPreferenceDate(new Date(now-1000).toISOString()),
-        expiration_date_to:checkoutPreferenceDate(new Date(now+86400000).toISOString())
-      };
-      const returnUrl = "https://pablbrladwjuczhazsms.supabase.co/functions/v1/checkout-link-return-dev";
-      const returns = {back_urls:{success:returnUrl,pending:returnUrl,failure:returnUrl}};
-      const notifications = {notification_url:"https://pablbrladwjuczhazsms.supabase.co/functions/v1/checkout-link-webhook-dev?source_news=webhooks&request="+reference};
-      const variants = [
-        {label:"A · Producto y referencia",payload:base},
-        {label:"B · A + vigencia",payload:{...base,...dates}},
-        {label:"C · B + URLs de retorno",payload:{...base,...dates,...returns}},
-        {label:"D · C + webhook",payload:{...base,...dates,...returns,...notifications}}
-      ];
-      const results = await Promise.all(variants.map(async variant => {
-        try {
-          const pref = await provider("/checkout/preferences",token,variant.payload);
-          if (!pref.id || String(pref.collector_id)!==r.collector_id || pref.external_reference!==reference)
-            throw new Error("Mismatch");
-          const url=checkoutUrl(pref.init_point);
-          console.info("MP_OAUTH_FIELD_CONTROL",JSON.stringify({label:variant.label,preference_id:pref.id,application_matches:String(pref.client_id)===process.env.MERCADOPAGO_CLIENT_ID}));
-          return {label:variant.label,url};
-        } catch {
-          console.warn("MP_OAUTH_FIELD_CONTROL",JSON.stringify({label:variant.label,creation_failed:true}));
-          return {label:variant.label,url:null};
-        }
-      }));
-      return Response.json({variants:results},{headers:{"Cache-Control":"no-store"}});
-    }
     // DEV-only diagnostic; never log provider tokens, payer data, or full checkout URLs.
     if (process.env.VERCEL_ENV === "preview" && r.preference_id) {
       try {
@@ -211,7 +159,7 @@ export async function PATCH(request: Request) {
           item_total_matches: Array.isArray(pref.items) && pref.items.reduce((sum: number, item: {quantity:number;unit_price:number}) => sum + Number(item.quantity) * Number(item.unit_price), 0) === Number(r.amount),
           currency_matches: Array.isArray(pref.items) && pref.items.every((item: {currency_id:string}) => item.currency_id === "MXN"),
           init_url_matches: (() => { try { return checkoutUrl(pref.init_point) === r.checkout_url; } catch { return false; } })(),
-          start_matches: Date.parse(pref.expiration_date_from) === Date.parse(r.created_at),
+          start_is_past: Date.parse(pref.expiration_date_from) < Date.now(),
           end_matches: Date.parse(pref.expiration_date_to) === Date.parse(r.expires_at),
           init_host: host(pref.init_point),
           sandbox_host: host(pref.sandbox_init_point),
