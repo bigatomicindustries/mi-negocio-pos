@@ -10,6 +10,7 @@ import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import {paymentLabels,type PaymentParts} from "@/lib/mixedPayments";
+import type {ManualPaymentMeta} from "@/lib/manualPayments";
 
 import type { Product, CartItem, PaymentSettings } from "./types";
 import { findCatalogBarcode } from "./sales-inventory-service";
@@ -309,7 +310,7 @@ function cerrarVentaCompletada() {
   setErrorTransferencia("");
 }
 
-async function cobrarVenta(retry = false, mixedParts?: PaymentParts) {
+async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta?:ManualPaymentMeta) {
   if (!retry && invalidQuantity) { alert("Corrige las cantidades inválidas del carrito antes de cobrar."); return; }
   if(!retry&&metodoPago==='mixed'&&!mixedParts)return;
   if (!retry && metodoPago === "payment_link") return;
@@ -349,6 +350,7 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts) {
           p_paid_amount: metodoPago === "cash" ? efectivo : total,
           p_payment_method: metodoPago === "point" || metodoPago === "payment_link" ? "card" : metodoPago,
           ...(metodoPago === "mixed" && {p_payments:mixedParts}),
+          ...(paymentMeta&&Object.keys(paymentMeta).length>0&&{p_manual_payment_meta:paymentMeta}),
           ...(metodoPago === "point" && {p_point: true as const, p_terminal_id: pointTerminal ?? ""}),
           p_branch_id: branchId,
           p_expected_total: total,

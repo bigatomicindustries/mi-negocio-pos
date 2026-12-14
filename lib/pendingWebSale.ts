@@ -1,4 +1,5 @@
 import type {PaymentParts} from "./mixedPayments";
+import type {ManualPaymentMeta} from "./manualPayments";
 export type PendingWebSale = {
   args: {
     p_client_operation_id: string;
@@ -8,6 +9,7 @@ export type PendingWebSale = {
     p_paid_amount: number;
     p_payment_method: "cash" | "card" | "transfer" | "mixed";
     p_payments?: PaymentParts;
+    p_manual_payment_meta?: ManualPaymentMeta;
     p_branch_id: string;
     p_expected_total: number;
     p_manual_kind: "percent" | "fixed" | null;
