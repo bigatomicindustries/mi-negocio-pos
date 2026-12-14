@@ -2,6 +2,7 @@
 import {useEffect,useState} from "react";
 import {supabase} from "@/lib/supabase";
 import PointSandbox from "../integraciones/PointSandbox";
+import PointQaSale from "./PointQaSale";
 import CheckoutPanel from "./CheckoutPanel";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
@@ -154,6 +155,10 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   <strong>Terminal Mercado Pago</strong><span className="block text-xs">Point · {pointTerminal}</span>
 </button>}
 {qaAvailable && puedeAdministrar && <button type="button" disabled={!quoteReady || procesandoCobro || !pendingReady || !!pendingSale || total<1 || total>10000 || !cart.length} onClick={()=>setQaCheckout({amount:total.toFixed(2),concept})} className="mt-2 w-full rounded-xl border border-amber-400 p-3 text-left disabled:opacity-40"><strong>Terminal Point · PRUEBA</strong><span className="block text-xs">Sandbox oficial · sin registrar venta ni mover inventario</span></button>}
+{qaAvailable && puedeAdministrar && quoteReady && pendingReady && !procesandoCobro && !pendingSale &&
+  branchId==="eb45f107-9a13-4de0-8f5a-355e8d924c61" && cart.length===1 &&
+  cart[0].id==="364d9d39-58e4-424c-94ca-7e50be441034" && cart[0].quantity===1 && total===20 && discount===0 &&
+  <PointQaSale branch={branchId} product={cart[0].id} />}
 <button type="button" aria-pressed={metodoPago==="payment_link"} disabled={procesandoCobro} className={`mt-2 w-full rounded-xl border p-3 text-left font-semibold ${metodoPago==="payment_link"?"border-green-600 bg-green-50":"border-slate-200"}`} onClick={()=>setMetodoPago("payment_link")}>Enlace de pago</button>
 {metodoPago === "cash" && (
   <>
