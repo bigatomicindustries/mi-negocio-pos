@@ -29,10 +29,13 @@ async function pointBatch(now:string) {
     } catch { console.warn("MP_POINT_RETRY",{id,count}); }
     if (!claim.data.order_id || count>=maxAttempts) {
       const reason=claim.data.order_id?"retries_exhausted":"unknown_dispatch";
-      const {error}=await points().update({review_reason:reason}).eq("operation_id",id)
-        .is("reconciled_at",null).is("review_reason",null);
+      const review=points().update({review_reason:reason}).eq("operation_id",id)
+        .eq("check_count",count).is("reconciled_at",null).is("review_reason",null);
+      // A late webhook may have attached the ID since we claimed the row.
+      if (!claim.data.order_id) review.is("order_id",null);
+      const {data:flagged,error}=await review.select("operation_id").maybeSingle();
       if (error) throw new Error("point_review");
-      console.error("MP_POINT_REVIEW",{id,reason});
+      if (flagged) console.error("MP_POINT_REVIEW",{id,reason});
     }
   }));
 }
