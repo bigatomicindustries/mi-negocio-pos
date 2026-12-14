@@ -79,7 +79,7 @@ export default function ReportsPage() {
     <section className={panel+" flex flex-wrap items-end gap-4"}>
       <label className="flex flex-col gap-1 text-sm font-medium">Desde<input className="rounded-xl border border-slate-300 p-2" type="date" value={from} max={to||today()} onChange={e=>setFrom(e.target.value)}/></label>
       <label className="flex flex-col gap-1 text-sm font-medium">Hasta<input className="rounded-xl border border-slate-300 p-2" type="date" value={to} min={from} max={today()} onChange={e=>setTo(e.target.value)}/></label>
-      <label className="flex flex-col gap-1 text-sm font-medium">Sucursal<select className="rounded-xl border border-slate-300 p-2" value={selected} onChange={e=>setBranch(e.target.value)}><option value="">Todas las autorizadas</option>{sucursales.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+      <label className="flex flex-col gap-1 text-sm font-medium">Sucursal<select aria-label="Sucursal" className="rounded-xl border border-slate-300 p-2" value={selected} onChange={e=>setBranch(e.target.value)}><option value="">Todas las autorizadas</option>{sucursales.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
       {sucursalActiva&&<button className="rounded-xl border border-slate-300 px-4 py-2 text-sm" onClick={()=>setBranch(sucursalActiva.id)}>Sucursal actual</button>}
       <button className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white" onClick={()=>setRevision(v=>v+1)}>Actualizar</button>
       <button type="button" disabled={!report} onClick={exportar} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Exportar CSV</button>
