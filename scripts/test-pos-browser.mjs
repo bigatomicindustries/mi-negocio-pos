@@ -70,6 +70,8 @@ try {
     if(path==="/auth/v1/user") return send(user);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
     const list = rows => send(offset>0?[]:rows);
+    if(path==="/rest/v1/rpc/checkout_point_terminal") return send(null);
+    if(path==="/rest/v1/rpc/list_checkout_creation_recovery") return send([]);
     if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:fixtureRole,active:true,business_id:business});
     if(path==="/rest/v1/businesses") return send({id:business,name:"QA business",slug:"qa",active:true});
     if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
@@ -504,6 +506,8 @@ try {
   await pagination.getByRole("button",{name:"Anterior"}).click();
   await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
   const searchCatalog=salePage.getByRole("textbox",{name:"Buscar por nombre o código de barras"});
+  await salePage.keyboard.press("F2");
+  assert.ok(await searchCatalog.evaluate(el => document.activeElement === el));
   await searchCatalog.fill("ZZ extra 55");
   await salePage.getByText("1 productos en esta página",{exact:true}).waitFor();
   assert.ok(await salePage.getByText("ZZ extra 55",{exact:true}).isVisible());
@@ -550,7 +554,23 @@ try {
   await salePage.setViewportSize({width:1280,height:900});
   await payButton.click();
   console.log("PASS: Point sandbox receipt, same order, three widths and no sale using synthetic responses");
-  await payment.getByPlaceholder("0.00").fill("20");
+  await payment.getByLabel("Efectivo recibido").fill("20");
+  await salePage.keyboard.press("Escape");
+  assert.ok(await payment.isVisible(),"Escape must preserve an edited payment");
+  for (const width of [375,768,1366,1920]) {
+    await salePage.setViewportSize({width,height:812});
+    assert.ok(await payment.evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.top >= -1 && r.bottom <= innerHeight+1 && el.scrollWidth <= el.clientWidth+1;
+    }), "Payment fits viewport "+width);
+  }
+  await salePage.setViewportSize({width:1280,height:900});
+  await payment.getByRole("button",{name:"Cancelar",exact:true}).focus();
+  await salePage.keyboard.press("Tab");
+  assert.ok(await payment.evaluate(el => el.contains(document.activeElement) || document.activeElement === document.body));
+  await salePage.keyboard.press("Tab");
+  assert.ok(await payment.evaluate(el => el.contains(document.activeElement)));
+  console.log("PASS: keyboard search, payment focus, dirty dismissal and responsive dialog");
   const confirmQuoteButton=payment.getByRole("button",{name:"Confirmar cobro",exact:true});
   const manualDiscount=payment.getByRole("spinbutton",{name:"Descuento manual",exact:true});
   const quoteBeforeBurst=quoteAttempts.length;

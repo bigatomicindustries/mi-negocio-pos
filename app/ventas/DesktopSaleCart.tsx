@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "../components/ui";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import CartQuantityInput from "./CartQuantityInput";
@@ -10,7 +11,7 @@ type Props = Pick<SalesController, "cart" | "invalidQuantity" | "cambiarCantidad
 export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidadKg, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, total, discount, totalProductos, abrirCobro, formatoDinero }: Props) {
   return (
           <aside className="hidden lg:block">
-            <div className="rounded-2xl border border-slate-100 bg-white shadow-sm lg:sticky lg:top-8">
+            <div className="rounded-2xl border border-slate-100 bg-white shadow-sm lg:sticky lg:top-20">
 
               {/* HEADER CARRITO */}
 
@@ -21,7 +22,7 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                     Carrito
                   </h2>
 
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-(--ui-muted)">
                     {totalProductos === 1
                       ? "1 producto"
                       : `${totalProductos} productos`}
@@ -31,7 +32,7 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                 {cart.length > 0 && (
                   <button
                     onClick={vaciarCarrito}
-                    className="text-sm font-medium text-red-600 hover:text-red-700"
+                    className="min-h-11 text-sm font-medium text-(--ui-error)"
                   >
                     Vaciar
                   </button>
@@ -51,7 +52,7 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                     Tu carrito está vacío
                   </p>
 
-                  <p className="mt-1 text-sm text-slate-500">
+                  <p className="mt-1 text-sm text-(--ui-muted)">
                     Agrega productos para comenzar
                   </p>
                 </div>
@@ -70,11 +71,11 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                         <div className="flex justify-between gap-4">
 
                           <div>
-                            <h3 className="font-semibold">
+                            <h3 className="wrap-anywhere font-semibold">
                               {item.name}
                             </h3>
 
-<p className="mt-1 text-sm text-slate-500">
+<p className="mt-1 text-sm text-(--ui-muted)">
   {formatoDinero(Number(item.sale_price))}{" "}
   {item.sale_unit === "kg" ? "por kg" : "por pieza"}
 </p>
@@ -84,22 +85,23 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                             onClick={() =>
                               eliminarProducto(item.id)
                             }
-                            className="h-fit text-sm text-red-500 hover:text-red-700"
+                            aria-label={`Eliminar ${item.name} del carrito`} className="min-h-11 text-sm font-semibold text-(--ui-error)"
                           >
                             Eliminar
                           </button>
                         </div>
 
-                        <div className="mt-4 flex items-center justify-between">
+                        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
 
                           {/* CONTADOR */}
 
 <div className="flex items-center rounded-xl border border-slate-200">
   <button
     type="button"
+    aria-label={`Disminuir cantidad de ${item.name}`}
     onClick={() => disminuirCantidad(item.id)}
     disabled={item.quantityDraft!==undefined && !!quantityError(item)}
-    className="px-4 py-2 text-lg"
+    className="min-h-11 min-w-11 px-3 py-2 text-lg"
   >
     −
   </button>
@@ -108,9 +110,10 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
 
   <button
     type="button"
+    aria-label={`Aumentar cantidad de ${item.name}`}
     onClick={() => aumentarCantidad(item.id)}
     disabled={item.quantity >= item.stock || (item.quantityDraft!==undefined && !!quantityError(item))}
-    className="px-4 py-2 text-lg disabled:text-slate-300"
+    className="min-h-11 min-w-11 px-3 py-2 text-lg disabled:text-slate-300"
   >
     +
   </button>
@@ -138,7 +141,7 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                   <div className="border-t border-slate-100 p-6">
 
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-500">
+                      <span className="text-(--ui-muted)">
                         Productos
                       </span>
 
@@ -148,25 +151,25 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                     </div>
 
                     {invalidQuantity?<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">Corrige las cantidades inválidas para calcular el total y habilitar el cobro.</p>:<PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />}
-                    <div className="mt-4 flex items-center justify-between">
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-lg font-bold">
                         Total
                       </span>
 
-                      <span className="text-2xl font-bold">
+                      <span aria-live="polite" className="wrap-anywhere text-2xl font-bold text-(--ui-success)">
                         {invalidQuantity?"—":formatoDinero(total)}
                       </span>
                     </div>
 
                     {/* COBRAR */}
 
-<button
+<Button
   onClick={abrirCobro}
   disabled={invalidQuantity || !quoteReady}
-  className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:opacity-50"
+  className="mt-4 w-full min-h-14"
 >
   Cobrar {invalidQuantity?"—":formatoDinero(total)}
-</button>
+</Button>
 
 <p className="mt-3 text-center text-xs text-slate-400">
   La venta se registrará y actualizará el inventario
