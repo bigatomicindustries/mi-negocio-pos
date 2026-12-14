@@ -12,3 +12,7 @@ Acceso para administradores y gerentes, limitado a sucursales asignadas (incluye
 Aplicar migración en DEV, correr suite operacional con rollback y revisar interfaz real antes de desplegar a producción. No altera ventas ni inventario.
 
 El desglose financiero se consulta en Reportes y responde a los filtros de fechas y sucursal. Conserva el subtotal bruto antes de descuentos, el total registrado después de descuentos, devoluciones, costos históricos y costos revertidos; también se exporta a CSV. El punto de venta solo muestra el resumen de hoy. Los permisos de Reportes se mantienen.
+
+## POS-009: estado de resultados gerencial estimado
+
+El nuevo registro financiero en Reportes permite clasificar movimientos manuales de caja sin referencia o capturar gastos e ingresos independientes. No crea movimientos de caja, inventario ni ventas. Las compras, devoluciones y comisiones POS-008 no se vuelven a registrar como gasto. Los registros se anulan con motivo y auditoría, sin eliminación. Los impuestos indirectos incluidos en ventas se ajustan manualmente antes del margen bruto, los impuestos operativos no recuperables se registran como gasto y el ISR registrado se descuenta después del resultado antes de impuestos. Comisiones bancarias manuales por fecha de liquidación, comisiones externas por fecha capturada. El reporte es provisional, no sustituye contabilidad ni declaraciones fiscales. No calcula IVA/ISR ni incorpora automáticamente comisiones Point/Checkout Pro. El costo histórico del POS no se revaloriza fiscalmente.
