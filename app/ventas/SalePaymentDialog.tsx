@@ -5,6 +5,7 @@ import PointSandbox from "../integraciones/PointSandbox";
 import PointQaSale from "./PointQaSale";
 import CheckoutPanel from "./CheckoutPanel";
 import {paymentMethods,paymentLabels,parseMixedPayments} from "@/lib/mixedPayments";
+import {manualMethods,manualMeta,manualLabels,type ManualPaymentMeta} from "@/lib/manualPayments";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import type { SalesController } from "./useSalesController";
@@ -15,6 +16,8 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   const [linkBusy,setLinkBusy]=useState(false);
   const [mixed,setMixed]=useState({cash:"",card:"",transfer:""});
   const [mixedConfirmed,setMixedConfirmed]=useState(false);
+  const [paymentMeta,setPaymentMeta]=useState<ManualPaymentMeta>({});
+  useEffect(()=>{if(!mostrarPago)setPaymentMeta({});},[mostrarPago]);
   useEffect(()=>{if(!mostrarPago){setMixed({cash:"",card:"",transfer:""});setMixedConfirmed(false);}},[mostrarPago]);
   useEffect(()=>{setMixedConfirmed(false);},[total,metodoPago]);
   const mixedParts=parseMixedPayments(mixed,total,!!paymentSettings?.transfer_enabled);
@@ -336,6 +339,14 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   </div>
 )}
 
+      {manualMethods(metodoPago,mixedParts).length>0&&<section className="mt-4 space-y-3 rounded-xl border border-slate-200 p-3">
+        <p className="font-semibold">Datos de pago manual</p>
+        <p className="text-xs text-slate-500">La venta se registra ahora; el depósito bancario queda pendiente de conciliación. No incluyas números completos de tarjeta, CVV ni datos bancarios sensibles.</p>
+        {manualMethods(metodoPago,mixedParts).map(m=><div key={m} className="space-y-2">
+          <label className="block text-sm">Referencia {manualLabels[m]} (opcional al vender)<input maxLength={160} value={paymentMeta[m]?.reference??""} onChange={e=>setPaymentMeta(v=>({...v,[m]:{reference:e.target.value,evidence:v[m]?.evidence??""}}))} className="mt-1 w-full rounded border p-2" placeholder="Autorización, folio o clave de rastreo"/></label>
+          <label className="block text-sm">Evidencia {manualLabels[m]} (opcional)<textarea maxLength={500} value={paymentMeta[m]?.evidence??""} onChange={e=>setPaymentMeta(v=>({...v,[m]:{reference:v[m]?.reference??"",evidence:e.target.value}}))} className="mt-1 w-full rounded border p-2" placeholder="Folio o ubicación del comprobante / nota de evidencia"/></label>
+        </div>)}
+      </section>}
       {puedeAdministrar&&<div className="mt-6 mb-4 rounded-xl border border-slate-200 p-3">
         <p className="text-sm font-semibold">Descuento manual (opcional)</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
@@ -350,7 +361,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
 {metodoPago==="payment_link" ? <CheckoutPanel branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={!invalidQuantity && quoteReady && !procesandoCobro && pendingReady && !pendingSale} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/> : <button
   type="button"
   onClick={async () => {
-    await cobrarVenta(false,metodoPago==='mixed'?mixedParts??undefined:undefined);
+    await cobrarVenta(false,metodoPago==='mixed'?mixedParts??undefined:undefined,manualMeta(metodoPago,mixedParts,paymentMeta));
   }}
   disabled={invalidQuantity || !pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0)) || (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed))}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"

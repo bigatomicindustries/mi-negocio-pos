@@ -8,6 +8,7 @@ import { nombreRol } from "@/lib/roles";
 import { useRouter } from "next/navigation";
 import ActionIcon from "@/components/ActionIcon";
 import SaleReconciliationPanel from "./SaleReconciliationPanel";
+import ManualPaymentsPanel from "./ManualPaymentsPanel";
 import { useReconciliationSummary } from "./useReconciliationSummary";
 import { fetchAllPages } from "@/lib/pagination";
 import { loadSaleItems,loadSalesPage,type SalesCursor } from "@/lib/pos-dashboard";
@@ -60,7 +61,7 @@ const {
   cambiarSucursal,
 } = useAuth();
   const router=useRouter();
-  const [tab,setTab]=useState<"history"|"reconciliation">("history");
+  const [tab,setTab]=useState<"history"|"reconciliation"|"bank">("history");
   const [reconcileRevision,setReconcileRevision]=useState(0);
   const [ventas, setVentas] = useState<Venta[]>([]);
   const [loading, setLoading] = useState(true);
@@ -182,8 +183,9 @@ const [sucursalHistorialId, setSucursalHistorialId] =
         <div aria-label="Secciones de historial" className="mb-5 flex gap-5 overflow-x-auto border-b border-slate-200" >
           <button type="button" aria-pressed={tab==="history"} onClick={()=>setTab("history")} className={"flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold "+(tab==="history"?"border-green-600 text-green-700":"border-transparent text-slate-500 hover:text-slate-900")}><ActionIcon name="receipt"/>Ventas registradas</button>
           <button type="button" aria-pressed={tab==="reconciliation"} disabled={cargandoSucursales||(!sucursalHistorialId&&loading)} onClick={()=>{cerrarDetalle();setTab("reconciliation");}} className={"flex shrink-0 items-center gap-2 border-b-2 px-1 pb-3 text-sm font-semibold disabled:opacity-50 "+(tab==="reconciliation"?"border-green-600 text-green-700":"border-transparent text-slate-500 hover:text-slate-900")}><ActionIcon name="clipboard-check"/>Conciliación {summary.data&&summary.data.total>0&&<span aria-label={summary.data.total+" pendientes"} className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">{summary.data.total}</span>}</button>
+          {(perfil?.role==="admin"||perfil?.role==="manager")&&<button type="button" aria-pressed={tab==="bank"} onClick={()=>{cerrarDetalle();setTab("bank");}} className={"shrink-0 border-b-2 px-1 pb-3 text-sm font-semibold "+(tab==="bank"?"border-green-600 text-green-700":"border-transparent text-slate-500")}>Pagos bancarios</button>}
         </div>
-        {tab==="reconciliation" ? (reconciliationBranch ? <SaleReconciliationPanel key={scopeKey+reconciliationBranch} branchId={reconciliationBranch} canSupervise={puedeAdministrar} summary={summary} revision={reconcileRevision} onRefresh={refreshReconciliation} onRecoverOwn={recoverOwnSale} formatoDinero={formatoDinero}/> : <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">{cargandoSucursales||!sucursalHistorialId?"Selecciona una sucursal para consultar la conciliación.":"La conciliación solo está disponible para sucursales activas y asignadas a tu usuario."}</div>) : <>
+        {tab==="bank" ? ((perfil?.role==="admin"||perfil?.role==="manager")&&sucursalHistorialId?<ManualPaymentsPanel key={scopeKey+sucursalHistorialId} branchId={sucursalHistorialId}/>:<p>Selecciona una sucursal autorizada.</p>) : tab==="reconciliation" ? (reconciliationBranch ? <SaleReconciliationPanel key={scopeKey+reconciliationBranch} branchId={reconciliationBranch} canSupervise={puedeAdministrar} summary={summary} revision={reconcileRevision} onRefresh={refreshReconciliation} onRecoverOwn={recoverOwnSale} formatoDinero={formatoDinero}/> : <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">{cargandoSucursales||!sucursalHistorialId?"Selecciona una sucursal para consultar la conciliación.":"La conciliación solo está disponible para sucursales activas y asignadas a tu usuario."}</div>) : <>
         {loading && (
           <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
             Cargando ventas...
