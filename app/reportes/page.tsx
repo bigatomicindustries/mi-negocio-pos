@@ -4,13 +4,15 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { downloadCsv,type CsvValue } from "@/lib/report-csv";
+import {statementRows,resultCategories,type IncomeStatement,type ResultCategory} from "@/lib/incomeStatement";
+import ResultEntriesPanel from "./ResultEntriesPanel";
 
 type Summary = { mp_financial_adjustments?:number; sales_before_discounts:number; sales_cost:number; returned_cost:number; sales_reconciliation_difference:number; net:number; tickets:number; refunds:number; gross_sales:number; discounts:number; average_ticket:number; cost:number; gross_profit:number; profit_after_losses:number; inventory_value:number; average_inventory_value:number; rotation:number|null; losses:number; loss_movements:number; cash_shortages:number; cash_overages:number; return_count:number; line_difference:number };
 type Product = { product_id:string|null; name:string; unit:string; quantity:number; net:number; cost:number; profit:number };
 type Group = { name:string; net:number; tickets:number; refunds:number };
 type Day = {day:string; net:number; tickets:number};
 type Hour = {hour:number; sales:number; tickets:number};
-type Report = {manual_payments?:{method:"card"|"transfer";registered:number;pending:number;review:number;reconciled:number;deposited:number;fees:number}[];summary:Summary; daily:Day[]; hourly:Hour[]; products:Product[]; quantity_products:Product[]; profit_products:Product[]; employees:Group[]; branches:Group[]; cash:{sales_cash:number;entries:number;exits:number;net_cash:number;card_net:number;transfer_net:number;payment_link_net?:number}};
+type Report = {income_statement?:IncomeStatement;manual_payments?:{method:"card"|"transfer";registered:number;pending:number;review:number;reconciled:number;deposited:number;fees:number}[];summary:Summary; daily:Day[]; hourly:Hour[]; products:Product[]; quantity_products:Product[]; profit_products:Product[]; employees:Group[]; branches:Group[]; cash:{sales_cash:number;entries:number;exits:number;net_cash:number;card_net:number;transfer_net:number;payment_link_net?:number}};
 const money = (n:number) => new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n);
 const availableMoney=(n:number|undefined|null)=>typeof n==="number"&&Number.isFinite(n)?money(n):"—";
 const number = (n:number) => new Intl.NumberFormat("es-MX",{maximumFractionDigits:3}).format(n);
@@ -52,12 +54,13 @@ export default function ReportsPage() {
   const report=result?.key===key?result.data:null;
   const error=result?.key===key?result.error:"";
   const s=report?.summary;
+  const income=report?.income_statement;
   function exportar(){
     if(!report||!s)return;
     const rows:CsvValue[][]=[["Sección","Concepto","Unidad","Cantidad","Tickets","Ventas netas MXN","Costo MXN","Utilidad MXN","Devoluciones MXN","Importe/valor"]];
     const add=(section:string,concept:string,value:CsvValue)=>rows.push([section,concept,"",null,null,null,null,null,null,value]);
     add("Filtros","Desde",from);add("Filtros","Hasta",to);add("Filtros","Sucursal",sucursales.find(b=>b.id===selected)?.name??"Todas las autorizadas");
-    add("Resumen","Ventas netas",s.net);add("Resumen","Ventas antes de devoluciones",s.gross_sales);add("Resumen","Descuentos",s.discounts);add("Resumen","Tickets",s.tickets);add("Resumen","Devoluciones",s.refunds);add("Resumen","Ajustes financieros MP (sin duplicar devoluciones)",s.mp_financial_adjustments??0);add("Resumen","Costo neto",s.cost);add("Resumen","Utilidad bruta",s.gross_profit);add("Resumen","Utilidad operativa estimada",s.profit_after_losses);add("Resumen","Inventario actual",s.inventory_value);add("Resumen","Inventario promedio estimado",s.average_inventory_value);add("Resumen","Rotación estimada",s.rotation);add("Resumen","Ticket promedio",s.average_ticket);add("Resumen","Pérdidas estimadas",s.losses);add("Resumen","Faltantes",s.cash_shortages);add("Resumen","Sobrantes",s.cash_overages);
+    add("Resumen","Ventas netas",s.net);add("Resumen","Ventas antes de devoluciones",s.gross_sales);add("Resumen","Descuentos",s.discounts);add("Resumen","Tickets",s.tickets);add("Resumen","Devoluciones",s.refunds);add("Resumen","Ajustes financieros MP (sin duplicar devoluciones)",s.mp_financial_adjustments??0);add("Resumen","Costo neto",s.cost);add("Resumen","Utilidad bruta",s.gross_profit);add("Resumen","Utilidad operativa estimada",income?.operating??null);add("Resumen","Utilidad neta estimada",income?.net??null);add("Resumen","Inventario actual",s.inventory_value);add("Resumen","Inventario promedio estimado",s.average_inventory_value);add("Resumen","Rotación estimada",s.rotation);add("Resumen","Ticket promedio",s.average_ticket);add("Resumen","Pérdidas estimadas",s.losses);add("Resumen","Faltantes",s.cash_shortages);add("Resumen","Sobrantes",s.cash_overages);
     for(const [label,value] of [["Ventas brutas",s.sales_before_discounts],["Descuentos",s.discounts],["Ventas después de descuentos",s.gross_sales],["Devoluciones",s.refunds],["Ventas netas",s.net],["Costo de productos vendidos",s.sales_cost],["Costo recuperado por devoluciones",s.returned_cost],["Costo neto de ventas",s.cost],["Utilidad bruta",s.gross_profit],["Diferencia de cabeceras históricas",s.sales_reconciliation_difference]] as const)add("Desglose financiero",label,value);
     for(const d of report.daily)rows.push(["Ventas por día",d.day,"",null,d.tickets,d.net]);
     for(const h of report.hourly)rows.push(["Ventas por hora (antes de devoluciones)",String(h.hour).padStart(2,"0")+":00","",null,h.tickets,null,null,null,null,h.sales]);
@@ -67,6 +70,7 @@ export default function ReportsPage() {
       for(const g of groups)rows.push([section,g.name,"",null,g.tickets,g.net,null,null,g.refunds]);
     for(const [label,value] of [["Ventas en efectivo",report.cash.sales_cash],["Entradas",report.cash.entries],["Salidas",report.cash.exits],["Flujo neto",report.cash.net_cash],["Tarjeta neta registrada",report.cash.card_net],["Transferencia neta registrada",report.cash.transfer_net]] as const)add("Caja y pagos",label,value);
     for(const r of report.manual_payments??[]){const m=r.method==="card"?"Tarjeta":"Transferencia";for(const [label,value] of [["Registrado (fecha venta)",r.registered],["Pendiente (estado actual)",r.pending],["En revisión (estado actual)",r.review],["Conciliado (estado actual)",r.reconciled],["Abono (fecha liquidación)",r.deposited],["Comisión (fecha liquidación)",r.fees]] as const)add("Conciliación bancaria manual",m+" · "+label,value);}
+    if(income){for(const r of statementRows(income))add("Estado de resultados estimado",r.label,r.value);for(const [k,v] of Object.entries(income.categories))add("Registro financiero",resultCategories[k as ResultCategory],v);add("Estado de resultados estimado","Movimientos de caja sin clasificar",income.unclassified_cash);add("Estado de resultados estimado","Cobros manuales pendientes o en revisión",income.pending_manual_payments);}
     downloadCsv("reportes-pos-"+from+"_"+to+".csv",rows.map(row=>Array.from({length:10},(_,i)=>row[i])));
   }
   const groupRows=(rows:Group[])=>rows.map(r=>[r.name,number(r.tickets),money(r.refunds),money(r.net)]);
@@ -84,16 +88,20 @@ export default function ReportsPage() {
     {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s?<p role="status" className="p-5 text-slate-500">Cargando reportes…</p>:<>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Ventas netas" value={money(s.net)} detail={"Devoluciones: "+money(s.refunds)}/>
-        <Metric label="Utilidad operativa estimada" value={money(s.profit_after_losses)} detail="Margen bruto menos mermas y faltantes registrados. No incluye todos los gastos ni impuestos."/>
+        <Metric label="Utilidad operativa estimada" value={availableMoney(income?.operating)} detail="Margen bruto ajustado menos gastos, comisiones y mermas, más diferencias de caja."/>
         <Metric label="Ticket promedio" value={money(s.average_ticket)} detail={number(s.tickets)+" ventas; antes de devoluciones posteriores"}/>
         <Metric label="Valor de inventario actual" value={money(s.inventory_value)} detail="Existencias actuales a costo vigente, independiente del periodo."/>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Ventas antes de devoluciones" value={money(s.gross_sales)} detail={"Descuentos aplicados: "+money(s.discounts)}/>
         <Metric label="Costo neto de ventas" value={money(s.cost)} detail="Costos históricos menos productos devueltos."/>
-        <Metric label="Utilidad bruta" value={money(s.gross_profit)} detail="Ventas netas menos costo neto."/>
+        <Metric label="Utilidad bruta" value={availableMoney(income?.gross)} detail="Ingresos netos ajustados por impuestos indirectos registrados menos costo neto."/>
         <Metric label="Rotación de inventario estimada" value={s.rotation===null?"No disponible":number(s.rotation)+"×"} detail="Costo neto / inventario promedio estimado a costo vigente."/>
       </div>
+      <Section title="Estado de resultados estimado">
+      {income?<><div className="grid gap-4 lg:grid-cols-2"><div>{statementRows(income).map(r=><FinancialRow key={r.label} label={r.label} value={r.value} total={r.total}/>)}</div><div className="space-y-3"><Metric label="Utilidad neta estimada" value={money(income.net)} detail="Después de gastos financieros e impuesto sobre la renta registrados."/><Table head={["Categoría registrada","Importe"]} rows={Object.entries(income.categories).map(([k,v])=>[resultCategories[k as ResultCategory]??k,money(Number(v))])}/><p className="text-sm text-amber-800" role="status">{income.unclassified_cash} movimientos de caja sin clasificar ({money(income.unclassified_cash_amount)}); {money(income.pending_manual_payments)} en pagos manuales pendientes o en revisión.</p></div></div><p className="mt-3 text-xs text-slate-500">Resultado gerencial provisional: depende de los conceptos registrados, no es un estado fiscal ni una contabilidad completa. Las comisiones manuales se reconocen en la fecha de liquidación. Los costos y mermas conservan la metodología del POS; impuestos, gastos y comisiones externas requieren captura. No se deducen compras de inventario ni devoluciones dos veces.</p></>:<p>Estado de resultados no disponible.</p>}
+      </Section>
+      {selected?<ResultEntriesPanel key={JSON.stringify([negocio?.id,perfil?.id,selected,from,to])} branchId={selected} from={from} to={to} onChanged={()=>setRevision(v=>v+1)}/>:<p className="text-sm text-slate-600">Selecciona una sucursal para capturar o clasificar conceptos financieros.</p>}
       <section aria-label="Desglose financiero" className={panel}>
         <h2 className="text-lg font-bold text-slate-900">Desglose financiero</h2>
         <p className="mt-1 text-sm text-slate-500">Importes del periodo y las sucursales seleccionadas.</p>
@@ -113,7 +121,7 @@ export default function ReportsPage() {
             <FinancialRow label="Costo de productos vendidos" value={s.sales_cost}/>
             <FinancialRow label="Costo recuperado por devoluciones" value={s.returned_cost} subtract/>
             <FinancialRow label="Costo neto de ventas" value={s.cost} total/>
-            <FinancialRow label="Utilidad bruta" value={s.gross_profit} total/>
+            <FinancialRow label="Margen bruto POS (antes de ajuste fiscal)" value={s.gross_profit} total/>
           </div>
         </div>
         {typeof s.sales_reconciliation_difference==="number"&&s.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {money(s.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
