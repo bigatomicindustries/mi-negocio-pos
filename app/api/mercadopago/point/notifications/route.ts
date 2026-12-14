@@ -1,9 +1,9 @@
-import { verifyWebhook } from "@/lib/billing-provider";
+import { pointSignature } from "@/lib/pointSignature";
 import { reconcilePointNotification } from "@/lib/pointNotification";
 
 export async function POST(request: Request) {
   const id = new URL(request.url).searchParams.get("data.id") ?? "";
-  if (!verifyWebhook(request.headers.get("x-signature"), request.headers.get("x-request-id"), id, process.env.MP_POINT_WEBHOOK_SECRET ?? ""))
+  if (new URL(request.url).searchParams.getAll("data.id").length!==1 || !pointSignature(request.headers.get("x-signature"), request.headers.get("x-request-id"), id, process.env.MP_POINT_WEBHOOK_SECRET ?? ""))
     return new Response(null, { status: 401 });
   const body = await request.json().catch(() => null);
   if (String(body?.data?.id).toLowerCase() !== id.toLowerCase()) return new Response(null, { status: 400 });

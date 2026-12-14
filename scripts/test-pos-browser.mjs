@@ -446,8 +446,41 @@ try {
   await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
   const requestsBeforeSale=catalogRequests.length;
   const payButton=salePage.locator("aside").getByRole("button",{name:/Cobrar/});
+  // All provider traffic is intercepted here. No real Point API or sale RPC.
+  const pointActions=[];
+  const qaUrl="**/api/mercadopago/point/sandbox";
+  await salePage.route(qaUrl,async route=>{
+    const req=route.request();
+    if(req.method()==="GET") return route.fulfill({json:{available:true}});
+    const cmd=req.postDataJSON();
+    pointActions.push(cmd);
+    const approved=cmd.action==="read";
+    return route.fulfill({json:{order:{id:"ORDTST"+"A".repeat(26),paymentId:"PAY"+"B".repeat(26),
+      amount:"15.00",status:approved?"processed":"created",verifiedSandboxPayment:approved}}});
+  });
   await payButton.click();
   const payment=salePage.getByRole("dialog",{name:"Cobrar venta",exact:true});
+  await payment.getByRole("button",{name:/Terminal Point · PRUEBA/}).click();
+  const lab=salePage.getByRole("dialog",{name:"Cobro Point de prueba"});
+  await lab.getByRole("button",{name:"Enviar cobro de prueba"}).click();
+  assert.equal(pointActions[0].amount,"15.00");
+  await lab.getByRole("button",{name:"Aprobar",exact:true}).click();
+  await lab.getByText("Comprobante Point · SOLO PRUEBA",{exact:true}).waitFor();
+  assert.deepEqual(pointActions.map(a=>a.action),["create","simulate","read"]);
+  assert.equal(new Set(pointActions.map(a=>a.operation)).size,1);
+  assert.equal(saleAttempts.length,0);
+  for(const [width,theme] of [[390,"dark"],[768,"light"],[1280,"light"]]){
+    await salePage.setViewportSize({width,height:850});
+    await salePage.evaluate(theme=>window.dispatchEvent(new CustomEvent("pos-theme-change",{detail:theme})),theme);
+    await salePage.waitForFunction(theme=>document.documentElement.dataset.theme===theme,theme);
+    assert.ok(await lab.evaluate(el=>el.scrollWidth<=el.clientWidth+1),"Point receipt must fit the dialog");
+  }
+  await lab.getByRole("button",{name:/Cerrar prueba/}).click();
+  await lab.waitFor({state:"detached"});
+  await salePage.unroute(qaUrl);
+  await salePage.setViewportSize({width:1280,height:900});
+  await payButton.click();
+  console.log("PASS: Point sandbox receipt, same order, three widths and no sale using synthetic responses");
   await payment.getByPlaceholder("0.00").fill("20");
   const confirmQuoteButton=payment.getByRole("button",{name:"Confirmar cobro",exact:true});
   const manualDiscount=payment.getByRole("spinbutton",{name:"Descuento manual",exact:true});
