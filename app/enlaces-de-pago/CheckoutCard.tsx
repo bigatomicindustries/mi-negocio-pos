@@ -20,7 +20,7 @@ export const states: Record<string, string> = {
   review: "Requiere revisión",
 };
 export const fields =
-  "id,branch_id,seller_id,customer,phone,concept,amount,status,checkout_url,created_at,paid_at,expires_at,sale_id";
+  "id,branch_id,seller_id,customer,phone,concept,amount,status,checkout_url,created_at,paid_at,expires_at,sale_id,fulfillment_issue,refund_requested_at,refund_confirmed_at";
 export type CheckoutRow = {
   id: string;
   branch_id: string;
@@ -35,8 +35,17 @@ export type CheckoutRow = {
   paid_at: string | null;
   expires_at: string;
   sale_id: string | null;
+  fulfillment_issue: string | null;
+  refund_requested_at: string | null;
+  refund_confirmed_at: string | null;
 };
 
+type Fulfillment = {
+  status:string; sale_id:string|null; paid:boolean; issue:string|null;
+  refund_requested_at:string|null; refund_confirmed_at:string|null;
+  cash_open:boolean; can_request_refund:boolean;
+  items:{name:string;unit:string;required:number;available:number;shortage:number}[];
+};
 export async function checkoutAction(method: string, body: object) {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Inicia sesión nuevamente.");
@@ -65,7 +74,8 @@ export default function CheckoutCard({
   const [row, setRow] = useState<CheckoutRow | null>(null),
     [qr, setQr] = useState(""),
     [message, setMessage] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    [fulfillment,setFulfillment]=useState<Fulfillment|null>(null);
   useEffect(() => {
     let active = true;
     async function load() {
@@ -77,7 +87,13 @@ export default function CheckoutCard({
       if (active) {
         setObserved(Date.now());
         if (error) setMessage("No se pudo consultar la solicitud.");
-        else setRow(data);
+        else {
+          setRow(data);
+          if(data.paid_at && !data.sale_id && data.status!=="refunded"){
+            const detail=await supabase.rpc("get_checkout_fulfillment",{p_request:id});
+            if(active) setFulfillment(detail.error?null:detail.data);
+          }else setFulfillment(null);
+        }
       }
     }
     void load();
@@ -115,12 +131,29 @@ export default function CheckoutCard({
         .single();
       if (error) throw error;
       setRow(data);
-      setMessage("Estado actualizado.");
+      if(data.paid_at&&!data.sale_id&&data.status!=="refunded"){
+        const detail=await supabase.rpc("get_checkout_fulfillment",{p_request:id});
+        setFulfillment(detail.error?null:detail.data);
+      }else setFulfillment(null);
+      setMessage(data.sale_id?"Venta registrada. Verifica la mercancía antes de entregarla.":data.status==="refunded"?"Reembolso confirmado por Mercado Pago. No se registró una venta.":"Estado actualizado. No realices otro cobro.");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "No se pudo actualizar.");
     } finally {
       setBusy(false);
     }
+  }
+  async function holdRefund(){
+    if(!window.confirm("¿Bloquear el registro de esta venta? Después realiza el reembolso total en Mercado Pago. Esta acción no devuelve dinero y no se puede deshacer desde el POS."))return;
+    setBusy(true);
+    try{
+      const {error}=await supabase.rpc("hold_checkout_for_refund",{p_request:id});
+      if(error)throw new Error(error.message);
+      const {data,error:readError}=await supabase.rpc("get_checkout_fulfillment",{p_request:id});
+      if(readError)throw new Error("Bloqueo solicitado. Consulta el estado antes de operar.");
+      setFulfillment(data);
+      setMessage("Registro bloqueado. Ahora gestiona el reembolso total en Mercado Pago y verifica su confirmación aquí.");
+    }catch(e){setMessage(e instanceof Error?e.message:"No se pudo bloquear el registro.");}
+    finally{setBusy(false);}
   }
   const shareable =
     url &&
@@ -142,6 +175,27 @@ export default function CheckoutCard({
           })}
         </p>
       )}
+      {row?.paid_at && !row.sale_id && row.status !== "refunded" && (
+        <div role="region" aria-label="Cobro pendiente de resolución" className="space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
+          <p className="font-semibold">Pago recibido · No entregar ni cobrar de nuevo</p>
+          {(row.refund_requested_at||fulfillment?.refund_requested_at) ? (
+            <p>Registro de venta bloqueado. Realiza el reembolso total del pago original en tu cuenta de Mercado Pago. Después pulsa Verificar reembolso. El bloqueo no devuelve dinero por sí mismo.</p>
+          ) : (
+            <>
+              <p>{row.status==="disputed"?"Disputa abierta: verifica el caso en Mercado Pago antes de entregar mercancía.":"Repón la mercancía faltante mediante Compras o Inventario. Después verifica el pago y reintenta el registro de la venta original."}</p>
+              {fulfillment?.items.map((item,i)=><div key={i} className="rounded border border-amber-200 bg-white p-2">
+                <strong>{item.name}</strong> · Requerido: {item.required} {item.unit} · Disponible: {item.available}
+                {item.shortage>0&&<span className="block font-semibold text-red-700">Faltan {item.shortage} {item.unit}</span>}
+              </div>)}
+              {fulfillment&&!fulfillment.cash_open&&<p>Abre una caja en esta sucursal para poder registrar la venta.</p>}
+              {fulfillment?.issue==="registration"&&<p>Existe otro impedimento de registro. Revisa la sucursal y el catálogo; no generes otro pago.</p>}
+              {!fulfillment&&<p>Consulta nuevamente para conocer existencias y acciones disponibles.</p>}
+              {fulfillment?.can_request_refund&&<button disabled={busy} onClick={holdRefund} className="rounded-lg border border-amber-600 px-3 py-2 font-semibold">Bloquear venta para reembolsar</button>}
+            </>
+          )}
+        </div>
+      )}
+      {row?.refund_confirmed_at&&!row.sale_id&&<p className="rounded-lg bg-slate-100 p-3 text-sm">Reembolso total confirmado. Cobro resuelto sin registrar venta ni modificar inventario.</p>}
       {shareable && (
         <>
           <div className="flex justify-center">
@@ -193,7 +247,7 @@ export default function CheckoutCard({
         onClick={refresh}
         className="rounded-lg border px-3 py-2"
       >
-        {busy ? "Consultando…" : "Consultar estado"}
+        {busy ? "Consultando…" : (row?.refund_requested_at||fulfillment?.refund_requested_at) ? "Verificar reembolso" : row?.paid_at&&!row.sale_id&&row.status==="paid_unrecorded" ? "Verificar pago y reintentar registro" : "Consultar estado"}
       </button>
       {shareable && ["pending", "rejected"].includes(row.status) && (
         <button

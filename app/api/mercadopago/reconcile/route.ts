@@ -41,7 +41,7 @@ async function pointBatch(now:string) {
 }
 
 async function linkBatch(now:string) {
-  const states=["pending","processing","rejected","paid_unrecorded"];
+  const states=["pending","processing","rejected"];
   const {data,error}=await links().select("id,reconcile_after,reconcile_failures")
     .in("status",states).not("preference_id","is",null).lt("reconcile_failures",maxAttempts)
     .lte("reconcile_after",now).order("reconcile_after").limit(4);
@@ -67,6 +67,21 @@ async function linkBatch(now:string) {
       if (count>=maxAttempts) console.error("MP_LINK_REVIEW",{id,count});
       else console.warn("MP_LINK_RETRY",{id,count});
     }
+  }));
+}
+
+// Keep checking credited payments without a sale even after ordinary retries expire.
+async function unfulfilledBatch(now:string){
+  const next=new Date(Date.parse(now)+15*60*1000).toISOString();
+  const states=["paid_unrecorded","review","disputed"];
+  const {data,error}=await links().select("id,paid_id,reconcile_after").is("sale_id",null).not("paid_id","is",null)
+    .in("status",states).lte("reconcile_after",now).order("reconcile_after").limit(4);
+  if(error)throw new Error("unfulfilled_queue");
+  await Promise.all(data.map(async r=>{
+    const claim=await links().update({reconcile_after:next}).eq("id",r.id).eq("reconcile_after",r.reconcile_after)
+      .is("sale_id",null).in("status",states).select("id").maybeSingle();
+    if(claim.error)throw claim.error;
+    if(claim.data)try{await verifyPayment(r.id,r.paid_id);}catch{console.warn("MP_UNFULFILLED_RETRY",{id:r.id});}
   }));
 }
 
@@ -104,7 +119,7 @@ export async function POST(request:Request) {
   // Only the dedicated QA function may settle simulated Point operations.
   if (env==="preview") return new Response(null,{status:204});
   const now=new Date().toISOString();
-  const batches=await Promise.allSettled([pointBatch(now),linkBatch(now),settledBatch(now)]);
+  const batches=await Promise.allSettled([pointBatch(now),linkBatch(now),settledBatch(now),unfulfilledBatch(now)]);
   if (batches.some(r=>r.status==="rejected")) {
     console.error("MP_RECONCILIATION_UNAVAILABLE");
     return new Response(null,{status:503});
