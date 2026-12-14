@@ -48,8 +48,8 @@ grant execute on function pos_internal.record_mp_financial(uuid,text,text,text,t
 create function public.record_checkout_payment_reconciled(p_request uuid,p_id text,p_state text,
  p_updated timestamptz,p_amount numeric,p_currency text,p_collector text,p_paid timestamptz,
  p_refunded numeric,p_detail text) returns void
-language plpgsql set search_path='' as $$
-declare r public.pos_payment_requests; a public.pos_payment_attempts; amount numeric; legacy_state text;
+language plpgsql set search_path='' as $
+declare r public.pos_payment_requests; a public.pos_payment_attempts; v_adjustment numeric; legacy_state text;
 begin
  select * into strict r from public.pos_payment_requests where id=p_request for update;
  if r.collector_id<>p_collector or r.amount<>p_amount or r.currency<>p_currency
@@ -63,21 +63,21 @@ begin
  if r.sale_id is null or r.paid_id is distinct from p_id then return; end if;
  -- An open dispute is not evidence of a settled debit. Covered/reimbursed
  -- chargebacks restore the amount retained by the seller, not stock.
- amount:=case
+ v_adjustment:=case
    when p_state='charged_back' and p_detail='settled' then r.amount
    when p_state='charged_back' and p_detail='reimbursed' then p_refunded
    when p_state='refunded' and coalesce(p_detail,'') not in ('bpp_refunded','bpp_covered') then r.amount
    when p_state='approved' and coalesce(p_detail,'') not in ('partially_bpp_covered') then p_refunded
    when p_state='refunded' and p_detail in ('bpp_refunded','bpp_covered') then 0
    else null end;
- if amount is not null then
-   perform pos_internal.record_mp_financial(r.sale_id,'checkout',p_id,p_state||':'||coalesce(p_detail,''),p_updated,amount);
+ if v_adjustment is not null then
+   perform pos_internal.record_mp_financial(r.sale_id,'checkout',p_id,p_state||':'||coalesce(p_detail,''),p_updated,v_adjustment);
    update public.pos_payment_requests set status=case
      when p_state='charged_back' and p_detail='settled' then 'disputed'
-     when amount=r.amount then 'refunded' when amount>0 then 'review' else 'approved' end
+     when v_adjustment=r.amount then 'refunded' when v_adjustment>0 then 'review' else 'approved' end
    where id=r.id;
  end if;
-end $$;
+end $;
 revoke all on function public.record_checkout_payment_reconciled(uuid,text,text,timestamptz,numeric,text,text,timestamptz,numeric,text) from public,anon,authenticated;
 grant execute on function public.record_checkout_payment_reconciled(uuid,text,text,timestamptz,numeric,text,text,timestamptz,numeric,text) to service_role;
 
