@@ -49,3 +49,11 @@ test("Point sandbox recognizes standard and test IDs without accepting arbitrary
   assert.equal(isSandboxOrderId("ORDTST"+suffix),true);
   for (const id of ["ORD", "ORDTST"+suffix+"/events", "ORD"+suffix+"\n", "ORDTST"+suffix.slice(1), "LOCAL-"+suffix, 123, null]) assert.equal(isSandboxOrderId(id),false);
 });
+
+import { sandboxReceiptMatches } from "../lib/pointOrders.ts";
+test("QA receipt needs accredited API payment, test ID and the exact cart total",()=>{
+ const order={id:"ORDTST01JY0PGGPZ4DBV73E2PXRBCQ84",paymentId:"PAY01JY0PGGPZ4DBV73E2Q0DQZQCJ",status:"processed",statusDetail:"accredited",amount:"20.00",verifiedSandboxPayment:true};
+ assert.equal(sandboxReceiptMatches(order,"20"),true);
+ for(const change of [{verifiedSandboxPayment:false},{status:"failed"},{status:"refunded"},{id:"ORD01JY0PGGPZ4DBV73E2PXRBCQ84"},{paymentId:null},{amount:"25.00"}]) assert.equal(sandboxReceiptMatches({...order,...change},"20"),false);
+ assert.equal(sandboxReceiptMatches(null,"20"),false);
+});

@@ -1,5 +1,7 @@
 "use client";
-import {useState} from "react";
+import {useEffect,useState} from "react";
+import {supabase} from "@/lib/supabase";
+import PointSandbox from "../integraciones/PointSandbox";
 import CheckoutPanel from "./CheckoutPanel";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
@@ -9,7 +11,30 @@ type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "proce
 
 export default function SalePaymentDialog({ branchId, businessName, appliedManualValue, onLinkCreated, pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
   const [linkBusy,setLinkBusy]=useState(false);
+  const [qaAvailable,setQaAvailable]=useState(false);
+  const [qaCheckout,setQaCheckout]=useState<{amount:string;concept:string}|null>(null);
+  useEffect(()=>{
+    if (!mostrarPago || !puedeAdministrar) return;
+    let active=true;
+    void (async()=>{
+      try {
+        const {data}=await supabase.auth.getSession();
+        if (!data.session?.access_token) return;
+        const res=await fetch("/api/mercadopago/point/sandbox",{headers:{Authorization:"Bearer "+data.session.access_token},cache:"no-store"});
+        const available=res.ok && (await res.json()).available===true;
+        if(active) setQaAvailable(available);
+      } catch {if(active) setQaAvailable(false);}
+    })();
+    return ()=>{active=false;};
+  },[mostrarPago,puedeAdministrar,branchId]);
   const concept=cart.map(item=>item.quantity+" × "+item.name).join(", ");
+  if (qaCheckout && mostrarPago && !pendingSale && pendingReady && puedeAdministrar) return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-3">
+      <div role="dialog" aria-modal="true" aria-label="Cobro Point de prueba" className="max-h-[95dvh] w-full max-w-lg overflow-auto rounded-xl bg-white p-3">
+        <PointSandbox fixedAmount={qaCheckout.amount} checkoutConcept={qaCheckout.concept} onExit={()=>{setQaCheckout(null);cerrarCobro();}} />
+      </div>
+    </div>
+  );
   return (
     <>
 {mostrarPago && !pendingSale && pendingReady && (
@@ -128,6 +153,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   className={`mt-2 w-full rounded-xl border p-3 text-left ${metodoPago === "point" ? "border-green-600 bg-green-50" : "border-slate-200"}`}>
   <strong>Terminal Mercado Pago</strong><span className="block text-xs">Point · {pointTerminal}</span>
 </button>}
+{qaAvailable && puedeAdministrar && <button type="button" disabled={!quoteReady || procesandoCobro || !pendingReady || !!pendingSale || total<1 || total>10000 || !cart.length} onClick={()=>setQaCheckout({amount:total.toFixed(2),concept})} className="mt-2 w-full rounded-xl border border-amber-400 p-3 text-left disabled:opacity-40"><strong>Terminal Point · PRUEBA</strong><span className="block text-xs">Sandbox oficial · sin registrar venta ni mover inventario</span></button>}
 <button type="button" aria-pressed={metodoPago==="payment_link"} disabled={procesandoCobro} className={`mt-2 w-full rounded-xl border p-3 text-left font-semibold ${metodoPago==="payment_link"?"border-green-600 bg-green-50":"border-slate-200"}`} onClick={()=>setMetodoPago("payment_link")}>Enlace de pago</button>
 {metodoPago === "cash" && (
   <>

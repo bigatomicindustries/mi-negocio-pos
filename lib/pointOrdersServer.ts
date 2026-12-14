@@ -8,7 +8,8 @@ export class PointApiError extends Error {
 type ProviderOrder = {
   id?: string; type?: string; external_reference?: string; status?: string; status_detail?: string;
   config?: { point?: { terminal_id?: string } };
-  transactions?: { payments?: { id?: string; amount?: string }[] };
+  currency?: string;
+  transactions?: { payments?: { id?: string; amount?: string; status?: string; status_detail?: string; paid_amount?: string }[] };
 };
 export async function pointRequest(token: string, path: string, body?: object, idempotencyKey?: string, sandboxDiagnostic = false) {
   const response = await fetch("https://api.mercadopago.com/v1/orders" + path, {
@@ -40,7 +41,12 @@ function safeOrder(order: ProviderOrder, reference: string): PointOrder {
       order.config?.point?.terminal_id !== VIRTUAL_TERMINAL || !order.status) throw new PointApiError(404);
   const payment = order.transactions?.payments?.[0];
   return { id: order.id, status: order.status, statusDetail: order.status_detail ?? "",
-    paymentId: payment?.id ?? null, amount: payment?.amount ?? "" };
+    paymentId: payment?.id ?? null, amount: payment?.amount ?? "",
+    verifiedSandboxPayment: order.id.startsWith("ORDTST") && order.status === "processed" &&
+      order.transactions?.payments?.length === 1 && payment?.status === "processed" &&
+      payment.status_detail === "accredited" && typeof payment.amount === "string" &&
+      typeof payment.paid_amount === "string" && /^\d+(\.\d{1,2})?$/.test(payment.paid_amount) &&
+      Number(payment.paid_amount) === Number(payment.amount) && order.currency === "MXN" };
 }
 export async function createSandboxOrder(token: string, reference: string, amount: string) {
   const order = await pointRequest(token, "", pointOrderBody(amount, reference, VIRTUAL_TERMINAL), reference, true);

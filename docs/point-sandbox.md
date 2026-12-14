@@ -25,3 +25,6 @@ https://www.mercadopago.com.mx/developers/es/docs/mp-point/payment-processing
 
 ## Prueba desde Ventas
 Los administradores pueden seleccionar Tarjeta → Abrir simulador Point. El monto se toma de la cotización del carrito; mientras está abierto, la confirmación real queda deshabilitada. Salir de la prueba no liquida ni registra la venta. El modo oficial no se muestra en producción ni a negocios no autorizados; el simulador local permanece disponible. Se añadió expiración al conjunto de pruebas.
+
+## Prueba desde el carrito de Ventas
+En Preview con Supabase DEV y el administrador de QA autorizado, abre Ventas, agrega productos, pulsa Cobrar y elige **Terminal Point · PRUEBA**. El importe procede de la cotización del carrito y queda fijo. El diálogo solo usa la terminal virtual oficial; espera la confirmación mediante GET de la orden y muestra un comprobante de prueba únicamente cuando el pago acreditado, identificadores de sandbox, moneda y monto coinciden. No registra ventas, no descuenta existencias y no altera la caja. Al salir vuelve al carrito sin confirmar una venta real. El SQL de conciliación de ventas físicas se prueba independientemente con `sql/test/point_checkout.sql`, usando datos sintéticos revertidos. No se considera una certificación extremo a extremo de persistencia real ni de webhook automático.
