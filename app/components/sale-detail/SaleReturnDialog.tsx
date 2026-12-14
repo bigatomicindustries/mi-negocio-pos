@@ -2,9 +2,9 @@
 
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "formatoDinero">;
+type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "quote" | "quoteLoading" | "quoteError" | "retryQuote" | "formatoDinero">;
 
-export default function SaleReturnDialog({ venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, formatoDinero }: Props) {
+export default function SaleReturnDialog({ venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, formatoDinero }: Props) {
   return (
     <>
 {mostrarModalDevolucion && detalleDevolucion && (
@@ -145,7 +145,7 @@ export default function SaleReturnDialog({ venta, items, detalleDevolucion, most
                     </span>
 
                     <span className="font-bold text-slate-900">
-                      {formatoDinero(subtotal)}
+                      {quote ? formatoDinero(subtotal) : "—"}
                     </span>
                   </div>
                 )}
@@ -163,14 +163,17 @@ export default function SaleReturnDialog({ venta, items, detalleDevolucion, most
           </p>
 
           <p className="mt-1 text-xs text-slate-400">
-            Se ajusta al importe pagado y al saldo pendiente de cada partida.
+            Importe cotizado por el servidor según el saldo pendiente de cada partida.
           </p>
         </div>
 
         <p className="text-2xl font-bold">
-          {formatoDinero(totalDevolucion)}
+          {quote ? formatoDinero(totalDevolucion) : "—"}
         </p>
       </div>
+
+      {quoteLoading && <p role="status" className="mt-3 text-sm text-slate-600">Consultando cotización de devolución...</p>}
+      {quoteError && <div role="alert" className="mt-3 text-sm text-red-700">{quoteError} <button type="button" onClick={retryQuote} className="underline">Reintentar cotización</button></div>}
 
       {/* AVISO */}
 
@@ -205,7 +208,7 @@ export default function SaleReturnDialog({ venta, items, detalleDevolucion, most
 <button
   type="button"
   onClick={abrirConfirmacionDevolucion}
-  disabled={itemsSeleccionadosDevolucion.length === 0}
+  disabled={!quote || itemsSeleccionadosDevolucion.length === 0}
   className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-40"
 >
   Continuar
