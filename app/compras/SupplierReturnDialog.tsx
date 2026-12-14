@@ -3,9 +3,9 @@
 import { isPurchaseQuantity } from "@/lib/pendingWebPurchase";
 import type { PurchasesController } from "./usePurchasesController";
 
-type Props = Pick<PurchasesController, "productos" | "compraSeleccionada" | "sesionCaja" | "mostrarDevolucion" | "setMostrarDevolucion" | "itemsDevolucion" | "setItemsDevolucion" | "confirmandoDevolucion" | "setConfirmandoDevolucion" | "registrandoDevolucion" | "reembolsoACaja" | "setReembolsoACaja" | "notasDevolucion" | "setNotasDevolucion" | "pending" | "blocked" | "formatoDinero" | "registrarDevolucion" | "totalDevolucion">;
+type Props = Pick<PurchasesController, "productos" | "compraSeleccionada" | "sesionCaja" | "mostrarDevolucion" | "setMostrarDevolucion" | "itemsDevolucion" | "setItemsDevolucion" | "confirmandoDevolucion" | "setConfirmandoDevolucion" | "registrandoDevolucion" | "reembolsoACaja" | "setReembolsoACaja" | "notasDevolucion" | "setNotasDevolucion" | "pending" | "blocked" | "formatoDinero" | "registrarDevolucion" | "totalDevolucion" | "returnQuote">;
 
-export default function SupplierReturnDialog({ productos, compraSeleccionada, sesionCaja, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, blocked, formatoDinero, registrarDevolucion, totalDevolucion }: Props) {
+export default function SupplierReturnDialog({ productos, compraSeleccionada, sesionCaja, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, blocked, formatoDinero, registrarDevolucion, totalDevolucion, returnQuote }: Props) {
   return (
     <>
 {mostrarDevolucion && !pending && compraSeleccionada && (
@@ -154,8 +154,7 @@ export default function SupplierReturnDialog({ productos, compraSeleccionada, se
 
                 <span className="font-semibold text-slate-900">
                   {formatoDinero(
-                    item.quantity_to_return *
-                      item.unit_cost
+                    returnQuote.quote?.lines.find(l=>l.id===item.purchase_item_id)?.subtotal??null
                   )}
                 </span>
               </div>
@@ -214,8 +213,7 @@ export default function SupplierReturnDialog({ productos, compraSeleccionada, se
 
               <p className="font-bold text-slate-900">
                 {formatoDinero(
-                  item.quantity_to_return *
-                    item.unit_cost
+                  returnQuote.quote?.lines.find(l=>l.id===item.purchase_item_id)?.subtotal??null
                 )}
               </p>
             </div>
@@ -312,6 +310,8 @@ export default function SupplierReturnDialog({ productos, compraSeleccionada, se
   </div>
 )}
 
+{returnQuote.loading && <p role="status">Cotizando devolución…</p>}
+{returnQuote.error && <p role="alert">{returnQuote.error}</p>}
 {/* BOTONES */}
 
 {!confirmandoDevolucion ? (
@@ -326,7 +326,7 @@ export default function SupplierReturnDialog({ productos, compraSeleccionada, se
 
     <button
       type="button"
-      disabled={!itemsDevolucion.some(i => i.quantity_to_return > 0) || itemsDevolucion.some(i => i.quantity_to_return !== 0 && (!isPurchaseQuantity(i.quantity_to_return, i.sale_unit) || i.quantity_to_return > i.quantity_available))}
+      disabled={!returnQuote.quote || !itemsDevolucion.some(i => i.quantity_to_return > 0) || itemsDevolucion.some(i => i.quantity_to_return !== 0 && (!isPurchaseQuantity(i.quantity_to_return, i.sale_unit) || i.quantity_to_return > i.quantity_available))}
       onClick={() =>
         setConfirmandoDevolucion(true)
       }
@@ -350,7 +350,7 @@ export default function SupplierReturnDialog({ productos, compraSeleccionada, se
 
     <button
       type="button"
-      disabled={registrandoDevolucion}
+      disabled={registrandoDevolucion || blocked || !returnQuote.quote}
       className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
       onClick={registrarDevolucion}
     >
