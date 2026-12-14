@@ -2,7 +2,7 @@
 CREATE OR REPLACE FUNCTION public.quote_purchase_operation(p_branch_id uuid,p_purchase_id uuid,p_items jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
- b uuid; item jsonb; item_id uuid; product_id uuid; qty numeric; cost numeric(12,2);
+ b uuid; item jsonb; item_id uuid; v_product_id uuid; qty numeric; cost numeric(12,2);
  unit text; available numeric; subtotal numeric(12,2); total numeric(12,2):=0;
  lines jsonb:='[]'::jsonb; seen uuid[]:='{}';
 BEGIN
@@ -26,20 +26,20 @@ BEGIN
    IF qty IS NULL OR qty<=0 OR qty>999999999.999 OR qty<>trunc(qty,3) THEN RAISE EXCEPTION 'Cantidad inválida'; END IF;
    IF p_purchase_id IS NULL THEN
      item_id:=(item->>'product_id')::uuid;
-     product_id:=item_id;
+     v_product_id:=item_id;
      cost:=(item->>'unit_cost')::numeric;
      IF cost IS NULL OR cost<0 OR cost='NaN'::numeric THEN RAISE EXCEPTION 'Costo inválido'; END IF;
    ELSE
      item_id:=(item->>'purchase_item_id')::uuid;
      SELECT pi.product_id,pi.unit_cost,pi.quantity-coalesce((SELECT sum(pri.quantity) FROM public.purchase_return_items pri JOIN public.purchase_returns pr ON pr.id=pri.purchase_return_id WHERE pri.purchase_item_id=pi.id AND pri.business_id=b AND pr.business_id=b AND pr.purchase_id=p_purchase_id),0)
-     INTO product_id,cost,available FROM public.purchase_items pi
+     INTO v_product_id,cost,available FROM public.purchase_items pi
      WHERE pi.id=item_id AND pi.purchase_id=p_purchase_id AND pi.business_id=b;
      IF NOT FOUND OR qty>available THEN RAISE EXCEPTION 'Cantidad no disponible para devolución'; END IF;
    END IF;
    IF item_id IS NULL OR item_id=ANY(seen) THEN RAISE EXCEPTION 'Partida duplicada o inválida'; END IF;
    seen:=array_append(seen,item_id);
    SELECT p.sale_unit INTO unit FROM public.products p JOIN public.branch_inventory bi ON bi.product_id=p.id AND bi.business_id=b AND bi.branch_id=p_branch_id
-   WHERE p.id=product_id AND p.business_id=b AND (p_purchase_id IS NULL OR bi.stock>=qty);
+   WHERE p.id=v_product_id AND p.business_id=b AND (p_purchase_id IS NULL OR bi.stock>=qty);
    IF NOT FOUND OR (unit IS DISTINCT FROM 'kg' AND qty<>trunc(qty)) THEN RAISE EXCEPTION 'Producto o cantidad no disponible'; END IF;
    subtotal:=round(qty*cost,2);
    total:=total+subtotal;
