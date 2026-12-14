@@ -137,6 +137,7 @@ function abrirModalDevolucion() {
   setErrorDevolucion(null);
   setMotivoDevolucion("");
   setMostrarConfirmacionDevolucion(false);
+  retryQuote();
   setCantidadesDevolucion(cantidadesIniciales);
   setMostrarModalDevolucion(true);
 }
@@ -213,6 +214,7 @@ setErrorDevolucion(null);
 
   const cantidadFinal=normalizeReturnQuantity(item,valor);
   if(cantidadFinal===null)return;
+  retryQuote();
 
   setCantidadesDevolucion((actual) => ({
     ...actual,
