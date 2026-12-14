@@ -14,6 +14,16 @@ type Scope = {p_operation:string;p_business:string;p_branch:string;p_cashier:str
 const invalid = () => new LinkError(409,"Revisa la referencia original del cobro. No envíes otro pago.");
 const orders = () => supabaseAdmin.from("pos_point_orders");
 
+// An authenticated GET or a delayed create response can identify an order
+// after the scheduler flagged a lost response. Never clear a different hold.
+async function attachPointIdentity(operation:string, order_id:string, payment_id:string) {
+  const saved = await orders().update({order_id,payment_id,review_reason:null,next_check_at:new Date().toISOString()})
+    .eq("operation_id",operation).is("order_id",null).is("outcome",null)
+    .is("reconciled_at",null).is("refund_seen_at",null)
+    .or("review_reason.is.null,review_reason.eq.unknown_dispatch");
+  if (saved.error) throw invalid();
+}
+
 export async function dispatchPoint(scope:Scope,token:string) {
   if (paymentEnvironment() !== "production" || !physicalTerminal(scope.p_terminal)) throw invalid();
   const {data:attempt,error} = await supabaseAdmin.rpc("claim_point_dispatch",scope);
@@ -24,9 +34,7 @@ export async function dispatchPoint(scope:Scope,token:string) {
     pointOrderBody(Number(attempt.amount).toFixed(2),operation,attempt.terminal_id),operation);
   const {order_id,payment_id} = verifyPointOrder(remote,attempt);
   // Never settle on the creation response. Poll, cron or webhook must GET first.
-  const saved = await orders().update({order_id,payment_id}).eq("operation_id",operation)
-    .is("order_id",null).is("outcome",null);
-  if (saved.error) throw invalid();
+  await attachPointIdentity(operation,order_id,payment_id);
 }
 
 export async function reconcilePoint(attempt: Attempt, webhookOrderId?: string) {
@@ -55,10 +63,14 @@ export async function reconcilePoint(attempt: Attempt, webhookOrderId?: string) 
       if (webhookOrderId) return {status:"review"};
       throw new LinkError(409,"Reembolso en revisión. Verifica la venta en Historial.");
     }
+    if (!attempt.order_id) {
+      await attachPointIdentity(operation,id,verified.payment_id);
+      if (!verified.outcome) return {status:"pending"};
+    }
     if (attempt.outcome && attempt.outcome !== verified.outcome) throw invalid();
     if (!attempt.outcome) {
       const {data,error} = await orders().update({order_id:id,payment_id:verified.payment_id,outcome:verified.outcome})
-        .eq("operation_id",operation).is("outcome",null).is("refund_seen_at",null).select("operation_id").maybeSingle();
+        .eq("operation_id",operation).eq("order_id",id).is("outcome",null).is("refund_seen_at",null).select("operation_id").maybeSingle();
       if (error) throw invalid();
       if (!data || !verified.outcome) return {status:"pending"};
     }
