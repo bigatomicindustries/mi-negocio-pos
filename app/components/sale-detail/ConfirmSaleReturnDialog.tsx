@@ -3,9 +3,9 @@
 import {refundAllocation,paymentLabels,type PaymentMethod} from "@/lib/mixedPayments";
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "cantidadesDevolucion" | "mostrarConfirmacionDevolucion" | "motivoDevolucion" | "setMotivoDevolucion" | "procesandoDevolucion" | "setErrorDevolucion" | "requestIdDevolucionRef" | "inicioClickExterior" | "cerrarConfirmacionDesdeExterior" | "cerrarConfirmacionDevolucion" | "procesarDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "formatoDinero">;
+type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "cantidadesDevolucion" | "mostrarConfirmacionDevolucion" | "motivoDevolucion" | "setMotivoDevolucion" | "procesandoDevolucion" | "setErrorDevolucion" | "requestIdDevolucionRef" | "inicioClickExterior" | "cerrarConfirmacionDesdeExterior" | "cerrarConfirmacionDevolucion" | "procesarDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "formatoDinero">;
 
-export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucion, cantidadesDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, inicioClickExterior, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, formatoDinero }: Props) {
+export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucion, cantidadesDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, inicioClickExterior, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, formatoDinero }: Props) {
   return (
     <>
 {mostrarConfirmacionDevolucion && detalleDevolucion && (
@@ -56,7 +56,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
             cantidadesDevolucion[item.sale_item_id] ?? 0;
 
           const subtotal =
-            cantidad * Number(item.unit_price);
+            importesDevolucion[item.sale_item_id] ?? 0;
 
           return (
             <div
@@ -73,7 +73,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
                   {item.sale_unit === "kg"
                     ? "kg"
                     : "pieza(s)"}{" "}
-                  × {formatoDinero(Number(item.unit_price))}
+                  · Precio original: {formatoDinero(Number(item.unit_price))}
                 </p>
               </div>
 
@@ -100,7 +100,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
             : detalleDevolucion.payment_method === "payment_link" ? "Enlace de pago" : detalleDevolucion.payment_method==="mixed"?"Mixto":"Transferencia"}
         </p>
 
-{detalleDevolucion.payment_method === "cash" && (
+{detalleDevolucion.payment_method === "cash" && totalDevolucion > 0 && (
   <p className="mt-2 text-sm text-slate-500">
     El reembolso se descontará de la caja abierta actual de
     la sucursal donde se realizó la venta. Si no hay una caja
@@ -118,6 +118,9 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
           </p>
         )}
       </div>
+
+      {totalDevolucion === 0 && <p className="mt-3 text-sm text-slate-600">No queda importe monetario para esta cantidad. Solo se devolverá inventario; no se moverá dinero.</p>}
+      <p className="mt-3 text-sm text-slate-500">El servidor recalcula los saldos al confirmar; revisa el importe registrado si hubo otra devolución simultánea.</p>
 
       {/* MOTIVO */}
 
