@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { checkoutPhone } from "@/lib/checkoutShare";
 import { checkoutAction } from "../enlaces-de-pago/CheckoutCard";
+import { useAuth } from "@/context/AuthContext";
+import { checkoutIntentKey,readCheckoutIntent,saveCheckoutIntent } from "@/lib/pendingCheckoutIntent";
+import { runProtectedOperation } from "@/lib/pos-operation-lock";
 type Props = {
   branch: string;
   business: string;
@@ -23,8 +26,10 @@ export default function CheckoutPanel(p: Props) {
     [country, setCountry] = useState("52"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
-  const operation = useRef(""),
-    sending = useRef(false);
+  const {negocio,perfil}=useAuth();
+  const key=checkoutIntentKey(negocio?.id,perfil?.id,p.branch);
+  const sending = useRef(false);
+  const [pending,setPending]=useState(true);
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     let active = true;
@@ -37,25 +42,41 @@ export default function CheckoutPanel(p: Props) {
       active = false;
     };
   }, [p.branch]);
+  useEffect(()=>{
+    let active=true;
+    async function check(){
+      try{
+        const local=readCheckoutIntent(window.localStorage,key);
+        const {data,error}=await supabase.rpc("list_checkout_creation_recovery",{p_branch:p.branch});
+        if(error||!Array.isArray(data))throw new Error("No se pudo consultar la recuperación.");
+        if(active)setPending(!!local||data.length>0);
+      }catch{if(active)setPending(true);}
+    }
+    void check();
+    const sync=()=>void check();
+    window.addEventListener("storage",sync);window.addEventListener("checkout-recovery",sync);
+    return()=>{active=false;window.removeEventListener("storage",sync);window.removeEventListener("checkout-recovery",sync);};
+  },[key,p.branch]);
   async function create() {
-    if (!enabled || sending.current) return;
+    if (!enabled || sending.current || pending || !p.ready || !key) return;
     sending.current = true;
     setBusy(true);
     p.onBusyChange?.(true);
     setError("");
     try {
-      operation.current ||= crypto.randomUUID();
-      const result = await checkoutAction("POST", {
-        operation: operation.current,
-        branch: p.branch,
-        items: p.items,
-        kind: p.kind,
-        value: p.value,
-        total: p.total,
-        customer,
-        phone: checkoutPhone(phone, country),
-      });
-      p.onCreated(result.id);
+      await runProtectedOperation(navigator.locks,key,"new",async()=>{
+        if(readCheckoutIntent(window.localStorage,key))throw new Error("Recupera primero la intención pendiente.");
+        const {data,error}=await supabase.rpc("list_checkout_creation_recovery",{p_branch:p.branch});
+        if(error||!Array.isArray(data)||data.length)throw new Error("Recupera primero la solicitud pendiente.");
+        const intent={operation:crypto.randomUUID(),branch:p.branch,items:p.items,kind:p.kind,value:p.value,total:p.total,customer,phone:checkoutPhone(phone,country),concept:p.concept};
+        saveCheckoutIntent(window.localStorage,key,intent);
+        setPending(true);
+        window.dispatchEvent(new Event("checkout-recovery"));
+        const result=await checkoutAction("POST",intent);
+        if(typeof result.id!=="string")throw new Error("Respuesta sin referencia.");
+        if(result.recovery)throw new Error("Existe otra solicitud sin confirmar. Recupérala antes de continuar.");
+        p.onCreated(result.id);
+      },true);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "No se pudo generar el enlace.",
@@ -87,7 +108,7 @@ export default function CheckoutPanel(p: Props) {
         <input
           className="block w-full rounded-lg border p-2"
           value={customer}
-          disabled={busy || !!operation.current}
+          disabled={busy || pending}
           maxLength={120}
           onChange={(e) => setCustomer(e.target.value)}
         />
@@ -98,7 +119,7 @@ export default function CheckoutPanel(p: Props) {
           <input
             className="w-full rounded-lg border p-2"
             inputMode="numeric"
-            disabled={busy || !!operation.current}
+            disabled={busy || pending}
             maxLength={3}
             value={country}
             onChange={(e) => setCountry(e.target.value)}
@@ -109,19 +130,20 @@ export default function CheckoutPanel(p: Props) {
           <input
             className="w-full rounded-lg border p-2"
             type="tel"
-            disabled={busy || !!operation.current}
+            disabled={busy || pending}
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
           />
         </label>
       </div>
       <button
-        disabled={busy || !enabled || !p.ready}
+        disabled={busy || !enabled || !p.ready || pending}
         onClick={create}
         className="w-full rounded-xl bg-green-700 p-3 font-semibold text-white disabled:opacity-40"
       >
         {busy ? "Generando…" : "Generar enlace de pago"}
       </button>
+      {pending && <p role="status">Recupera la solicitud pendiente desde Nueva venta antes de generar otro enlace. Cierra este diálogo para continuar.</p>}
       {error && (
         <p role="alert">
           {error}{" "}

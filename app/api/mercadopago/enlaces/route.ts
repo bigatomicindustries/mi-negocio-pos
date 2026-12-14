@@ -8,6 +8,7 @@ import {
   responseError,
   sellerToken,
   reconcileCheckout,
+  recoverMissingCheckoutPreference,
 } from "@/lib/checkoutServer";
 import { checkoutUrl } from "@/lib/checkoutShare";
 import { checkoutPreferenceDate, checkoutPreferenceWindow } from "@/lib/checkoutPreferenceDate";
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
         throw new LinkError(403,"Los nuevos enlaces están pausados para este negocio.");
     }
     const { data: claim, error } = await checkoutUser(request).rpc(
-      "prepare_checkout_link",
+      "prepare_checkout_link_recoverable",
       {
         p_operation: body.operation,
         p_branch: body.branch,
@@ -117,7 +118,7 @@ export async function POST(request: Request) {
         );
       }
     }
-    return Response.json({ id: r.id });
+    return Response.json({ id: r.id, recovery: Boolean(claim.recovery) });
   } catch (e) {
     return responseError(e);
   }
@@ -143,6 +144,7 @@ export async function PATCH(request: Request) {
         "Espera unos segundos antes de consultar nuevamente.",
       );
     const token = await sellerToken(r.business_id, r.collector_id);
+    if (!r.preference_id) await recoverMissingCheckoutPreference(r,token);
     // DEV-only diagnostic; never log provider tokens, payer data, or full checkout URLs.
     if (process.env.VERCEL_ENV === "preview" && r.preference_id) {
       try {
