@@ -7,7 +7,7 @@ import {
   provider,
   responseError,
   sellerToken,
-  verifyPayment,
+  reconcileCheckout,
 } from "@/lib/checkoutServer";
 import { checkoutUrl } from "@/lib/checkoutShare";
 import { checkoutPreferenceDate, checkoutPreferenceWindow } from "@/lib/checkoutPreferenceDate";
@@ -177,19 +177,7 @@ export async function PATCH(request: Request) {
         console.warn("MP_CHECKOUT_DEV_DIAGNOSTIC", JSON.stringify({request:r.id,preference_lookup_failed:true}));
       }
     }
-    const result = await provider(
-      "/v1/payments/search?sort=date_last_updated&criteria=desc&external_reference=" +
-        encodeURIComponent(id),
-      token,
-    );
-    for (const payment of result.results ?? [])
-      await verifyPayment(id, String(payment.id));
-    if (!result.results?.length && Date.parse(r.expires_at) <= Date.now())
-      await supabaseAdmin
-        .from("pos_payment_requests")
-        .update({ status: "expired" })
-        .eq("id", id)
-        .in("status", ["pending", "rejected"]);
+    await reconcileCheckout(r,token);
     return Response.json({ id });
   } catch (e) {
     return responseError(e);

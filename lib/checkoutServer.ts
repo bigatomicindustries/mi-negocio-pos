@@ -139,3 +139,23 @@ export function responseError(e: unknown) {
     { status: e instanceof LinkError ? e.status : 503 },
   );
 }
+
+export async function reconcileCheckout(r:{id:string;expires_at:string},token:string) {
+  const id=r.id;
+  const result = await provider(
+    "/v1/payments/search?sort=date_last_updated&criteria=desc&external_reference=" +
+      encodeURIComponent(id),
+    token,
+  );
+  if (!Array.isArray(result?.results)) throw new LinkError(502,"No se pudo verificar el pago.");
+  for (const payment of result.results ?? [])
+    await verifyPayment(id, String(payment.id));
+  if (Date.parse(r.expires_at) <= Date.now() && result.results.every((item:{status:string})=>["rejected","cancelled"].includes(item.status))) {
+    const {error} = await supabaseAdmin
+      .from("pos_payment_requests")
+      .update({ status: "expired" })
+      .eq("id", id)
+      .in("status", ["pending", "rejected"]);
+    if (error) throw new LinkError(503,"No se pudo actualizar la solicitud.");
+  }
+}
