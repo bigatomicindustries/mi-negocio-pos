@@ -32,7 +32,6 @@ alter table public.sale_returns drop constraint sale_returns_refund_method_check
  else refund_parts is null end) not valid;
 -- A constraint is also evaluated on legacy authenticated writers; allow only the
 -- pure validation function (no table reads or privileged behavior).
-grant usage on schema pos_internal to authenticated;
 grant execute on function pos_internal.valid_mixed_payments(jsonb,numeric,integer) to authenticated;
 CREATE OR REPLACE FUNCTION public.sync_offline_cash_session_close(p_cash_session_id uuid, p_closing_amount numeric, p_closed_at timestamp with time zone)
  RETURNS cash_sessions

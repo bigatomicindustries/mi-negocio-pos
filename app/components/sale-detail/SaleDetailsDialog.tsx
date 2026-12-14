@@ -287,7 +287,7 @@ export default function SaleDetailsDialog({ operation, refreshReturnDetails, ven
               </strong>
             </div>
 
-{venta.payment_method === "cash" ? (
+{venta.payment_method === "mixed" ? <>{Object.entries(venta.payment_parts??{}).map(([m,a])=><div key={m} className="flex justify-between"><span>{m==="cash"?"Efectivo":m==="card"?"Tarjeta":"Transferencia"}</span><span>{formatoDinero(Number(a))}</span></div>)}</> : venta.payment_method === "cash" ? (
   <>
     <div className="flex justify-between">
       <span className="text-slate-500">
