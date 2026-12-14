@@ -96,6 +96,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f sql/test/aud_002_refund_rounding.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214215000_ud_003_sale_return_quote.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/ud_003_return_quote.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214215500_aud_004_financial_recovery.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/aud_004_financial_recovery.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/aud_002_refund_rounding.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/mp_point_refund.sql
       - name: Real SQL integration tests
