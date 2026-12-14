@@ -8,6 +8,10 @@ import { useAuth } from "@/context/AuthContext";
 import type { Producto, TipoMovimiento } from "./types";
 import { calcularMovimiento } from "./inventory-rules";
 import { cargarInventario } from "./inventory-service";
+import { Button, EmptyState, Input, Notice, PageHeader, Skeleton } from "../components/ui";
+import { Modal, ConfirmDialog } from "../components/ui/Modal";
+import ProductForm from "./ProductForm";
+import { InventoryFilters, ProductList, type StockFilter } from "./ProductList";
 import InventorySummary from "./InventorySummary";
 import { manualScope,readManual,prepareManual,submitManual,manualError,type PendingManual } from "@/lib/pending-manual-operation";
 
@@ -23,10 +27,11 @@ const {
   const [summary, setSummary] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
-  const [filtroStock,setFiltroStock]=useState<"todos"|"reposicion"|"agotados">("todos");
+  const [filtroStock,setFiltroStock]=useState<StockFilter>("todos");
   const scope=manualScope(negocio?.id,perfil?.id,sucursalActiva?.id,"inventory");
   const [pendiente,setPendiente]=useState<PendingManual|null>(null);
   const scopeActual=useRef(scope);
+  const inventoryRequest = useRef(0);
   useEffect(()=>{scopeActual.current=scope;try{setPendiente(readManual(localStorage,scope));}catch(e){setError(manualError(e));}},[scope]);
   const [productoSeleccionado, setProductoSeleccionado] =
   useState<Producto | null>(null);
@@ -37,7 +42,15 @@ const [tipoMovimiento, setTipoMovimiento] = useState<TipoMovimiento>("entry");
 const [motivoMovimiento, setMotivoMovimiento] = useState("");
 const [sucursalMovimiento, setSucursalMovimiento] = useState<string | null>(null);
 const pendienteMovimiento = useRef(false);
-const inicioClickExterior = useRef(false);
+const pendingProduct = useRef(false);
+const [confirmation, setConfirmation] = useState<{
+  scope: string;
+  title: string;
+  action: string;
+  message: string;
+  danger?: boolean;
+  run: () => void;
+} | null>(null);
 
 const [mostrarNuevoProducto, setMostrarNuevoProducto] = useState(false);
 const [guardandoProducto, setGuardandoProducto] = useState(false);
@@ -84,7 +97,7 @@ useEffect(() => {
   cargarProductos();
 }, [
   cargandoSucursales,
-  sucursalActiva?.id,
+  sucursalActiva?.id, scope, puedeAdministrar,
 ]);
 
 useEffect(() => {
@@ -112,11 +125,22 @@ useEffect(() => {
   return () => { vigente = false; };
 }, [mostrarEliminados, puedeAdministrar, sucursalActiva?.id, revisionEliminados]);
 
+function revisarEstado(producto: Pick<Producto, "id" | "name" | "updated_at">, eliminar: boolean) {
+  if (!puedeAdministrar || !sucursalActiva || guardandoEdicion || pendienteEstado.current) return;
+  setConfirmation({
+    scope,
+    title: eliminar ? "Eliminar producto" : "Restaurar producto",
+    action: eliminar ? "Confirmar eliminación" : "Confirmar restauración",
+    danger: eliminar,
+    message: eliminar
+      ? "¿Eliminar el producto «" + producto.name + "» de todas las sucursales? Se conservará su historial. Debe tener cero existencias y no tener operaciones o dispositivos pendientes. Los cambios sin guardar se descartarán."
+      : "¿Restaurar el producto «" + producto.name + "» al inventario activo?",
+    run: () => void cambiarEstadoProducto(producto, eliminar),
+  });
+}
+
 async function cambiarEstadoProducto(producto: Pick<Producto, "id" | "name" | "updated_at">, eliminar: boolean) {
   if (!puedeAdministrar || !sucursalActiva || guardandoEdicion || pendienteEstado.current) return;
-  if (!window.confirm(eliminar
-    ? "¿Eliminar el producto «" + producto.name + "» de todas las sucursales? Se conservará su historial. Debe tener cero existencias y no tener operaciones o dispositivos pendientes. Los cambios sin guardar se descartarán."
-    : "¿Restaurar el producto «" + producto.name + "» al inventario activo?")) return;
   pendienteEstado.current = true;
   setCambiandoEstado(producto.id);
   setError(""); setErrorEliminados(""); setAviso("");
@@ -143,6 +167,8 @@ async function cambiarEstadoProducto(producto: Pick<Producto, "id" | "name" | "u
 }
 
 async function cargarProductos() {
+  if (scope !== scopeActual.current) return;
+  const request = ++inventoryRequest.current;
   setSummary(null);
   setLoading(true);
   setError("");
@@ -155,10 +181,12 @@ if (!sucursalActiva) {
 }
 
 const { productos: inventario, resumen } = await cargarInventario(sucursalActiva.id, puedeAdministrar);
+if (request !== inventoryRequest.current || scope !== scopeActual.current) return;
 setProductos(inventario);
 setSummary(resumen);
 
 } catch (error: any) {
+  if (request !== inventoryRequest.current || scope !== scopeActual.current) return;
   console.error(
     "Error al cargar productos:",
     error
@@ -169,7 +197,7 @@ setSummary(resumen);
       "No se pudieron cargar los productos."
   );
 } finally {
-  setLoading(false);
+  if (request === inventoryRequest.current && scope === scopeActual.current) setLoading(false);
 }
 }
 
@@ -213,6 +241,7 @@ function cerrarNuevoProductoDesdeExterior() {
 }
 
 async function crearProducto() {
+  if (!puedeAdministrar || pendingProduct.current || guardandoProducto) return;
   const nombre = nuevoProducto.name.trim();
   const costo = Number(nuevoProducto.cost_price);
   const precio = Number(nuevoProducto.sale_price);
@@ -258,6 +287,7 @@ if (
 }
 
   try {
+    pendingProduct.current = true;
     setGuardandoProducto(true);
     setError("");
 
@@ -288,6 +318,7 @@ setNuevoProducto({
 });
 
     setMostrarNuevoProducto(false);
+    setAviso("Producto creado.");
 } catch (error: any) {
   console.error("Error al crear producto:", error);
 
@@ -302,6 +333,7 @@ setNuevoProducto({
     );
   }
 } finally {
+  pendingProduct.current = false;
   setGuardandoProducto(false);
 }
 }
@@ -338,7 +370,7 @@ function cerrarEditorDesdeExterior() {
 }
 
 async function guardarEdicion() {
-  if (!productoEditando || !puedeAdministrar || guardandoEdicion || pendienteEstado.current) return;
+  if (pendingProduct.current || !productoEditando || !puedeAdministrar || guardandoEdicion || pendienteEstado.current) return;
   if (!sucursalActiva) {
   setError("No hay una sucursal activa seleccionada.");
   return;
@@ -378,6 +410,7 @@ if (
 }
 
   try {
+    pendingProduct.current = true;
     setGuardandoEdicion(true);
     setError("");
 
@@ -399,6 +432,7 @@ if (error) throw error;
 await cargarProductos();
 
     setProductoEditando(null);
+    setAviso("Producto actualizado.");
 
   } catch (error: any) {
     console.error("Error al editar producto:", error);
@@ -414,6 +448,7 @@ await cargarProductos();
       );
     }
   } finally {
+    pendingProduct.current = false;
     setGuardandoEdicion(false);
   }
 }
@@ -448,7 +483,7 @@ const vistaMovimiento = productoSeleccionado
   ? calcularMovimiento(productoSeleccionado.stock, productoSeleccionado.sale_unit, cantidadAgregar, tipoMovimiento)
   : null;
 
-async function registrarMovimiento() {
+function registrarMovimiento(confirmado = false) {
   if (!productoSeleccionado || !puedeAdministrar || pendienteMovimiento.current) return;
   if (!sucursalActiva || sucursalActiva.id !== sucursalMovimiento) {
     setError("La sucursal cambió. Cierra y vuelve a abrir el producto.");
@@ -461,12 +496,23 @@ async function registrarMovimiento() {
   }
   const unidad = productoSeleccionado.sale_unit === "kg" ? "kg" : "pzas";
   const etiqueta = tipoMovimiento === "entry" ? "Entrada" : "Salida";
-  if (!window.confirm(
-    etiqueta + " de mercancía: " + productoSeleccionado.name + "\n" +
-    "Existencias actuales: " + formatoCantidadKg(productoSeleccionado.stock) + " " + unidad + "\n" +
-    "Cantidad: " + formatoCantidadKg(movimiento.cantidad) + " " + unidad + "\n" +
-    "Resultado estimado: " + formatoCantidadKg(movimiento.resultado) + " " + unidad + "\n\n¿Registrar movimiento?"
-  )) return;
+  if (!confirmado) {
+    setConfirmation({
+      scope,
+      title: "Revisar movimiento",
+      action: "Confirmar movimiento",
+      danger: tipoMovimiento === "exit",
+      message: [
+        etiqueta + " de mercancía: " + productoSeleccionado.name,
+        "Existencias actuales: " + formatoCantidadKg(productoSeleccionado.stock) + " " + unidad,
+        "Cantidad: " + formatoCantidadKg(movimiento.cantidad) + " " + unidad,
+        "Resultado estimado: " + formatoCantidadKg(movimiento.resultado) + " " + unidad,
+        "Sucursal: " + sucursalActiva.name,
+      ].join("\n"),
+      run: () => registrarMovimiento(true),
+    });
+    return;
+  }
   try {
     const op=prepareManual(localStorage,scope,"register_web_inventory_movement",{
       p_product_id:productoSeleccionado.id,p_quantity:movimiento.delta,
@@ -474,7 +520,7 @@ async function registrarMovimiento() {
       p_branch_id:sucursalMovimiento!,
     });
     setPendiente(op);
-    await confirmarMovimiento(op);
+    void confirmarMovimiento(op);
   } catch(e) { setError(manualError(e)); }
 }
 async function confirmarMovimiento(op:PendingManual){
@@ -503,80 +549,37 @@ async function confirmarMovimiento(op:PendingManual){
     }).format(valor);
   }
 
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-slate-50 p-8">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-slate-500">Cargando inventario...</p>
-        </div>
-      </main>
-    );
-  }
+  if (loading || cargandoSucursales) return (
+    <main className="mx-auto w-full max-w-7xl space-y-4 p-6">
+      <Skeleton label="Cargando inventario" layout="metrics" count={puedeAdministrar ? 4 : 3}/>
+      <Skeleton label="Cargando productos" count={6}/>
+    </main>
+  );
 
-  if (sucursalActiva && !summary) return <main className="p-8"><p role="alert">{error || "No se pudo cargar el resumen del inventario."}</p><button onClick={cargarProductos} className="mt-3 underline">Reintentar</button></main>;
+  if (!sucursalActiva) return <main><EmptyState title="Sin sucursal activa">Selecciona una sucursal para consultar sus productos.</EmptyState></main>;
+  if (!summary) return <main className="space-y-3 p-8">
+    <Notice tone="error">{error || "No se pudo cargar el resumen del inventario."}</Notice>
+    <Button tone="secondary" onClick={cargarProductos}>Reintentar</Button>
+  </main>;
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-12">
+    <main className="min-h-screen bg-background px-6 py-6 text-foreground">
       <div className="mx-auto max-w-7xl">
-
-        {/* ENCABEZADO */}
-<div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-
-  <div>
-    <h1 className="text-3xl font-bold text-slate-900">
-      Inventario
-    </h1>
-
-    <p className="mt-2 text-slate-500">
-      Administra tus productos y existencias
-    </p>
-  </div>
-
-{puedeAdministrar && (
-  <button
-    onClick={() => {
-      setError("");
-      setMostrarNuevoProducto(true);
-    }}
-    className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700"
-  >
-    + Nuevo producto
-  </button>
-)}
-
-</div>
-
-{/* ERROR */}
-{error &&
-  !mostrarNuevoProducto &&
-  !productoSeleccionado &&
-  !productoEditando && (
-    <div className="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-red-700">
-      {error}
-    </div>
-)}
-
-        {aviso && <div role="status" className="mt-6 rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-800">{aviso}</div>}
+        <PageHeader title="Inventario" description={<>Productos y existencias · <strong>{sucursalActiva.name}</strong></>}>
+          {puedeAdministrar && <Button onClick={() => {
+            setError(""); setAviso(""); setMostrarNuevoProducto(true);
+          }}>+ Nuevo producto</Button>}
+        </PageHeader>
+        {error && !mostrarNuevoProducto && !productoSeleccionado && !productoEditando &&
+          <div className="mt-4"><Notice tone="error">{error}</Notice></div>}
+        {aviso && <div className="mt-4"><Notice tone="success">{aviso}</Notice></div>}
 
         {puedeAdministrar&&pendiente?.scope===scope&&<div role="status" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900"><span>Hay un movimiento de inventario pendiente de confirmación.</span><button type="button" disabled={guardandoStock} onClick={()=>void confirmarMovimiento(pendiente)} className="rounded-lg border border-amber-400 px-3 py-2 font-semibold disabled:opacity-50">Confirmar movimiento pendiente</button></div>}
         {/* RESUMEN */}
         <InventorySummary totalProductos={totalProductos} piezasInventario={piezasInventario} kilosInventario={kilosInventario} valorInventario={valorInventario} productosStockBajo={productosStockBajo} puedeAdministrar={puedeAdministrar} formatoCantidadKg={formatoCantidadKg} formatoDinero={formatoDinero} />
 
-        {/* BUSCADOR */}
-        <div className="mt-8">
-          <input
-            type="text"
-            value={busqueda}
-            onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar producto o código de barras..."
-            className="w-full rounded-xl border border-slate-300 bg-white px-5 py-4 outline-none transition focus:border-green-500"
-          />
-        </div>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Filtrar existencias">
-          {([["todos","Todos"],["reposicion","Por reponer"],["agotados","Agotados"]] as const).map(([value,label])=><button key={value} type="button" aria-pressed={filtroStock===value} onClick={()=>setFiltroStock(value)} className={"rounded-xl border px-3 py-2 text-sm "+(filtroStock===value?"border-emerald-600 bg-emerald-50 font-semibold text-emerald-800":"border-slate-200 bg-white")}>{label}</button>)}
-          <span className="text-xs text-slate-500">{productosFiltrados.length} productos</span>
-        </div>
+        <InventoryFilters query={busqueda} onQuery={setBusqueda} filter={filtroStock}
+          onFilter={setFiltroStock} count={productosFiltrados.length} />
         {puedeAdministrar && (
           <div className="mt-3">
             <button type="button" aria-expanded={mostrarEliminados}
@@ -589,11 +592,11 @@ async function confirmarMovimiento(op:PendingManual){
                 <h2 className="font-bold text-slate-900">Productos eliminados</h2>
                 <p className="text-sm text-slate-500">Puedes restaurar un producto para volver a utilizarlo o registrar una devolución. Se conserva su historial.</p>
                 {errorEliminados && <p role="alert" className="text-sm text-red-700">{errorEliminados}</p>}
-                {cargandoEliminados ? <p className="text-sm text-slate-500">Cargando…</p> : !eliminados.length ? <p className="text-sm text-slate-500">No hay productos eliminados.</p> :
+                {cargandoEliminados ? <Skeleton label="Cargando productos eliminados" count={2}/> : errorEliminados ? <Button tone="secondary" onClick={() => setRevisionEliminados(v => v+1)}>Reintentar</Button> : !eliminados.length ? <p className="text-sm text-slate-500">No hay productos eliminados.</p> :
                   <div className="divide-y divide-slate-200">
                     {eliminados.map(p => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                       <div className="min-w-0 break-words"><p className="font-medium">{p.name}</p><p className="text-xs text-slate-500">{p.barcode || "Sin código"}</p></div>
-                      <button type="button" disabled={cambiandoEstado !== null} onClick={() => void cambiarEstadoProducto(p, false)}
+                      <button type="button" disabled={cambiandoEstado !== null} onClick={() => revisarEstado(p, false)}
                         className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-semibold text-green-700 hover:bg-green-50 disabled:opacity-50">{cambiandoEstado === p.id ? "Restaurando..." : "Restaurar"}</button>
                     </div>)}
                   </div>}
@@ -602,597 +605,31 @@ async function confirmarMovimiento(op:PendingManual){
           </div>
         )}
 
-        {/* TABLA */}
-        <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-
-          <div className="overflow-x-auto">
-            <table className="w-full">
-
-              <thead className="border-b border-slate-200 bg-slate-50">
-                <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
-
-                  <th className="px-6 py-4">
-                    Producto
-                  </th>
-
-                  <th className="px-6 py-4">
-                    Código
-                  </th>
-
-{puedeAdministrar && (
-  <th className="px-6 py-4">
-    Costo
-  </th>
-)}
-
-                  <th className="px-6 py-4">
-                    Precio
-                  </th>
-
-                  <th className="px-6 py-4">
-                    Stock
-                  </th>
-
-                  <th className="px-6 py-4">
-                    Estado
-                  </th>
-
-{puedeAdministrar && (
-  <th className="px-6 py-4 text-right">
-    Acciones
-  </th>
-)}
-
-</tr>
-</thead>
-
-              <tbody className="divide-y divide-slate-200">
-
-                {productosFiltrados.map((producto) => {
-                  const sinStock = producto.stock === 0;
-
-                  const stockBajo =
-                    producto.stock > 0 &&
-                    producto.stock <= producto.minimum_stock;
-
-                  return (
-                    <tr
-                      key={producto.id}
-                      onClick={puedeAdministrar ? (event) => {
-                        if (event.defaultPrevented || (event.target instanceof Element &&
-                            event.target.closest("button, a, input, select, textarea, label, [role='button']"))) return;
-                        abrirEditor(producto);
-                      } : undefined}
-                      className={`transition hover:bg-slate-50 ${puedeAdministrar ? "cursor-pointer" : ""}`}
-                    >
-
-                      <td className="px-6 py-5">
-                        <p className="font-semibold text-slate-900">
-                          {producto.name}
-                        </p>
-                      </td>
-
-                      <td className="px-6 py-5 text-sm text-slate-500">
-                        {producto.barcode || "—"}
-                      </td>
-
-{puedeAdministrar && (
-  <td className="px-6 py-5 text-slate-600">
-    {formatoDinero(Number(producto.cost_price))}
-  </td>
-)}
-
-                      <td className="px-6 py-5 font-semibold text-slate-900">
-                        {formatoDinero(Number(producto.sale_price))}
-                      </td>
-
-<td className="px-6 py-5">
-  <span className="text-lg font-bold text-slate-900">
-    {producto.sale_unit === "kg"
-      ? formatoCantidadKg(producto.stock)
-      : producto.stock}
-  </span>
-
-  <span className="ml-1 text-sm font-medium text-slate-500">
-    {producto.sale_unit === "kg" ? "kg" : "pzas"}
-  </span>
-</td>
-
-                      <td className="px-6 py-5">
-
-                        {sinStock ? (
-                          <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-semibold text-red-700">
-                            Sin existencias
-                          </span>
-                        ) : stockBajo ? (
-                          <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-700">
-                            Stock bajo
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-700">
-                            Disponible
-                          </span>
-                        )}
-
-                      </td>
-
-{puedeAdministrar && (
-  <td className="px-6 py-5">
-    <div className="flex justify-end gap-2">
-      <button
-        onClick={() => abrirEditor(producto)}
-        className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-      >
-        Editar
-      </button>
-
-      <button
-        type="button"
-        onClick={() => abrirExistencias(producto)}
-        className="whitespace-nowrap rounded-xl bg-green-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-green-700"
-      >
-        Existencias
-      </button>
-    </div>
-  </td>
-)}
-
-                    </tr>
-                  );
-                })}
-
-              </tbody>
-            </table>
-          </div>
-
-          {productosFiltrados.length === 0 && (
-            <div className="p-12 text-center">
-              <p className="font-medium text-slate-700">
-                No encontramos productos
-              </p>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Intenta con otra búsqueda.
-              </p>
-            </div>
-          )}
-
+        <div className="mt-3">
+          <ProductList products={productosFiltrados} canManage={puedeAdministrar}
+            filtered={!!busqueda.trim() || filtroStock !== "todos"}
+            onClear={() => { setBusqueda(""); setFiltroStock("todos"); }}
+            onEdit={abrirEditor} onStock={abrirExistencias} money={formatoDinero} quantity={formatoCantidadKg}/>
         </div>
-
       </div>
 
-      {mostrarNuevoProducto && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onPointerDown={event => { inicioClickExterior.current = event.target === event.currentTarget && event.button === 0; }}
-    onClick={event => {
-      const exterior = inicioClickExterior.current && event.target === event.currentTarget;
-      inicioClickExterior.current = false;
-      if (exterior) cerrarNuevoProductoDesdeExterior();
-    }}>
+      {puedeAdministrar && mostrarNuevoProducto && <ProductForm
+        value={nuevoProducto} saving={guardandoProducto} error={error}
+        onChange={patch => setNuevoProducto(prev => ({ ...prev, ...patch }))}
+        onSubmit={crearProducto} onDismiss={cerrarNuevoProductoDesdeExterior}
+        onCancel={() => { setError(""); setMostrarNuevoProducto(false); }}
+      />}
+      {puedeAdministrar && productoEditando && <ProductForm
+        value={productoEditado} product={productoEditando} saving={guardandoEdicion}
+        deleting={cambiandoEstado !== null} error={error}
+        onChange={patch => setProductoEditado(prev => ({ ...prev, ...patch }))}
+        onSubmit={guardarEdicion} onDismiss={cerrarEditorDesdeExterior}
+        onCancel={() => { setError(""); setProductoEditando(null); }}
+        onDelete={() => revisarEstado(productoEditando, true)}
+      />}
 
-    <div role="dialog" aria-modal="true" aria-labelledby="nuevo-producto-titulo" className="w-full max-w-lg overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
-      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-5 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
-
-      <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
-        Inventario
-      </p>
-
-      <h2 id="nuevo-producto-titulo" className="mt-2 text-2xl font-bold text-slate-900">
-        Nuevo producto
-      </h2>
-
-      <p className="mt-1 text-sm text-slate-500">
-        Agrega un producto a tu catálogo.
-      </p>
-
-      <div className="mt-6 space-y-4">
-
-        {/* NOMBRE */}
-        <div>
-          <label className="text-sm font-medium text-slate-700">
-            Nombre
-          </label>
-
-          <input
-            type="text"
-            value={nuevoProducto.name}
-            onChange={(e) =>
-              setNuevoProducto({
-                ...nuevoProducto,
-                name: e.target.value,
-              })
-            }
-            placeholder="Ej. Coca Cola 600 ml"
-            autoFocus
-            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-          />
-        </div>
-
-        {/* CÓDIGO */}
-        <div>
-          <label className="text-sm font-medium text-slate-700">
-            Código de barras
-          </label>
-
-          <input
-            type="text"
-            value={nuevoProducto.barcode}
-            onChange={(e) =>
-              setNuevoProducto({
-                ...nuevoProducto,
-                barcode: e.target.value,
-              })
-            }
-            placeholder="Opcional"
-            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-          />
-        </div>
-
-        {/* COSTO Y PRECIO */}
-        <div className="grid grid-cols-2 gap-4">
-
-          <div>
-            <label className="text-sm font-medium text-slate-700">
-              Costo
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={nuevoProducto.cost_price}
-              onChange={(e) =>
-                setNuevoProducto({
-                  ...nuevoProducto,
-                  cost_price: e.target.value,
-                })
-              }
-              placeholder="0.00"
-              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-            />
-          </div>
-
-          <div>
-            <label className="text-sm font-medium text-slate-700">
-              Precio de venta
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={nuevoProducto.sale_price}
-              onChange={(e) =>
-                setNuevoProducto({
-                  ...nuevoProducto,
-                  sale_price: e.target.value,
-                })
-              }
-              placeholder="0.00"
-              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-            />
-          </div>
-
-        </div>
-
-<div>
-  <label className="mb-2 block text-sm font-semibold text-slate-700">
-    Unidad de venta
-  </label>
-
-  <select
-    value={nuevoProducto.sale_unit}
-    onChange={(e) =>
-      setNuevoProducto({
-        ...nuevoProducto,
-        sale_unit: e.target.value as "piece" | "kg",
-      })
-    }
-    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-slate-500"
-  >
-    <option value="piece">Pieza</option>
-    <option value="kg">Kilogramo</option>
-  </select>
-</div>
-
-        {/* STOCK */}
-        <div className="grid grid-cols-2 gap-4">
-
-          <div>
-            <label className="text-sm font-medium text-slate-700">
-              Stock inicial
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              step={nuevoProducto.sale_unit === "kg" ? "0.001" : "1"}
-              value={nuevoProducto.stock}
-              onChange={(e) =>
-                setNuevoProducto({
-                  ...nuevoProducto,
-                  stock: e.target.value,
-                })
-              }
-              placeholder={nuevoProducto.sale_unit === "kg" ? "0.000" : "5"}
-              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-            />
-          </div>
-
-          <div>
-            <label className="text-sm font-medium text-slate-700">
-              Stock mínimo
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              step={nuevoProducto.sale_unit === "kg" ? "0.001" : "1"}
-              value={nuevoProducto.minimum_stock}
-              onChange={(e) =>
-                setNuevoProducto({
-                  ...nuevoProducto,
-                  minimum_stock: e.target.value,
-                })
-              }
-              placeholder={nuevoProducto.sale_unit === "kg" ? "0.000" : "5"}
-              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-            />
-          </div>
-
-       </div>
-
-    </div>
-
-    {/* ERROR DEL MODAL NUEVO PRODUCTO */}
-    {error && (
-      <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-        {error}
-      </div>
-    )}
-
-    <button
-      onClick={crearProducto}
-        disabled={guardandoProducto}
-        className="mt-7 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
-      >
-        {guardandoProducto
-          ? "Guardando..."
-          : "Crear producto"}
-      </button>
-
-      <button
-        onClick={() => {
-  setError("");
-  setMostrarNuevoProducto(false);
-}}
-        disabled={guardandoProducto}
-        className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 transition hover:bg-slate-200"
-      >
-        Cancelar
-      </button>
-
-      </div>
-    </div>
-  </div>
-)}
-
-{productoEditando && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onPointerDown={event => { inicioClickExterior.current = event.target === event.currentTarget && event.button === 0; }}
-    onClick={event => {
-      const exterior = inicioClickExterior.current && event.target === event.currentTarget;
-      inicioClickExterior.current = false;
-      if (exterior) cerrarEditorDesdeExterior();
-    }}>
-
-    <div role="dialog" aria-modal="true" aria-labelledby="editar-producto-titulo" className="w-full max-w-lg overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
-      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-5 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
-
-      <p className="text-sm font-semibold uppercase tracking-wide text-green-600">
-        Inventario
-      </p>
-
-      <h2 id="editar-producto-titulo" className="mt-2 text-2xl font-bold text-slate-900">
-        Editar producto
-      </h2>
-
-      <p className="mt-1 text-sm text-slate-500">
-        Modifica la información del producto.
-      </p>
-
-      <div className="mt-6 space-y-4">
-
-        <div>
-          <label className="text-sm font-medium text-slate-700">
-            Nombre
-          </label>
-
-          <input
-            type="text"
-            value={productoEditado.name}
-            onChange={(e) =>
-              setProductoEditado({
-                ...productoEditado,
-                name: e.target.value,
-              })
-            }
-            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-          />
-        </div>
-
-        <div>
-          <label className="text-sm font-medium text-slate-700">
-            Código de barras
-          </label>
-
-          <input
-            type="text"
-            value={productoEditado.barcode}
-            onChange={(e) =>
-              setProductoEditado({
-                ...productoEditado,
-                barcode: e.target.value,
-              })
-            }
-            placeholder="Opcional"
-            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-
-          <div>
-            <label className="text-sm font-medium text-slate-700">
-              Costo
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={productoEditado.cost_price}
-              onChange={(e) =>
-                setProductoEditado({
-                  ...productoEditado,
-                  cost_price: e.target.value,
-                })
-              }
-              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-            />
-          </div>
-
-          <div>
-            <label className="text-sm font-medium text-slate-700">
-              Precio de venta
-            </label>
-
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={productoEditado.sale_price}
-              onChange={(e) =>
-                setProductoEditado({
-                  ...productoEditado,
-                  sale_price: e.target.value,
-                })
-              }
-              className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-            />
-          </div>
-
-        </div>
-
-<div>
-  <label className="mb-2 block text-sm font-semibold text-slate-700">
-    Unidad de venta
-  </label>
-
-  <select
-    value={productoEditado.sale_unit}
-    onChange={(e) =>
-      setProductoEditado({
-        ...productoEditado,
-        sale_unit: e.target.value as "piece" | "kg",
-      })
-    }
-    className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-900 outline-none transition focus:border-slate-500"
-  >
-    <option value="piece">Pieza</option>
-    <option value="kg">Kilogramo</option>
-  </select>
-</div>
-
-        <div>
-          <label className="text-sm font-medium text-slate-700">
-            Stock mínimo
-          </label>
-
-          <input
-            type="number"
-            min="0"
-            step={productoEditado.sale_unit === "kg" ? "0.001" : "1"}
-            value={productoEditado.minimum_stock}
-            onChange={(e) =>
-              setProductoEditado({
-                ...productoEditado,
-                minimum_stock: e.target.value,
-              })
-            }
-            className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500"
-          />
-        </div>
-
-        <div className="rounded-xl bg-slate-50 p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-slate-500">
-              Existencias actuales
-            </span>
-
-            <span className="font-bold text-slate-900">
-              {productoEditando.stock}
-            </span>
-          </div>
-
-          <p className="mt-1 text-xs text-slate-400">
-            Las entradas y salidas se registran desde “Existencias”.
-          </p>
-        </div>
-
-      </div>
-
-      {error && (
-        <div className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
-          {error}
-        </div>
-      )}
-
-      <button
-        onClick={guardarEdicion}
-        disabled={guardandoEdicion || cambiandoEstado !== null}
-        className="mt-6 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50"
-      >
-        {guardandoEdicion
-          ? "Guardando..."
-          : "Guardar cambios"}
-      </button>
-
-      {puedeAdministrar && (
-        <button type="button" onClick={() => void cambiarEstadoProducto(productoEditando, true)}
-          disabled={guardandoEdicion || cambiandoEstado !== null}
-          className="mt-3 w-full rounded-xl border border-red-200 bg-white px-5 py-3 font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-50">
-          {cambiandoEstado === productoEditando.id ? "Eliminando..." : "Eliminar producto"}
-        </button>
-      )}
-
-      <button
-        onClick={() => {
-          setError("");
-          setProductoEditando(null);
-        }}
-        disabled={guardandoEdicion || cambiandoEstado !== null}
-        className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 transition hover:bg-slate-200"
-      >
-        Cancelar
-      </button>
-
-      </div>
-    </div>
-  </div>
-)}
-
-{productoSeleccionado && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onPointerDown={event => { inicioClickExterior.current = event.target === event.currentTarget && event.button === 0; }}
-    onClick={event => {
-      const exterior = inicioClickExterior.current && event.target === event.currentTarget;
-      inicioClickExterior.current = false;
-      if (exterior) cerrarExistenciasDesdeExterior();
-    }}>
-    <div role="dialog" aria-modal="true" aria-labelledby="existencias-titulo" className="w-full max-w-md overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
-      <div className="max-h-[calc(90vh-1rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 sm:p-5 [scrollbar-width:thin] [scrollbar-color:#94a3b8_transparent] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-slate-400 [&::-webkit-scrollbar-thumb:hover]:bg-slate-500">
-      <h2 id="existencias-titulo" className="text-2xl font-bold text-slate-900">Gestionar existencias</h2>
+      {puedeAdministrar && productoSeleccionado && <Modal title="Gestionar existencias"
+        busy={guardandoStock} onDismiss={cerrarExistenciasDesdeExterior}>
       <p className="mt-2 text-sm text-slate-500">{productoSeleccionado.name}</p>
       <div className="mt-5 flex items-center justify-between gap-3 rounded-xl bg-slate-50 p-4">
         <span className="text-sm text-slate-600">Existencias actuales</span>
@@ -1212,29 +649,36 @@ async function confirmarMovimiento(op:PendingManual){
       </fieldset>
       <div className="mt-5">
         <label htmlFor="cantidad-existencias" className="text-sm font-semibold text-slate-700">Cantidad ({productoSeleccionado.sale_unit === "kg" ? "kg" : "pzas"})</label>
-        <input id="cantidad-existencias" type="text" inputMode={productoSeleccionado.sale_unit === "kg" ? "decimal" : "numeric"} value={cantidadAgregar} onChange={e => { setCantidadAgregar(e.target.value); setError(""); }} disabled={guardandoStock}
+        <Input id="cantidad-existencias" aria-invalid={!!cantidadAgregar.trim() && !vistaMovimiento?.valido} type="text" inputMode={productoSeleccionado.sale_unit === "kg" ? "decimal" : "numeric"} value={cantidadAgregar} onChange={e => { setCantidadAgregar(e.target.value); setError(""); }} disabled={guardandoStock}
           placeholder={productoSeleccionado.sale_unit === "kg" ? "Ej. 1.250" : "Ej. 2"}
-          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500" />
+          className="mt-2" />
         {cantidadAgregar.trim() && !vistaMovimiento && <p className="mt-2 text-xs text-red-700">Ingresa una cantidad positiva {productoSeleccionado.sale_unit === "kg" ? "con hasta 3 decimales" : "en piezas completas"}.</p>}
         {vistaMovimiento && !vistaMovimiento.valido && <p className="mt-2 text-xs text-red-700">{vistaMovimiento.resultado < 0 ? "No hay existencias suficientes para esta salida." : "La cantidad supera el límite permitido."}</p>}
       </div>
       <div className="mt-4">
         <label htmlFor="motivo-existencias" className="text-sm font-medium text-slate-700">Motivo (opcional)</label>
-        <input id="motivo-existencias" value={motivoMovimiento} onChange={e => setMotivoMovimiento(e.target.value)} disabled={guardandoStock} maxLength={250} placeholder="Ej. Reposición, merma o daño" className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-3 outline-none focus:border-green-500" />
+        <Input id="motivo-existencias" value={motivoMovimiento} onChange={e => setMotivoMovimiento(e.target.value)} disabled={guardandoStock} maxLength={250} placeholder="Ej. Reposición, merma o daño" className="mt-2" />
       </div>
       <div className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-live="polite">
         <span className="text-sm font-semibold text-slate-700">Resultado estimado</span>
         <strong className={vistaMovimiento?.valido ? "text-xl text-green-700" : "text-xl text-slate-500"}>{vistaMovimiento?.valido ? formatoCantidadKg(vistaMovimiento.resultado) + (productoSeleccionado.sale_unit === "kg" ? " kg" : " pzas") : "—"}</strong>
       </div>
       {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      <button type="button" onClick={registrarMovimiento} disabled={guardandoStock || !vistaMovimiento?.valido || sucursalActiva?.id !== sucursalMovimiento}
-        className="mt-5 w-full rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:opacity-50">{guardandoStock ? "Guardando..." : "Registrar movimiento"}</button>
-      <button type="button" onClick={cerrarExistencias} disabled={guardandoStock} className="mt-3 w-full rounded-xl bg-slate-100 px-5 py-3 font-medium text-slate-600 hover:bg-slate-200 disabled:opacity-50">Cerrar</button>
-      </div>
-    </div>
-  </div>
-)}
-
+        <Button onClick={() => registrarMovimiento()} busy={guardandoStock}
+          disabled={!vistaMovimiento?.valido || sucursalActiva.id !== sucursalMovimiento} className="mt-5 w-full">
+          {guardandoStock ? "Guardando..." : "Registrar movimiento"}
+        </Button>
+        <Button tone="secondary" onClick={cerrarExistencias} disabled={guardandoStock} className="mt-3 w-full">Cerrar</Button>
+      </Modal>}
+      {puedeAdministrar && confirmation?.scope === scope && <ConfirmDialog
+        title={confirmation.title} action={confirmation.action} danger={confirmation.danger}
+        onDismiss={() => setConfirmation(null)}
+        onConfirm={() => {
+          setConfirmation(null);
+          if (confirmation.scope === scopeActual.current) confirmation.run();
+        }}>
+        {confirmation.message}
+      </ConfirmDialog>}
     </main>
   );
 }

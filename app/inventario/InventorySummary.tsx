@@ -1,3 +1,5 @@
+import { MetricCard } from "../components/ui";
+
 type Props = {
   totalProductos: number;
   piezasInventario: number;
@@ -10,73 +12,17 @@ type Props = {
 };
 
 export default function InventorySummary({ totalProductos, piezasInventario, kilosInventario, valorInventario, productosStockBajo, puedeAdministrar, formatoCantidadKg, formatoDinero }: Props) {
-  return (
-        <div className="mt-10 grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Productos
-            </p>
-
-            <p className="mt-2 text-3xl font-bold text-slate-900">
-              {totalProductos}
-            </p>
-          </div>
-
-<div className="rounded-2xl border border-slate-200 bg-white p-6">
-  <p className="text-sm text-slate-500">
-    Existencias en inventario
-  </p>
-
-  <div className="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-2">
-    <div>
-      <p className="text-2xl font-bold text-slate-900">
-        {piezasInventario}
-      </p>
-      <p className="text-xs text-slate-500">
-        Piezas
-      </p>
-    </div>
-
-    <div>
-      <p className="text-2xl font-bold text-slate-900">
-        {formatoCantidadKg(kilosInventario)}
-      </p>
-      <p className="text-xs text-slate-500">
-        Kilogramos
-      </p>
-    </div>
-  </div>
-</div>
-
-{puedeAdministrar && (
-  <div className="rounded-2xl border border-slate-200 bg-white p-6">
-    <p className="text-sm text-slate-500">
-      Valor del inventario
-    </p>
-
-    <p className="mt-2 text-3xl font-bold text-slate-900">
-      {formatoDinero(valorInventario)}
-    </p>
-  </div>
-)}
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-            <p className="text-sm text-slate-500">
-              Productos por reponer
-            </p>
-
-            <p
-              className={`mt-2 text-3xl font-bold ${
-                productosStockBajo > 0
-                  ? "text-red-600"
-                  : "text-green-600"
-              }`}
-            >
-              {productosStockBajo}
-            </p>
-          </div>
-
-        </div>
-  );
+  return <div className={`pos-metrics mt-5 grid grid-cols-2 gap-3 ${puedeAdministrar ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
+    <MetricCard label="Productos">{totalProductos}</MetricCard>
+    <MetricCard label="Existencias">
+      <div className="flex flex-wrap gap-x-3 text-lg">
+        <span>{piezasInventario} pzas</span>
+        <span>{formatoCantidadKg(kilosInventario)} kg</span>
+      </div>
+    </MetricCard>
+    {puedeAdministrar && <MetricCard label="Valor del inventario">{formatoDinero(valorInventario)}</MetricCard>}
+    <MetricCard label="Productos por reponer">
+      <span className={productosStockBajo > 0 ? "text-(--ui-warning)" : "text-(--ui-success)"}>{productosStockBajo}</span>
+    </MetricCard>
+  </div>;
 }
