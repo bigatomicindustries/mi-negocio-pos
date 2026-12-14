@@ -1,5 +1,6 @@
 "use client";
 
+import {refundAllocation,paymentLabels,type PaymentMethod} from "@/lib/mixedPayments";
 import type { SaleDetailController } from "./useSaleDetailController";
 
 type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "cantidadesDevolucion" | "mostrarConfirmacionDevolucion" | "motivoDevolucion" | "setMotivoDevolucion" | "procesandoDevolucion" | "setErrorDevolucion" | "requestIdDevolucionRef" | "inicioClickExterior" | "cerrarConfirmacionDesdeExterior" | "cerrarConfirmacionDevolucion" | "procesarDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "formatoDinero">;
@@ -96,7 +97,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
             ? "Efectivo"
             : detalleDevolucion.payment_method === "card"
             ? "Tarjeta"
-            : detalleDevolucion.payment_method === "payment_link" ? "Enlace de pago" : "Transferencia"}
+            : detalleDevolucion.payment_method === "payment_link" ? "Enlace de pago" : detalleDevolucion.payment_method==="mixed"?"Mixto":"Transferencia"}
         </p>
 
 {detalleDevolucion.payment_method === "cash" && (
@@ -108,7 +109,8 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
   </p>
 )}
 
-        {detalleDevolucion.payment_method !== "cash" && (
+        {detalleDevolucion.payment_method==="mixed"&&<div className="mt-2 text-sm"><p>Se devuelve primero efectivo, después tarjeta y transferencia, hasta agotar cada importe original. El servidor vuelve a verificar los saldos. Los reembolsos externos son manuales.</p>{Object.entries(refundAllocation(detalleDevolucion.payment_parts??undefined,detalleDevolucion.refunded_parts??undefined,totalDevolucion)).map(([m,a])=><p key={m}>{paymentLabels[m as PaymentMethod]}: {formatoDinero(Number(a))}</p>)}</div>}
+        {detalleDevolucion.payment_method !== "cash" && detalleDevolucion.payment_method!=="mixed" && (
           <p className="mt-2 text-sm text-slate-500">
             {detalleDevolucion.payment_method === "payment_link"
               ? "Confirma solo mercancía efectivamente recibida. El POS verificará el importe ya reembolsado en Mercado Pago; no enviará otro reembolso."

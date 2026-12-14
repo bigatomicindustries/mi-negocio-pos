@@ -4,6 +4,7 @@ import {supabase} from "@/lib/supabase";
 import PointSandbox from "../integraciones/PointSandbox";
 import PointQaSale from "./PointQaSale";
 import CheckoutPanel from "./CheckoutPanel";
+import {paymentMethods,paymentLabels,parseMixedPayments} from "@/lib/mixedPayments";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import type { SalesController } from "./useSalesController";
@@ -12,6 +13,12 @@ type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "proce
 
 export default function SalePaymentDialog({ branchId, businessName, appliedManualValue, onLinkCreated, pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
   const [linkBusy,setLinkBusy]=useState(false);
+  const [mixed,setMixed]=useState({cash:"",card:"",transfer:""});
+  const [mixedConfirmed,setMixedConfirmed]=useState(false);
+  useEffect(()=>{if(!mostrarPago){setMixed({cash:"",card:"",transfer:""});setMixedConfirmed(false);}},[mostrarPago]);
+  useEffect(()=>{setMixedConfirmed(false);},[total,metodoPago]);
+  const mixedParts=parseMixedPayments(mixed,total,!!paymentSettings?.transfer_enabled);
+  const mixedSum=Object.values(mixed).reduce((sum,v)=>sum+Math.round((Number(v)||0)*100),0)/100;
   const [qaAvailable,setQaAvailable]=useState(false);
   const [qaCheckout,setQaCheckout]=useState<{amount:string;concept:string}|null>(null);
   useEffect(()=>{
@@ -149,6 +156,13 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   </button>
 </div>
 
+<button type="button" aria-pressed={metodoPago==="mixed"} className={`mt-2 w-full rounded-xl border p-3 text-left font-semibold ${metodoPago==="mixed"?"border-green-600 bg-green-50":"border-slate-200"}`} onClick={()=>setMetodoPago("mixed")}>Pago mixto</button>
+{metodoPago==="mixed"&&<section className="mt-3 space-y-2 rounded-xl border p-3">
+ <p className="text-sm">Distribuye el total entre dos o más métodos. Registra los importes exactos, sin cambio. Confirma tarjeta y transferencia en sus medios externos antes de finalizar.</p>
+ {paymentMethods.filter(m=>m!=="transfer"||paymentSettings?.transfer_enabled).map(m=><label key={m} className="flex items-center justify-between gap-3">{paymentLabels[m]}<input aria-label={`Importe ${paymentLabels[m]}`} className="w-32 rounded border p-2 text-right" inputMode="decimal" value={mixed[m]} placeholder="0.00" onChange={e=>{if(/^\d*\.?\d{0,2}$/.test(e.target.value)){setMixed(v=>({...v,[m]:e.target.value}));setMixedConfirmed(false);}}}/></label>)}
+ <p>Asignado: {formatoDinero(mixedSum)} · {mixedSum<=total?"Falta":"Excedente"}: {formatoDinero(Math.abs(total-mixedSum))}</p>
+ <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={mixedConfirmed} disabled={!mixedParts} onChange={e=>setMixedConfirmed(e.target.checked)}/> Confirmo que recibí todos los importes indicados.</label>
+</section>}
 {pointTerminal && <button type="button" aria-pressed={metodoPago === "point"} disabled={procesandoCobro}
   onClick={() => setMetodoPago("point")}
   className={`mt-2 w-full rounded-xl border p-3 text-left ${metodoPago === "point" ? "border-green-600 bg-green-50" : "border-slate-200"}`}>
@@ -335,9 +349,9 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
 {metodoPago==="payment_link" ? <CheckoutPanel branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={quoteReady && !procesandoCobro && pendingReady && !pendingSale} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/> : <button
   type="button"
   onClick={async () => {
-    await cobrarVenta();
+    await cobrarVenta(false,metodoPago==='mixed'?mixedParts??undefined:undefined);
   }}
-  disabled={!pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0))}
+  disabled={!pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0)) || (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed))}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
 >
   {metodoPago === "cash"

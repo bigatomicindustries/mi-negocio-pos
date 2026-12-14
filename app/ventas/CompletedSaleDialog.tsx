@@ -74,7 +74,7 @@ export default function CompletedSaleDialog({ negocio, procesandoCobro, ventaCom
           </span>
         </div>
 
-{ventaCompletada.payment_method === "cash" ? (
+{ventaCompletada.payment_method === "mixed" ? <>{Object.entries(ventaCompletada.payment_parts??{}).map(([m,a])=><div key={m} className="flex justify-between"><span>{m==="cash"?"Efectivo":m==="card"?"Tarjeta":"Transferencia"}</span><span>{formatoDinero(Number(a))}</span></div>)}</> : ventaCompletada.payment_method === "cash" ? (
   <>
     <div className="flex items-center justify-between">
       <span className="text-slate-600">

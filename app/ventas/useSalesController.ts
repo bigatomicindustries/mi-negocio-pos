@@ -9,6 +9,7 @@ import { runProtectedOperation, requireNewOperationLock } from "@/lib/pos-operat
 import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
+import {paymentLabels,type PaymentParts} from "@/lib/mixedPayments";
 
 import type { Product, CartItem, PaymentSettings } from "./types";
 import { findCatalogBarcode } from "./sales-inventory-service";
@@ -106,7 +107,7 @@ const tipoDescuentoAlAbrir = useRef<"percent" | "fixed">("percent");
 const [mostrarCarritoMovil, setMostrarCarritoMovil] = useState(false);
 
 const [metodoPago, setMetodoPago] =
-  useState<"cash" | "card" | "transfer" | "point" | "payment_link">("cash");
+  useState<"cash" | "card" | "transfer" | "point" | "payment_link" | "mixed">("cash");
 
 const [pointTerminal, setPointTerminal] = useState<string | null>(null);
 useEffect(() => {
@@ -304,7 +305,8 @@ function cerrarVentaCompletada() {
   setErrorTransferencia("");
 }
 
-async function cobrarVenta(retry = false) {
+async function cobrarVenta(retry = false, mixedParts?: PaymentParts) {
+  if(!retry&&metodoPago==='mixed'&&!mixedParts)return;
   if (!retry && metodoPago === "payment_link") return;
   if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
   if (!retry && (cart.length === 0 || !quoteReady)) {
@@ -341,6 +343,7 @@ async function cobrarVenta(retry = false) {
           p_items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
           p_paid_amount: metodoPago === "cash" ? efectivo : total,
           p_payment_method: metodoPago === "point" || metodoPago === "payment_link" ? "card" : metodoPago,
+          ...(metodoPago === "mixed" && {p_payments:mixedParts}),
           ...(metodoPago === "point" && {p_point: true as const, p_terminal_id: pointTerminal ?? ""}),
           p_branch_id: branchId,
           p_expected_total: total,
@@ -401,6 +404,7 @@ async function cobrarVenta(retry = false) {
       paid_amount: Number(data.paid_amount),
       change_due: Number(data.change_due),
       payment_method: data.payment_method,
+      payment_parts: data.payment_parts,
       subtotal: Number(data.subtotal),
       discount: Number(data.discount),
       promotions: data.promotions ?? [],
@@ -514,7 +518,7 @@ function enviarTicketWhatsApp() {
   }
 
   const metodo =
-    ventaCompletada.payment_method === "cash"
+    ventaCompletada.payment_method === "mixed" ? "Mixto" : ventaCompletada.payment_method === "cash"
       ? "Efectivo"
       : ventaCompletada.payment_method === "card"
       ? "Tarjeta"
@@ -536,6 +540,7 @@ ${formatoDinero(item.subtotal)}`;
     "--------------------",
     ...(Number(ventaCompletada.discount)>0?[`Ahorro aplicado: ${formatoDinero(ventaCompletada.discount)}`]:[]),
     `Total: ${formatoDinero(ventaCompletada.total)}`,
+    ...(ventaCompletada.payment_method==="mixed"?Object.entries(ventaCompletada.payment_parts??{}).map(([m,a])=>`${paymentLabels[m as keyof typeof paymentLabels]}: ${formatoDinero(Number(a))}`):[]),
     `Método de pago: ${metodo}`,
     "",
     "¡Gracias por tu compra! 🙌",

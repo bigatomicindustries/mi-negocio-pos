@@ -20,7 +20,8 @@ type Venta = {
   total: number;
   paid_amount: number;
   change_due: number;
-  payment_method: "cash" | "card" | "transfer" | "payment_link";
+  payment_method: "cash" | "card" | "transfer" | "payment_link" | "mixed";
+  payment_parts?:import("@/lib/mixedPayments").PaymentParts|null;
   created_at: string;
 
   user_id: string | null;
@@ -248,7 +249,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
       ? "Tarjeta"
       : venta.payment_method === "transfer"
       ? "Transferencia"
-      : venta.payment_method === "payment_link" ? "Enlace de pago" : "Efectivo"}
+      : venta.payment_method === "payment_link" ? "Enlace de pago" : venta.payment_method==="mixed"?"Mixto":"Efectivo"}
   </span>
 </div>
 
