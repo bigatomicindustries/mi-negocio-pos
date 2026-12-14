@@ -10,6 +10,7 @@ export type Product = {
 
 export type CartItem = Product & {
   quantity: number;
+  quantityDraft?: string;
 };
 export type PromoQuote = {
   subtotal:number; discount:number; total:number;

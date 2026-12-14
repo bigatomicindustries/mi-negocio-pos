@@ -9,9 +9,9 @@ import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "procesandoCobro" | "pendingSale" | "pendingReady" | "cart" | "mostrarPago" | "metodoPago" | "setMetodoPago" | "efectivoRecibido" | "setEfectivoRecibido" | "paymentSettings" | "whatsappTransferencia" | "setWhatsappTransferencia" | "errorTransferencia" | "setErrorTransferencia" | "manualKind" | "setManualKind" | "manualValue" | "setManualValue" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "total" | "discount" | "efectivo" | "cambio" | "efectivoInsuficiente" | "cerrarCobro" | "cerrarCobroDesdeFondo" | "cobrarVenta" | "enviarDatosTransferencia" | "formatoDinero"> & {branchId:string;businessName:string;appliedManualValue:number|null;onLinkCreated:(id:string,concept:string)=>void};
+type Props = Pick<SalesController, "pointTerminal" | "puedeAdministrar" | "procesandoCobro" | "pendingSale" | "pendingReady" | "cart" | "invalidQuantity" | "mostrarPago" | "metodoPago" | "setMetodoPago" | "efectivoRecibido" | "setEfectivoRecibido" | "paymentSettings" | "whatsappTransferencia" | "setWhatsappTransferencia" | "errorTransferencia" | "setErrorTransferencia" | "manualKind" | "setManualKind" | "manualValue" | "setManualValue" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "total" | "discount" | "efectivo" | "cambio" | "efectivoInsuficiente" | "cerrarCobro" | "cerrarCobroDesdeFondo" | "cobrarVenta" | "enviarDatosTransferencia" | "formatoDinero"> & {branchId:string;businessName:string;appliedManualValue:number|null;onLinkCreated:(id:string,concept:string)=>void};
 
-export default function SalePaymentDialog({ branchId, businessName, appliedManualValue, onLinkCreated, pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
+export default function SalePaymentDialog({ branchId, businessName, appliedManualValue, onLinkCreated, pointTerminal, puedeAdministrar, procesandoCobro, pendingSale, pendingReady, cart, invalidQuantity, mostrarPago, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, total, discount, efectivo, cambio, efectivoInsuficiente, cerrarCobro, cerrarCobroDesdeFondo, cobrarVenta, enviarDatosTransferencia, formatoDinero }: Props) {
   const [linkBusy,setLinkBusy]=useState(false);
   const [mixed,setMixed]=useState({cash:"",card:"",transfer:""});
   const [mixedConfirmed,setMixedConfirmed]=useState(false);
@@ -36,7 +36,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
     return ()=>{active=false;};
   },[mostrarPago,puedeAdministrar,branchId]);
   const concept=cart.map(item=>item.quantity+" × "+item.name).join(", ");
-  if (qaCheckout && mostrarPago && !pendingSale && pendingReady && puedeAdministrar) return (
+  if (qaCheckout && mostrarPago && !pendingSale && pendingReady && puedeAdministrar && !invalidQuantity) return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-black/50 p-3">
       <div role="dialog" aria-modal="true" aria-label="Cobro Point de prueba" className="max-h-[95dvh] w-full max-w-lg overflow-auto rounded-xl bg-white p-3">
         <PointSandbox fixedAmount={qaCheckout.amount} checkoutConcept={qaCheckout.concept} onExit={()=>{setQaCheckout(null);cerrarCobro();}} />
@@ -58,7 +58,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
         </p>
 
         <h2 className="mt-1 text-2xl font-bold">
-          Cobrar {formatoDinero(total)}
+          Cobrar {invalidQuantity?"—":formatoDinero(total)}
         </h2>
 
 <p className="mt-2 text-sm text-slate-500">
@@ -69,7 +69,8 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
       {/* MÉTODO DE PAGO */}
 
 <div className="mb-6">
-<fieldset disabled={linkBusy} className="contents">
+{invalidQuantity&&<p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-red-700">El carrito tiene cantidades inválidas. Cancela el cobro y corrige las existencias o cantidades antes de continuar.</p>}
+<fieldset disabled={linkBusy || invalidQuantity} className="contents">
   <p className="mb-3 text-sm font-medium text-slate-700">
     Método de pago
   </p>
@@ -343,15 +344,15 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
         </div>
         <p className="mt-2 text-xs text-slate-500">Solo productos por pieza. Se compara con las promociones existentes y se protege el costo.</p>
       </div>}
-      <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
+      {!invalidQuantity&&<PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />}
 
 </fieldset>
-{metodoPago==="payment_link" ? <CheckoutPanel branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={quoteReady && !procesandoCobro && pendingReady && !pendingSale} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/> : <button
+{metodoPago==="payment_link" ? <CheckoutPanel branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={!invalidQuantity && quoteReady && !procesandoCobro && pendingReady && !pendingSale} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/> : <button
   type="button"
   onClick={async () => {
     await cobrarVenta(false,metodoPago==='mixed'?mixedParts??undefined:undefined);
   }}
-  disabled={!pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0)) || (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed))}
+  disabled={invalidQuantity || !pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0)) || (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed))}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
 >
   {metodoPago === "cash"
