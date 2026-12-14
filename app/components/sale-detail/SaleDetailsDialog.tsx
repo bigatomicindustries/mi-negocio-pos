@@ -59,7 +59,7 @@ export default function SaleDetailsDialog({ operation, refreshReturnDetails, ven
     ? "Efectivo"
     : venta.payment_method === "card"
     ? "Tarjeta"
-    : venta.payment_method === "payment_link" ? "Enlace de pago" : "Transferencia"}
+    : venta.payment_method === "payment_link" ? "Enlace de pago" : venta.payment_method==="mixed"?"Mixto":"Transferencia"}
 </p>
   </div>
 

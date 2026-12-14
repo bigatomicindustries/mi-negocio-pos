@@ -5,7 +5,9 @@ export type Venta = {
   discount?: number;
   paid_amount: number;
   change_due: number;
-  payment_method: "cash" | "card" | "transfer" | "payment_link";
+  payment_method: "cash" | "card" | "transfer" | "payment_link" | "mixed";
+  payment_parts?:import('@/lib/mixedPayments').PaymentParts|null;
+  refunded_parts?:import('@/lib/mixedPayments').PaymentParts|null;
   created_at: string;
 
   user_id: string | null;
@@ -43,7 +45,9 @@ export type DetalleDevolucion = {
   sale_number: string | null;
   branch_id: string;
   branch_active: boolean;
-  payment_method: "cash" | "card" | "transfer" | "payment_link";
+  payment_method: "cash" | "card" | "transfer" | "payment_link" | "mixed";
+  payment_parts?:import('@/lib/mixedPayments').PaymentParts|null;
+  refunded_parts?:import('@/lib/mixedPayments').PaymentParts|null;
   sale_total: number;
   total_refunded: number;
   remaining_refundable_amount: number;
