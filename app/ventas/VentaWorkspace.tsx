@@ -16,7 +16,7 @@ export default function VentaWorkspace({ onRequestClose, onSaleCommitted }: Sale
   return <VentaSucursal key={JSON.stringify([negocio?.id, perfil?.id, sucursalActiva?.id])} sucursalActiva={sucursalActiva} cargandoSucursales={cargandoSucursales} onRequestClose={onRequestClose} onSaleCommitted={onSaleCommitted} />;
 }
 function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales"> & SaleWorkspaceProps) {
-  const { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose } = useSalesController(props);
+  const { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose } = useSalesController(props);
 
   const [openRecoveryId,setOpenRecoveryId]=useState<string|null>(null);
   const pendingId=pendingSale?.args.p_client_operation_id;
@@ -92,9 +92,8 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
       />
           <DesktopSaleCart
         cart={cart}
-        setCart={setCart}
-        cantidadesKg={cantidadesKg}
-        setCantidadesKg={setCantidadesKg}
+        invalidQuantity={invalidQuantity}
+        cambiarCantidadKg={cambiarCantidadKg}
         setQuoteRetry={setQuoteRetry}
         quote={quote}
         quoteError={quoteError}
@@ -116,9 +115,8 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
     </main>
       <MobileSaleCart
         cart={cart}
-        setCart={setCart}
-        cantidadesKg={cantidadesKg}
-        setCantidadesKg={setCantidadesKg}
+        invalidQuantity={invalidQuantity}
+        cambiarCantidadKg={cambiarCantidadKg}
         mostrarCarritoMovil={mostrarCarritoMovil}
         setMostrarCarritoMovil={setMostrarCarritoMovil}
         setQuoteRetry={setQuoteRetry}
@@ -149,6 +147,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         pendingReady={pendingReady}
         cart={cart}
         mostrarPago={mostrarPago}
+        invalidQuantity={invalidQuantity}
         metodoPago={metodoPago}
         setMetodoPago={setMetodoPago}
         efectivoRecibido={efectivoRecibido}

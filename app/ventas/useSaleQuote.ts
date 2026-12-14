@@ -8,7 +8,7 @@ import { saleQuoteKey, scheduleSaleQuote, type SaleQuoteRequest } from "./sale-q
 
 type QuoteState = { key: string | null; generation: number; data: PromoQuote | null; error: string };
 
-export function useSaleQuote(cart: CartItem[], puedeAdministrar: boolean, sucursalActiva: ReturnType<typeof useAuth>["sucursalActiva"]) {
+export function useSaleQuote(cart: CartItem[], puedeAdministrar: boolean, sucursalActiva: ReturnType<typeof useAuth>["sucursalActiva"], invalidQuantity=false) {
   const [manualKind, setManualKind] = useState<"percent" | "fixed">("percent");
   const [manualValue, setManualValue] = useState("");
   const [quoteRetry, setQuoteRetry] = useState(0);
@@ -19,7 +19,7 @@ export function useSaleQuote(cart: CartItem[], puedeAdministrar: boolean, sucurs
   const appliedManualValue = appliedManualKind ? manualNumber : null;
   // The key contains only the actual RPC arguments and explicit retry epoch.
   // Stock/name/object identity changes do not invalidate an identical quote.
-  const quoteKey = saleQuoteKey(sucursalActiva?.id, cart, appliedManualKind, appliedManualValue, manualInvalid, quoteRetry);
+  const quoteKey = saleQuoteKey(sucursalActiva?.id, cart, appliedManualKind, appliedManualValue, manualInvalid || invalidQuantity, quoteRetry);
   const [result, setResult] = useState<QuoteState>(() => ({ key: quoteKey, generation: 0, data: null, error: "" }));
 
   // Reset during render, not after the effect: A -> B -> A must not expose

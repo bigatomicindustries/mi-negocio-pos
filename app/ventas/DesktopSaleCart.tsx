@@ -1,11 +1,13 @@
 "use client";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
+import CartQuantityInput from "./CartQuantityInput";
+import {quantityError} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "cart" | "setCart" | "cantidadesKg" | "setCantidadesKg" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "aumentarCantidad" | "disminuirCantidad" | "eliminarProducto" | "vaciarCarrito" | "total" | "discount" | "totalProductos" | "abrirCobro" | "formatoDinero">;
+type Props = Pick<SalesController, "cart" | "invalidQuantity" | "cambiarCantidadKg" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "aumentarCantidad" | "disminuirCantidad" | "eliminarProducto" | "vaciarCarrito" | "total" | "discount" | "totalProductos" | "abrirCobro" | "formatoDinero">;
 
-export default function DesktopSaleCart({ cart, setCart, cantidadesKg, setCantidadesKg, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, total, discount, totalProductos, abrirCobro, formatoDinero }: Props) {
+export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidadKg, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, total, discount, totalProductos, abrirCobro, formatoDinero }: Props) {
   return (
           <aside className="hidden lg:block">
             <div className="rounded-2xl border border-slate-100 bg-white shadow-sm lg:sticky lg:top-8">
@@ -96,75 +98,18 @@ export default function DesktopSaleCart({ cart, setCart, cantidadesKg, setCantid
   <button
     type="button"
     onClick={() => disminuirCantidad(item.id)}
+    disabled={item.quantityDraft!==undefined && !!quantityError(item)}
     className="px-4 py-2 text-lg"
   >
     −
   </button>
 
-{item.sale_unit === "kg" ? (
-<input
-  type="text"
-  inputMode="decimal"
-  value={cantidadesKg[item.id] ?? String(item.quantity)}
-  onChange={(e) => {
-    const texto = e.target.value.replace(",", ".");
-
-    // Permite borrar el campo y escribir hasta 3 decimales.
-    if (!/^\d*\.?\d{0,3}$/.test(texto)) {
-      return;
-    }
-
-    setCantidadesKg((actual) => ({
-      ...actual,
-      [item.id]: texto,
-    }));
-
-    // Estados temporales válidos mientras el usuario escribe.
-    if (texto === "" || texto === ".") {
-      return;
-    }
-
-    const valor = Number(texto);
-
-    if (
-      !Number.isFinite(valor) ||
-      valor <= 0 ||
-      valor > item.stock
-    ) {
-      return;
-    }
-
-    setCart((currentCart) =>
-      currentCart.map((cartItem) =>
-        cartItem.id === item.id
-          ? {
-              ...cartItem,
-              quantity: valor,
-            }
-          : cartItem
-      )
-    );
-  }}
-  onBlur={() => {
-    setCantidadesKg((actual) => {
-      const nuevo = { ...actual };
-      delete nuevo[item.id];
-      return nuevo;
-    });
-  }}
-  className="w-20 border-0 bg-transparent text-center font-semibold outline-none"
-/>
-
-  ) : (
-    <span className="min-w-10 text-center font-semibold">
-      {item.quantity}
-    </span>
-  )}
+<CartQuantityInput item={item} onChange={cambiarCantidadKg}/>
 
   <button
     type="button"
     onClick={() => aumentarCantidad(item.id)}
-    disabled={item.quantity >= item.stock}
+    disabled={item.quantity >= item.stock || (item.quantityDraft!==undefined && !!quantityError(item))}
     className="px-4 py-2 text-lg disabled:text-slate-300"
   >
     +
@@ -174,14 +119,12 @@ export default function DesktopSaleCart({ cart, setCart, cantidadesKg, setCantid
                           {/* SUBTOTAL */}
 
                           <p className="font-bold">
-                            {formatoDinero(
-                              Number(item.sale_price) *
-                                item.quantity
-                            )}
+                            {quantityError(item)?"—":formatoDinero(Number(item.sale_price)*item.quantity)}
                           </p>
                         </div>
 
-                        {item.quantity >= item.stock && (
+                        {quantityError(item)&&<p role="alert" className="mt-2 text-sm font-medium text-red-700">{quantityError(item)}</p>}
+                        {!quantityError(item)&&item.quantity >= item.stock && (
                           <p className="mt-2 text-xs text-amber-600">
                             Máximo disponible en inventario
                           </p>
@@ -204,14 +147,14 @@ export default function DesktopSaleCart({ cart, setCart, cantidadesKg, setCantid
                       </span>
                     </div>
 
-                    <PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />
+                    {invalidQuantity?<p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">Corrige las cantidades inválidas para calcular el total y habilitar el cobro.</p>:<PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />}
                     <div className="mt-4 flex items-center justify-between">
                       <span className="text-lg font-bold">
                         Total
                       </span>
 
                       <span className="text-2xl font-bold">
-                        {formatoDinero(total)}
+                        {invalidQuantity?"—":formatoDinero(total)}
                       </span>
                     </div>
 
@@ -219,10 +162,10 @@ export default function DesktopSaleCart({ cart, setCart, cantidadesKg, setCantid
 
 <button
   onClick={abrirCobro}
-  disabled={!quoteReady}
+  disabled={invalidQuantity || !quoteReady}
   className="mt-6 w-full rounded-xl bg-green-600 px-5 py-4 text-lg font-semibold text-white disabled:opacity-50"
 >
-  Cobrar {formatoDinero(total)}
+  Cobrar {invalidQuantity?"—":formatoDinero(total)}
 </button>
 
 <p className="mt-3 text-center text-xs text-slate-400">

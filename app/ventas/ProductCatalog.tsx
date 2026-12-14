@@ -1,5 +1,6 @@
 "use client";
 import BarcodeCamera from "./BarcodeCamera";
+import {quantityError} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
 
 type Props = Pick<SalesController, "sucursalActiva" | "cameraOpen" | "setCameraOpen" | "scanStatus" | "setScanStatus" | "cart" | "loading" | "error" | "catalogWarning" | "catalogPage" | "catalogHasMore" | "previousCatalogPage" | "nextCatalogPage" | "retryCatalog" | "search" | "setSearch" | "productosFiltrados" | "procesarEscaneo" | "agregarProducto" | "formatoDinero">;
@@ -85,6 +86,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                       const cantidadEnCarrito =
                         cartItem?.quantity ?? 0;
 
+                      const cantidadInvalida=cartItem?.quantityDraft!==undefined && !!quantityError(cartItem);
                       const sinStockDisponible =
                         cantidadEnCarrito >= product.stock;
 
@@ -125,12 +127,13 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                             }
                             disabled={
                               product.stock <= 0 ||
-                              sinStockDisponible
+                              sinStockDisponible || cantidadInvalida
                             }
                             className="mt-5 w-full rounded-xl bg-slate-900 px-4 py-3 font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
                           >
                             {product.stock <= 0
                               ? "Sin existencias"
+                              : cantidadInvalida ? "Corrige cantidad en carrito"
                               : sinStockDisponible
                               ? "Stock máximo"
                               : cantidadEnCarrito > 0

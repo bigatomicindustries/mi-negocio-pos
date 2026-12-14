@@ -15,7 +15,7 @@ import type { Product, CartItem, PaymentSettings } from "./types";
 import { findCatalogBarcode } from "./sales-inventory-service";
 import { useSalesCatalog } from "./useSalesCatalog";
 import { useSaleQuote } from "./useSaleQuote";
-import { addToCart,incrementCart,decrementCart } from "./sales-cart-rules";
+import { addToCart,incrementCart,decrementCart,editCartQuantity,hasInvalidCart,quantityError } from "./sales-cart-rules";
 export type SaleWorkspaceProps = { onRequestClose?: () => void; onSaleCommitted?: () => void };
 export function useSalesController({ sucursalActiva, cargandoSucursales, onRequestClose, onSaleCommitted }: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales"> & SaleWorkspaceProps) {
   const { negocio, perfil, puedeAdministrar } = useAuth();
@@ -97,7 +97,8 @@ export function useSalesController({ sucursalActiva, cargandoSucursales, onReque
   const [cameraOpen, setCameraOpen] = useState(false);
   const [scanStatus, setScanStatus] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [cantidadesKg, setCantidadesKg] = useState<Record<string, string>>({});
+  const invalidQuantity = hasInvalidCart(cart);
+  function cambiarCantidadKg(id:string,raw:string){if(!cobroEnCurso.current)setCart(current=>editCartQuantity(current,id,raw));}
   const {search,setSearch,productosFiltrados,loading,error,catalogWarning,catalogPage,catalogHasMore,previousCatalogPage,nextCatalogPage,retryCatalog,refreshAffected}=useSalesCatalog(cargandoSucursales ? null : pendingKey, sucursalActiva?.id);
   const scanSequence = useRef(0);
   useEffect(() => () => { scanSequence.current++; }, []);
@@ -129,7 +130,7 @@ const [whatsappTransferencia, setWhatsappTransferencia] =
   useState("");
 
 const [errorTransferencia, setErrorTransferencia] = useState("");
-const {manualKind,setManualKind,manualValue,setManualValue,quoteRetry,setQuoteRetry,quote,quoteError,quoteReady,manualInvalid,appliedManualKind,appliedManualValue}=useSaleQuote(cart,puedeAdministrar,sucursalActiva);
+const {manualKind,setManualKind,manualValue,setManualValue,quoteRetry,setQuoteRetry,quote,quoteError,quoteReady,manualInvalid,appliedManualKind,appliedManualValue}=useSaleQuote(cart,puedeAdministrar,sucursalActiva,invalidQuantity);
 
 // =========================
 // CONFIGURACIÓN DE PAGOS
@@ -196,7 +197,9 @@ async function procesarEscaneo(raw: string) {
       setScanStatus("Código " + code + " sin registrar en esta sucursal.");
       return;
     }
-    const quantity = cart.find(item => item.id === product.id)?.quantity ?? 0;
+    const existing=cart.find(item=>item.id===product.id);
+    if(existing?.quantityDraft!==undefined&&quantityError(existing)){setScanStatus("Corrige la cantidad de "+product.name+" en el carrito.");return;}
+    const quantity = existing?.quantity ?? 0;
     const increment = product.sale_unit === "kg" ? (quantity ? 0.25 : Math.min(0.25, product.stock)) : 1;
     if (product.stock <= 0 || Number((quantity + increment).toFixed(3)) > product.stock) {
       setScanStatus("Existencias insuficientes para agregar " + product.name + ".");
@@ -220,13 +223,13 @@ function agregarProducto(product: Product) {
   // AUMENTAR CANTIDAD
   // =========================
 
-function aumentarCantidad(id: string) {setCart(currentCart=>incrementCart(currentCart,id));}
+function aumentarCantidad(id: string) {if(cobroEnCurso.current)return;setCart(currentCart=>incrementCart(currentCart,id));}
 
   // =========================
   // DISMINUIR CANTIDAD
   // =========================
 
-function disminuirCantidad(id: string) {setCart(currentCart=>decrementCart(currentCart,id));}
+function disminuirCantidad(id: string) {if(cobroEnCurso.current)return;setCart(currentCart=>decrementCart(currentCart,id));}
 
   // =========================
   // ELIMINAR PRODUCTO
@@ -266,6 +269,7 @@ const efectivoInsuficiente = efectivo < total;
 // =========================
 
 function abrirCobro() {
+  if (invalidQuantity) { alert("Corrige las cantidades inválidas del carrito antes de cobrar."); return; }
   if (!quoteReady) { alert("Espera a que se verifique el precio de la venta."); return; }
   if (!pendingReady || pendingSale) { alert("Verifica las ventas por conciliar antes de cobrar."); return; }
   try {
@@ -306,6 +310,7 @@ function cerrarVentaCompletada() {
 }
 
 async function cobrarVenta(retry = false, mixedParts?: PaymentParts) {
+  if (!retry && invalidQuantity) { alert("Corrige las cantidades inválidas del carrito antes de cobrar."); return; }
   if(!retry&&metodoPago==='mixed'&&!mixedParts)return;
   if (!retry && metodoPago === "payment_link") return;
   if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
@@ -577,6 +582,6 @@ ${formatoDinero(item.subtotal)}`;
     onRequestClose();
   }
 
-  return { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
+  return { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
 }
 export type SalesController=ReturnType<typeof useSalesController>;
