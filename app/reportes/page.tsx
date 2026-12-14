@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { downloadCsv,type CsvValue } from "@/lib/report-csv";
-import {statementRows,resultCategories,type IncomeStatement,type ResultCategory} from "@/lib/incomeStatement";
+import {statementRows,resultCategories,grossProfitMetrics,type IncomeStatement,type ResultCategory} from "@/lib/incomeStatement";
 import ResultEntriesPanel from "./ResultEntriesPanel";
 
 type Summary = { mp_financial_adjustments?:number; sales_before_discounts:number; sales_cost:number; returned_cost:number; sales_reconciliation_difference:number; net:number; tickets:number; refunds:number; gross_sales:number; discounts:number; average_ticket:number; cost:number; gross_profit:number; profit_after_losses:number; inventory_value:number; average_inventory_value:number; rotation:number|null; losses:number; loss_movements:number; cash_shortages:number; cash_overages:number; return_count:number; line_difference:number };
@@ -18,8 +18,8 @@ const availableMoney=(n:number|undefined|null)=>typeof n==="number"&&Number.isFi
 const number = (n:number) => new Intl.NumberFormat("es-MX",{maximumFractionDigits:3}).format(n);
 const panel = "rounded-2xl border border-slate-200 bg-white p-5";
 function today() { return new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date()); }
-function Metric({label,value,detail}:{label:string;value:string;detail:string}) {return <article className={panel}><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900 break-words">{value}</p><p className="mt-2 text-xs text-slate-500">{detail}</p></article>}
-function FinancialRow({label,value,subtract=false,total=false}:{label:string;value:number;subtract?:boolean;total?:boolean}) {return <div role="group" aria-label={label} className={`flex items-baseline justify-between gap-3 py-2.5 text-sm ${total?"border-t border-slate-200 font-semibold text-slate-900":"text-slate-600"}`}><span className="min-w-0">{label}</span><span className="shrink-0 text-right font-semibold tabular-nums text-slate-900">{availableMoney(subtract?-value:value)}</span></div>}
+function Metric({label,value,detail}:{label:string;value:string;detail:string}) {return <article aria-label={label} className={panel}><p className="text-sm text-slate-500">{label}</p><p className="mt-2 text-2xl font-bold text-slate-900 break-words">{value}</p><p className="mt-2 text-xs text-slate-500">{detail}</p></article>}
+function FinancialRow({label,value,subtract=false,total=false}:{label:string;value:number|null;subtract?:boolean;total?:boolean}) {return <div role="group" aria-label={label} className={`flex items-baseline justify-between gap-3 py-2.5 text-sm ${total?"border-t border-slate-200 font-semibold text-slate-900":"text-slate-600"}`}><span className="min-w-0">{label}</span><span className="shrink-0 text-right font-semibold tabular-nums text-slate-900">{availableMoney(value===null?null:subtract?-value:value)}</span></div>}
 function Bars({rows}:{rows:{label:string;value:number}[]}) {
   const max = Math.max(1,...rows.map(r=>Math.abs(r.value)));
   return <div className="space-y-2">{rows.map((r,i)=><div key={i} className="grid grid-cols-[4.5rem_1fr_6.5rem] items-center gap-2 text-xs"><span className="text-slate-600">{r.label}</span><div className="h-3 rounded bg-slate-100"><div className={"h-3 rounded "+(r.value<0?"bg-red-500":"bg-emerald-600")} style={{width:Math.abs(r.value)/max*100+"%"}}/></div><span className="text-right tabular-nums">{money(r.value)}</span></div>)}</div>
@@ -55,16 +55,17 @@ export default function ReportsPage() {
   const error=result?.key===key?result.error:"";
   const s=report?.summary;
   const income=report?.income_statement;
+  const gross=s?grossProfitMetrics(s,income):null;
   function exportar(){
-    if(!report||!s)return;
+    if(!report||!s||!gross)return;
     const rows:CsvValue[][]=[["Sección","Concepto","Unidad","Cantidad","Tickets","Ventas netas MXN","Costo MXN","Utilidad MXN","Devoluciones MXN","Importe/valor"]];
     const add=(section:string,concept:string,value:CsvValue)=>rows.push([section,concept,"",null,null,null,null,null,null,value]);
     add("Filtros","Desde",from);add("Filtros","Hasta",to);add("Filtros","Sucursal",sucursales.find(b=>b.id===selected)?.name??"Todas las autorizadas");
-    add("Resumen","Ventas netas",s.net);add("Resumen","Ventas antes de devoluciones",s.gross_sales);add("Resumen","Descuentos",s.discounts);add("Resumen","Tickets",s.tickets);add("Resumen","Devoluciones",s.refunds);add("Resumen","Ajustes financieros MP (sin duplicar devoluciones)",s.mp_financial_adjustments??0);add("Resumen","Costo neto",s.cost);add("Resumen","Utilidad bruta",s.gross_profit);add("Resumen","Utilidad operativa estimada",income?.operating??null);add("Resumen","Utilidad neta estimada",income?.net??null);add("Resumen","Inventario actual",s.inventory_value);add("Resumen","Inventario promedio estimado",s.average_inventory_value);add("Resumen","Rotación estimada",s.rotation);add("Resumen","Ticket promedio",s.average_ticket);add("Resumen","Pérdidas estimadas",s.losses);add("Resumen","Faltantes",s.cash_shortages);add("Resumen","Sobrantes",s.cash_overages);
-    for(const [label,value] of [["Ventas brutas",s.sales_before_discounts],["Descuentos",s.discounts],["Ventas después de descuentos",s.gross_sales],["Devoluciones",s.refunds],["Ventas netas",s.net],["Costo de productos vendidos",s.sales_cost],["Costo recuperado por devoluciones",s.returned_cost],["Costo neto de ventas",s.cost],["Utilidad bruta",s.gross_profit],["Diferencia de cabeceras históricas",s.sales_reconciliation_difference]] as const)add("Desglose financiero",label,value);
+    add("Resumen","Ventas netas",s.net);add("Resumen","Ventas antes de devoluciones",s.gross_sales);add("Resumen","Descuentos",s.discounts);add("Resumen","Tickets",s.tickets);add("Resumen","Devoluciones",s.refunds);add("Resumen","Ajustes financieros MP (sin duplicar devoluciones)",s.mp_financial_adjustments??0);add("Resumen","Costo neto",s.cost);add("Resumen",gross.commercial.label,gross.commercial.value);add("Resumen",gross.adjusted.label,gross.adjusted.value);add("Resumen","Utilidad operativa estimada",income?.operating??null);add("Resumen","Utilidad neta estimada",income?.net??null);add("Resumen","Inventario actual",s.inventory_value);add("Resumen","Inventario promedio estimado",s.average_inventory_value);add("Resumen","Rotación estimada",s.rotation);add("Resumen","Ticket promedio",s.average_ticket);add("Resumen","Pérdidas estimadas",s.losses);add("Resumen","Faltantes",s.cash_shortages);add("Resumen","Sobrantes",s.cash_overages);
+    for(const [label,value] of [["Ventas brutas",s.sales_before_discounts],["Descuentos",s.discounts],["Ventas después de descuentos",s.gross_sales],["Devoluciones",s.refunds],["Ventas netas",s.net],["Costo de productos vendidos",s.sales_cost],["Costo recuperado por devoluciones",s.returned_cost],["Costo neto de ventas",s.cost],[gross.commercial.label,gross.commercial.value],["Diferencia de cabeceras históricas",s.sales_reconciliation_difference]] as const)add("Desglose financiero",label,value);
     for(const d of report.daily)rows.push(["Ventas por día",d.day,"",null,d.tickets,d.net]);
     for(const h of report.hourly)rows.push(["Ventas por hora (antes de devoluciones)",String(h.hour).padStart(2,"0")+":00","",null,h.tickets,null,null,null,null,h.sales]);
-    for(const [section,products] of [["Productos por ingreso (hasta 100)",report.products],["Productos por cantidad (hasta 100 por unidad)",report.quantity_products],["Rentabilidad por producto (hasta 100)",report.profit_products]] as const)
+    for(const [section,products] of [["Productos por ingreso (hasta 100)",report.products],["Productos por cantidad (hasta 100 por unidad)",report.quantity_products],["Rentabilidad comercial por producto (hasta 100)",report.profit_products]] as const)
       for(const p of products)rows.push([section,p.name,p.unit,p.quantity,null,p.net,p.cost,p.profit]);
     for(const [section,groups] of [["Empleados",report.employees],["Sucursales",report.branches]] as const)
       for(const g of groups)rows.push([section,g.name,"",null,g.tickets,g.net,null,null,g.refunds]);
@@ -85,17 +86,18 @@ export default function ReportsPage() {
       <button type="button" disabled={!report} onClick={exportar} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Exportar CSV</button>
     </section>
     <p className="text-xs text-slate-500">Fechas en horario de Ciudad de México. Las devoluciones se contabilizan el día en que se registran.</p>
-    {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s?<p role="status" className="p-5 text-slate-500">Cargando reportes…</p>:<>
+    {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s||!gross?<p role="status" className="p-5 text-slate-500">Cargando reportes…</p>:<>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric label="Ventas netas" value={money(s.net)} detail={"Devoluciones: "+money(s.refunds)}/>
         <Metric label="Utilidad operativa estimada" value={availableMoney(income?.operating)} detail="Margen bruto ajustado menos gastos, comisiones y mermas, más diferencias de caja."/>
         <Metric label="Ticket promedio" value={money(s.average_ticket)} detail={number(s.tickets)+" ventas; antes de devoluciones posteriores"}/>
         <Metric label="Valor de inventario actual" value={money(s.inventory_value)} detail="Existencias actuales a costo vigente, independiente del periodo."/>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Metric label="Ventas antes de devoluciones" value={money(s.gross_sales)} detail={"Descuentos aplicados: "+money(s.discounts)}/>
         <Metric label="Costo neto de ventas" value={money(s.cost)} detail="Costos históricos menos productos devueltos."/>
-        <Metric label="Utilidad bruta" value={availableMoney(income?.gross)} detail="Ingresos netos ajustados por impuestos indirectos registrados menos costo neto."/>
+        <Metric label={gross.commercial.label} value={availableMoney(gross.commercial.value)} detail="Ventas netas POS menos costo neto, antes del ajuste por impuestos indirectos registrados."/>
+        <Metric label={gross.adjusted.label} value={availableMoney(gross.adjusted.value)} detail="Ingresos netos ajustados por impuestos indirectos registrados menos costo neto."/>
         <Metric label="Rotación de inventario estimada" value={s.rotation===null?"No disponible":number(s.rotation)+"×"} detail="Costo neto / inventario promedio estimado a costo vigente."/>
       </div>
       <Section title="Estado de resultados estimado">
@@ -121,17 +123,17 @@ export default function ReportsPage() {
             <FinancialRow label="Costo de productos vendidos" value={s.sales_cost}/>
             <FinancialRow label="Costo recuperado por devoluciones" value={s.returned_cost} subtract/>
             <FinancialRow label="Costo neto de ventas" value={s.cost} total/>
-            <FinancialRow label="Margen bruto POS (antes de ajuste fiscal)" value={s.gross_profit} total/>
+            <FinancialRow label={gross.commercial.label} value={gross.commercial.value} total/>
           </div>
         </div>
         {typeof s.sales_reconciliation_difference==="number"&&s.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {money(s.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
-        <p className="mt-4 border-t border-slate-200 pt-3 text-xs leading-relaxed text-slate-500">Las devoluciones se reconocen en la fecha del reembolso. El ticket promedio es antes de devoluciones; la utilidad bruta no descuenta gastos operativos, impuestos ni comisiones. El saldo de caja se calcula por separado.</p>
+        <p className="mt-4 border-t border-slate-200 pt-3 text-xs leading-relaxed text-slate-500">Las devoluciones se reconocen en la fecha del reembolso. El ticket promedio es antes de devoluciones; la utilidad bruta comercial no descuenta gastos operativos, impuestos ni comisiones. La utilidad bruta ajustada descuenta únicamente los impuestos indirectos registrados. El saldo de caja se calcula por separado.</p>
       </section>
       {Math.abs(s.line_difference)>0.01&&<p role="status" className="rounded-xl border border-amber-300 p-3 text-sm text-amber-800">Hay una diferencia de {money(s.line_difference)} entre los totales de ventas y las partidas históricas. La rentabilidad por producto puede no conciliar con el resumen.</p>}
       <Section title="Comportamiento de ventas · ventas netas por día"><div className="max-h-[28rem] overflow-y-auto"><Bars rows={report.daily.map(d=>({label:d.day.slice(5),value:d.net}))}/></div></Section>
       <Section title="Productos más vendidos por ingresos netos (hasta 100)"><Table head={["Producto","Unidad","Cantidad neta","Ventas netas"]} rows={report.products.map(p=>[p.name,p.unit,number(p.quantity),money(p.net)])}/></Section>
       <Section title="Productos más vendidos por cantidad neta (hasta 100 por unidad)"><Table head={["Producto","Unidad","Cantidad neta","Ventas netas"]} rows={report.quantity_products.map(p=>[p.name,({piece:"Pieza",kg:"kg",g:"g",liter:"Litro",meter:"Metro"} as Record<string,string>)[p.unit]??p.unit,number(p.quantity),money(p.net)])}/><p className="mt-3 text-xs text-slate-500">Ranking separado por unidad; no se comparan piezas con kilogramos.</p></Section>
-      <Section title="Rentabilidad por producto (hasta 100)"><Table head={["Producto","Ventas netas","Costo neto","Utilidad bruta","Margen"]} rows={report.profit_products.map(p=>[p.name,money(p.net),money(p.cost),money(p.profit),p.net>0?number(p.profit/p.net*100)+"%":"—"])}/></Section>
+      <Section title="Rentabilidad comercial por producto (hasta 100)"><Table head={["Producto","Ventas netas","Costo neto","Utilidad comercial","Margen comercial"]} rows={report.profit_products.map(p=>[p.name,money(p.net),money(p.cost),money(p.profit),p.net>0?number(p.profit/p.net*100)+"%":"—"])}/><p className="mt-3 text-xs text-slate-500">Rentabilidad comercial por partida, sin repartir los impuestos indirectos registrados a nivel del estado de resultados.</p></Section>
       <div className="grid gap-4 xl:grid-cols-2">
         <Section title="Ventas por empleado"><Table head={["Empleado","Tickets","Devoluciones","Ventas netas"]} rows={groupRows(report.employees)}/><p className="mt-3 text-xs text-slate-500">Devoluciones atribuidas al vendedor original.</p></Section>
         <Section title="Comparación de sucursales"><Table head={["Sucursal","Tickets","Devoluciones","Ventas netas"]} rows={groupRows(report.branches)}/></Section>
