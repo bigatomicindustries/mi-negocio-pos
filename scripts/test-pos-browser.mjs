@@ -217,7 +217,7 @@ try {
       manualReceipts.set(q.p_operation_id,{q,receipt});
       return route.abort("failed");
     }
-    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({income_statement:{sales_pos:100,sales_tax:10,revenue:90,cost:30,gross:60,operating_expenses:12,manual_bank_fees:2,external_fees:1,inventory_losses:0,cash_shortages:0,cash_overages:0,operating:45,financial_expenses:3,other_income:2,before_tax:44,income_tax:5,net:39,categories:{rent:12},unclassified_cash:0,unclassified_cash_amount:0,pending_manual_payments:0,estimated:true},summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
       return list([{id:"10000000-0000-4000-8000-000000000007",purchase_id:url.searchParams.get("purchase_id")?.slice(3),product_id:product,name:"QA product",quantity:2,unit_cost:5,subtotal:10}]);
@@ -947,9 +947,11 @@ try {
   await reports.goto(base+"/reportes");
   await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
   const reportBreakdown=reports.getByRole("region",{name:"Desglose financiero"});
-  for(const [label,amount] of [["Ventas brutas","130.00"],["Descuentos","10.00"],["Ventas después de descuentos","120.00"],["Devoluciones","20.00"],["Ventas netas","100.00"],["Costo de productos vendidos","35.00"],["Costo recuperado por devoluciones","5.00"],["Costo neto de ventas","30.00"],["Utilidad bruta","70.00"]]){
+  for(const [label,amount] of [["Ventas brutas","130.00"],["Descuentos","10.00"],["Ventas después de descuentos","120.00"],["Devoluciones","20.00"],["Ventas netas","100.00"],["Costo de productos vendidos","35.00"],["Costo recuperado por devoluciones","5.00"],["Costo neto de ventas","30.00"],["Margen bruto POS (antes de ajuste fiscal)","70.00"]]){
     await reportBreakdown.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
   }
+  for(const [label,value] of [["Utilidad bruta","60.00"],["Utilidad operativa estimada","45.00"],["Utilidad neta estimada","39.00"]])await reports.getByRole("group",{name:label,exact:true}).getByText(value,{exact:false}).waitFor();
+  console.log("PASS: POS-009 income statement separates gross, operating and net");
   console.log("PASS: financial breakdown relocated to Reports with exact amounts");
   const downloadPromise=reports.waitForEvent("download");
   await reports.getByRole("button",{name:"Exportar CSV"}).click();
