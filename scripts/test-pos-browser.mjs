@@ -554,12 +554,36 @@ try {
   kgFixture=true;
   const kgPage=await context.newPage();await kgPage.setViewportSize({width:1280,height:900});
   await kgPage.goto(base+"/ventas");
-  await kgPage.getByRole("textbox",{name:"Buscar por nombre o código de barras"}).fill("QA granel");
-  await kgPage.getByText("QA granel",{exact:true}).waitFor();
-  await kgPage.getByRole("button",{name:"Agregar",exact:true}).click();
+  // The workspace is keyed by authenticated business, user and branch. Wait for
+  // the first real catalog page, not just the textbox of a transient workspace.
+  await kgPage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  await kgPage.getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  const kgSearch=kgPage.getByRole("textbox",{name:"Buscar por nombre o código de barras"});
+  const kgSearchResponse=kgPage.waitForResponse(response=>{
+    const url=new URL(response.url());
+    return url.origin===api && url.pathname==="/rest/v1/branch_inventory" &&
+      url.searchParams.get("branch_id")==="eq."+branch &&
+      url.searchParams.get("product.or")?.includes("QA granel");
+  });
+  await kgSearch.fill("QA granel");
+  const kgResponse=await kgSearchResponse;
+  assert.ok(kgResponse.ok(),"AUD-001: catalog search must succeed");
+  const kgRows=await kgResponse.json();
+  assert.deepEqual(kgRows.map(r=>({id:r.product.id,name:r.product.name,unit:r.product.sale_unit,stock:r.stock})),
+    [{id:kgProduct,name:"QA granel",unit:"kg",stock:2}],"AUD-001: search must return the synthetic kg product with stock");
+  await kgPage.getByText("1 productos en esta página",{exact:true}).waitFor();
+  assert.equal(await kgSearch.inputValue(),"QA granel");
+  const kgHeading=kgPage.getByRole("heading",{name:"QA granel",exact:true});
+  await kgHeading.waitFor();
+  const kgCard=kgHeading.locator("../../..");
+  await kgCard.getByText("Stock: 2.000 kg",{exact:true}).waitFor();
+  await kgCard.getByRole("button",{name:"Agregar",exact:true}).click();
+  console.log("PASS: AUD-001 synthetic kg catalog response, search and stock rendering");
   const desktop=kgPage.locator("aside").filter({has:kgPage.getByRole("heading",{name:"Carrito",exact:true})});
   const kgInput=desktop.getByRole("textbox",{name:"Cantidad de QA granel (kg)"});
   const desktopPay=desktop.getByRole("button",{name:/Cobrar/});
+  const kgSaleCountBefore=saleAttempts.length;
+  const kgQuoteStart=quoteAttempts.length;
   await desktopPay.waitFor();await kgPage.waitForFunction(()=>[...document.querySelectorAll("aside button")].some(b=>b.textContent.includes("Cobrar")&&!b.disabled));
   await kgInput.fill("3.500");await kgInput.press("Tab");
   assert.equal(await kgInput.inputValue(),"3.500");assert.equal(await desktopPay.isDisabled(),true);
@@ -577,6 +601,9 @@ try {
   await kgPage.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent.includes("Cobrar")&&!b.disabled&&b.getBoundingClientRect().width>0));
   assert.equal(await mobilePay.isDisabled(),false);
   await mobileInput.fill("");assert.equal(await mobilePay.isDisabled(),true);
+  assert.ok(quoteAttempts.slice(kgQuoteStart).some(q=>q.p_items.some(i=>i.product_id===kgProduct&&i.quantity===1.5)),"AUD-001: valid desktop decimal must reach quote RPC");
+  assert.ok(quoteAttempts.slice(kgQuoteStart).some(q=>q.p_items.some(i=>i.product_id===kgProduct&&i.quantity===0.5)),"AUD-001: valid mobile decimal must reach quote RPC");
+  assert.equal(saleAttempts.length,kgSaleCountBefore,"AUD-001: validation must not register a sale");
   await kgPage.getByRole("button",{name:"Vaciar carrito",exact:true}).click();
   assert.equal(await mobileInput.count(),0);
   await kgPage.close();kgFixture=false;
