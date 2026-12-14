@@ -2,9 +2,9 @@
 
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "formatoDinero">;
+type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "formatoDinero">;
 
-export default function SaleReturnDialog({ venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, formatoDinero }: Props) {
+export default function SaleReturnDialog({ venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, formatoDinero }: Props) {
   return (
     <>
 {mostrarModalDevolucion && detalleDevolucion && (
@@ -56,7 +56,7 @@ export default function SaleReturnDialog({ venta, items, detalleDevolucion, most
               cantidadesDevolucion[item.sale_item_id] ?? 0;
 
             const subtotal =
-              cantidad * Number(item.unit_price);
+              importesDevolucion[item.sale_item_id] ?? 0;
 
             return (
               <div
@@ -163,7 +163,7 @@ export default function SaleReturnDialog({ venta, items, detalleDevolucion, most
           </p>
 
           <p className="mt-1 text-xs text-slate-400">
-            Se calculará con el precio original de la venta.
+            Se ajusta al importe pagado y al saldo pendiente de cada partida.
           </p>
         </div>
 
