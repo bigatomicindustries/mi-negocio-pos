@@ -20,7 +20,7 @@ grant usage on schema pos_internal to service_role;
 -- uses the provider version; Point only accepts increasing confirmed refund amounts.
 create function pos_internal.record_mp_financial(p_sale uuid,p_source text,p_payment text,
  p_state text,p_observed timestamptz,p_cumulative numeric) returns void
-language plpgsql set search_path='' as $$
+language plpgsql security definer set search_path='' as $$
 declare s public.sales; prev pos_internal.mp_financial_events; old_amount numeric:=0;
 begin
  select * into strict s from public.sales where id=p_sale for update;
@@ -83,7 +83,7 @@ revoke all on function public.record_checkout_payment_reconciled(uuid,text,text,
 grant execute on function public.record_checkout_payment_reconciled(uuid,text,text,timestamptz,numeric,text,text,timestamptz,numeric,text) to service_role;
 
 create function public.record_point_refund(p_operation uuid,p_order text,p_payment text,p_amount numeric) returns void
-language plpgsql set search_path='' as $$
+language plpgsql security definer set search_path='' as $$
 declare r public.pos_point_orders; s uuid; prev numeric;
 begin
  select * into strict r from public.pos_point_orders where operation_id=p_operation for update;
@@ -97,7 +97,9 @@ begin
      perform pos_internal.record_mp_financial(s,'point',p_payment,'refunded',clock_timestamp(),p_amount);
    end if;
  end if;
- update public.pos_point_orders set refund_seen_at=coalesce(refund_seen_at,now()),review_reason='refund' where operation_id=p_operation;
+ update public.pos_point_orders set refund_seen_at=coalesce(refund_seen_at,now()),review_reason='refund',
+   reconciled_at=case when s is not null then coalesce(reconciled_at,now()) else reconciled_at end
+ where operation_id=p_operation;
 end $$;
 revoke all on function public.record_point_refund(uuid,text,text,numeric) from public,anon,authenticated;
 grant execute on function public.record_point_refund(uuid,text,text,numeric) to service_role;
