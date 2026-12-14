@@ -69,7 +69,12 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211043728_pos_reports_financial_breakdown.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261210184355_mercadopago_point_real_link.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211190000_point_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211000100_checkout_links.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211214913_checkout_verified_inventory_movement.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214161649_point_dispatch_and_reconciliation.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214161830_mp_server_permissions_and_retry.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/point_checkout.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_links.sql
       - name: Real SQL integration tests
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql
