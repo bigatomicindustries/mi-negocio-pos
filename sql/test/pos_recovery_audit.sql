@@ -71,6 +71,7 @@ BEGIN
  SELECT id INTO STRICT sale_item FROM public.sale_items WHERE sale_items.sale_id=fixture.sale_id;
  SET LOCAL ROLE authenticated;
  a:=jsonb_build_object('p_sale_id',sale_id,'p_request_id',op_return,'p_items',jsonb_build_array(jsonb_build_object('sale_item_id',sale_item,'quantity',2)),'p_reason','QA return');
+ a:=a||jsonb_build_object('p_expected_quote',public.quote_sale_return(sale_id,a->'p_items'));
  ASSERT public.prepare_pos_operation('sale_return',br,sale_id,op_return,a)->>'status'='pending';
  r:=public.confirm_pos_operation(br,op_return);
  ASSERT r->>'status'='committed',r::text;

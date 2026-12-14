@@ -23,6 +23,7 @@ const cancellations = [];
 const purchaseAttempts=[];const purchaseReceipts=new Map();const quickProductAttempts=[];
 const quickKg="10000000-0000-4000-8000-000000000093",quickPiece="10000000-0000-4000-8000-000000000094";
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
+let quoteReturnFixture=false,failReturnQuote=false;const returnQuoteAttempts=[];
 const quoteAttempts=[];
 const recoveryJournal=new Map(); let loseSaleResponse=false;
 const durableJournal=new Map();let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
@@ -155,7 +156,7 @@ try {
       if(r.kind==="transfer")transferAttempts.push(a);
       if(r.status==="pending"){
         r.status="committed";
-        if(r.kind==="sale_return"){returnAttempts.push(a);returnedQuantity=1;r.response={total:15};if(loseReturnResponse){loseReturnResponse=false;return route.abort("failed");}}
+        if(r.kind==="sale_return"){assert.equal(a.p_expected_quote.total,15);assert.deepEqual(a.p_expected_quote.lines,a.p_items.map(i=>({...i,subtotal:15})));returnAttempts.push(a);returnedQuantity=1;r.response={total:15};if(loseReturnResponse){loseReturnResponse=false;return route.abort("failed");}}
         else if(r.kind==="purchase"){
           r.response={status:"committed",id:"10000000-0000-4000-8000-000000000099",number:a.p_number,client_operation_id:a.p_client_operation_id};
           purchaseReceipts.set(a.p_client_operation_id,{args:a,receipt:r.response});purchases.push(makePurchase(r.response.id,r.response.number));
@@ -190,7 +191,18 @@ try {
     if(path==="/rest/v1/rpc/get_pos_sale_items"){
       const q=req.postDataJSON();return list([{...savedLine,sale_id:q.p_sale_id}]);
     }
+    if(path==="/rest/v1/rpc/quote_sale_return"){
+      const q=req.postDataJSON();returnQuoteAttempts.push(q);
+      if(failReturnQuote){failReturnQuote=false;return send({message:"QA cotización no disponible",code:"XX000"},503);}
+      const lines=q.p_items.map(i=>({...i,subtotal:quoteReturnFixture?Math.round(1005*i.quantity)/100:15*i.quantity}));
+      return send({sale_id:q.p_sale_id,payment_method:"cash",lines,total:Math.round(lines.reduce((a,l)=>a+l.subtotal,0)*100)/100,refund_parts:null});
+    }
     if(path==="/rest/v1/rpc/get_sale_return_details"){
+      if(quoteReturnFixture){
+        const q=req.postDataJSON();
+        const items=[confirmedItemId,kgProduct].map((id,i)=>({sale_item_id:id,product_id:i?kgProduct:product,product_name:"QA granel "+(i+1),sale_unit:"kg",sold_quantity:1,returned_quantity:0,available_quantity:1,unit_price:10.05,original_amount:10.05,returned_amount:0,available_amount:10.05,returnable:true}));
+        return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"cash",sale_total:20.10,total_refunded:0,remaining_refundable_amount:20.10,can_create_return:true,items});
+      }
       const q=req.postDataJSON();return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"cash",sale_total:15,total_refunded:returnedQuantity*15,remaining_refundable_amount:(1-returnedQuantity)*15,can_create_return:returnedQuantity===0,items:[{sale_item_id:confirmedItemId,product_id:product,product_name:"QA product",sale_unit:"piece",sold_quantity:1,returned_quantity:returnedQuantity,available_quantity:1-returnedQuantity,unit_price:15,original_amount:15,returned_amount:returnedQuantity*15,available_amount:(1-returnedQuantity)*15,returnable:returnedQuantity===0}]});
     }
     if(path==="/rest/v1/rpc/create_sale_return"){
@@ -619,8 +631,32 @@ try {
   assert.equal(await historyPage.getByRole("button",{name:"Siguiente",exact:true}).isDisabled(),true);
   await historyPage.getByRole("button",{name:"Anterior",exact:true}).click();
   await historyPage.getByText("QA-V-50",{exact:true}).waitFor();
+  quoteReturnFixture=true;
   await historyPage.getByText("QA-V-50",{exact:true}).click();
   const saleDetail=historyPage.getByRole("dialog",{name:"QA-V-50",exact:true});
+  await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
+  const quoteDialog=historyPage.getByRole("dialog",{name:"Registrar devolución",exact:true});
+  const quoteInputs=quoteDialog.locator('input[type="number"]');
+  failReturnQuote=true;
+  await quoteInputs.nth(0).fill("0.5");
+  await quoteDialog.getByText("QA cotización no disponible",{exact:false}).waitFor();
+  assert.equal(await quoteDialog.getByRole("button",{name:"Continuar",exact:true}).isDisabled(),true);
+  await quoteDialog.getByRole("button",{name:"Reintentar cotización"}).click();
+  await quoteDialog.getByText("$5.03",{exact:true}).first().waitFor();
+  await quoteInputs.nth(1).fill("0.5");
+  await quoteDialog.getByText("$10.06",{exact:true}).waitFor();
+  assert.equal(await quoteDialog.getByText("$5.03",{exact:true}).count(),2);
+  await quoteDialog.getByRole("button",{name:"Continuar",exact:true}).click();
+  const quoteConfirm=historyPage.getByRole("dialog",{name:"Revisa antes de continuar",exact:true});
+  await quoteConfirm.getByText("$10.06",{exact:true}).waitFor();
+  assert.equal(await quoteConfirm.getByText("$5.03",{exact:true}).count(),2);
+  await quoteConfirm.getByRole("button",{name:"Regresar",exact:true}).click();
+  await quoteDialog.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
+  assert.equal(returnAttempts.length,0);
+  quoteReturnFixture=false;
+  await historyPage.getByText("QA-V-50",{exact:true}).click();
+  console.log("PASS: UD-003 server quote failure blocks continuation, retry, per-line cents and exact confirmation total");
   await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
   const saleReturn=historyPage.getByRole("dialog",{name:"Registrar devolución",exact:true});
   await saleReturn.locator('input[type="number"]').fill("1");

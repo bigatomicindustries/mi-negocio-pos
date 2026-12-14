@@ -7,7 +7,7 @@ import ConfirmSaleReturnDialog from "./sale-detail/ConfirmSaleReturnDialog";
 export default function DetalleVenta(props:Props){
   const controller=useSaleDetailController(props);
   if(!controller)return null;
-  const { venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion }=controller;
+  const { venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion }=controller;
   return <>
     <SaleDetailsDialog
         operation={controller.operation}
@@ -36,6 +36,9 @@ export default function DetalleVenta(props:Props){
         mostrarModalDevolucion={mostrarModalDevolucion}
         cantidadesDevolucion={cantidadesDevolucion}
         errorDevolucion={errorDevolucion}
+        quoteLoading={quoteLoading}
+        quoteError={quoteError}
+        retryQuote={retryQuote}
         inicioClickExterior={inicioClickExterior}
         cerrarDevolucionDesdeExterior={cerrarDevolucionDesdeExterior}
         cerrarModalDevolucion={cerrarModalDevolucion}
@@ -44,6 +47,7 @@ export default function DetalleVenta(props:Props){
         itemsSeleccionadosDevolucion={itemsSeleccionadosDevolucion}
         totalDevolucion={totalDevolucion}
          importesDevolucion={importesDevolucion}
+        quote={quote}
         formatoDinero={formatoDinero}
       />
     <ConfirmSaleReturnDialog
@@ -64,6 +68,7 @@ export default function DetalleVenta(props:Props){
         itemsSeleccionadosDevolucion={itemsSeleccionadosDevolucion}
         totalDevolucion={totalDevolucion}
          importesDevolucion={importesDevolucion}
+        quote={quote}
         formatoDinero={formatoDinero}
       />
   </>;
