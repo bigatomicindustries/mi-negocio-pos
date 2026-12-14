@@ -1030,7 +1030,7 @@ try {
   const downloadPromise=reports.waitForEvent("download");
   await reports.getByRole("button",{name:"Exportar CSV"}).click();
   const download=await downloadPromise;assert.match(download.suggestedFilename(),/^reportes-pos-.*\.csv$/);
-  await reports.getByLabel("Sucursal",{exact:true}).selectOption(branch);
+  await reports.getByRole("combobox",{name:"Sucursal",exact:true}).selectOption(branch);
   const finance=reports.getByRole("region",{name:"Registro financiero"});
   const submitFinance=finance.getByRole("button",{name:"Registrar concepto financiero"});
   await finance.getByLabel("Importe MXN").fill("5000");
@@ -1041,7 +1041,7 @@ try {
   await financialRecovery.getByText("Operación registrada correctamente",{exact:true}).waitFor();
   assert.equal(financialCommits,1);assert.equal(financialRows.length,1);
   await reports.evaluate(()=>localStorage.clear());await reports.reload();
-  await reports.getByLabel("Sucursal",{exact:true}).selectOption(branch);
+  await reports.getByRole("combobox",{name:"Sucursal",exact:true}).selectOption(branch);
   await financialRecovery.getByText("Operación registrada correctamente",{exact:true}).waitFor();
   await financialRecovery.getByText("Concepto: QA renta",{exact:true}).waitFor();
   assert.equal(await submitFinance.isDisabled(),true);
@@ -1057,7 +1057,7 @@ try {
   await financialRecovery.getByText("Operación por confirmar",{exact:true}).waitFor();
   assert.equal(financialCommits,1);
   await reports.evaluate(()=>localStorage.clear());await reports.reload();
-  await reports.getByLabel("Sucursal",{exact:true}).selectOption(branch);
+  await reports.getByRole("combobox",{name:"Sucursal",exact:true}).selectOption(branch);
   await financialRecovery.getByText("Concepto: QA ingreso",{exact:true}).waitFor();
   assert.equal(await submitFinance.isDisabled(),true);
   await financialRecovery.getByRole("button",{name:"Confirmar operación pendiente"}).click();
