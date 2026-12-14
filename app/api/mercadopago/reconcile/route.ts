@@ -2,7 +2,7 @@ import { supabaseAdmin as db } from "@/lib/supabaseAdmin";
 import { paymentEnvironment } from "@/lib/mpEnvironment";
 import { maxAttempts, nextCheck, scheduledRequest } from "@/lib/paymentRecovery";
 import { reconcilePoint } from "@/lib/pointCheckoutServer";
-import { reconcileCheckout, sellerToken } from "@/lib/checkoutServer";
+import { reconcileCheckout, sellerToken, verifyPayment } from "@/lib/checkoutServer";
 
 export const runtime="nodejs";
 export const maxDuration=120;
@@ -70,6 +70,31 @@ async function linkBatch(now:string) {
   }));
 }
 
+// Previously completed payments can change after the original sale. Poll exact
+// stored identities as a backup to authenticated webhooks, with bounded batches.
+async function settledBatch(now:string) {
+  const next = new Date(Date.parse(now)+86400000).toISOString();
+  const [l,p]=await Promise.all([
+    links().select("id,paid_id,reconcile_after").not("sale_id","is",null).not("paid_id","is",null)
+      .lte("reconcile_after",now).order("reconcile_after").limit(4),
+    points().select("*").eq("outcome","paid").not("reconciled_at","is",null).not("order_id","is",null)
+      .lte("next_check_at",now).order("next_check_at").limit(4)
+  ]);
+  if(l.error||p.error) throw new Error("settled_queue");
+  await Promise.all([
+    ...l.data.map(async r=>{
+      const claim=await links().update({reconcile_after:next}).eq("id",r.id).eq("reconcile_after",r.reconcile_after).select("id").maybeSingle();
+      if(claim.error)throw claim.error;
+      if(claim.data)try{await verifyPayment(r.id,r.paid_id);}catch{console.warn("MP_SETTLED_LINK_RETRY",{id:r.id});}
+    }),
+    ...p.data.map(async r=>{
+      const claim=await points().update({next_check_at:next}).eq("operation_id",r.operation_id).eq("next_check_at",r.next_check_at).select("operation_id").maybeSingle();
+      if(claim.error)throw claim.error;
+      if(claim.data)try{await reconcilePoint(r,r.order_id);}catch{console.warn("MP_SETTLED_POINT_RETRY",{id:r.operation_id});}
+    })
+  ]);
+}
+
 export async function POST(request:Request) {
   const env=paymentEnvironment();
   const nonce=scheduledRequest(request.headers.get("x-mp-recovery"));
@@ -79,7 +104,7 @@ export async function POST(request:Request) {
   // Only the dedicated QA function may settle simulated Point operations.
   if (env==="preview") return new Response(null,{status:204});
   const now=new Date().toISOString();
-  const batches=await Promise.allSettled([pointBatch(now),linkBatch(now)]);
+  const batches=await Promise.allSettled([pointBatch(now),linkBatch(now),settledBatch(now)]);
   if (batches.some(r=>r.status==="rejected")) {
     console.error("MP_RECONCILIATION_UNAVAILABLE");
     return new Response(null,{status:503});
