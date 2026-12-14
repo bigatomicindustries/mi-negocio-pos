@@ -111,3 +111,10 @@ test("direct APP_USR test-seller reconciliation still requires exact mode and or
   await assert.rejects(check(payment,{...order,preference_id:"wrong"}));
   await assert.rejects(check(payment,{...order,payments:[]}));
 });
+
+test("POS-002: confirmed partial refund and chargeback detail reach reconciliation",async()=>{
+ const {verifiedCheckoutPayment}=await import("../lib/verifiedCheckoutPayment.ts");
+ const payment={id:9,live_mode:false,external_reference:"request",date_last_updated:"2026-12-10T12:00:00Z",status:"approved",status_detail:"partially_refunded",transaction_amount:15,transaction_amount_refunded:4,currency_id:"MXN",collector_id:123,order:{id:11}};
+ const args=await verifiedCheckoutPayment("request","9","pref",false,async path=>path.startsWith("/v1/payments/")?payment:{preference_id:"pref",external_reference:"request",payments:[{id:9}]});
+ assert.equal(args.p_refunded,4);assert.equal(args.p_detail,"partially_refunded");assert.equal(args.p_state,"approved");
+});

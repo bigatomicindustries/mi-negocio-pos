@@ -110,9 +110,9 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
 
         {detalleDevolucion.payment_method !== "cash" && (
           <p className="mt-2 text-sm text-slate-500">
-            Se registrará la devolución y el regreso del
-            producto al inventario. El reembolso externo no
-            se procesa automáticamente.
+            {detalleDevolucion.payment_method === "payment_link"
+              ? "Confirma solo mercancía efectivamente recibida. El POS verificará el importe ya reembolsado en Mercado Pago; no enviará otro reembolso."
+              : "Se registrará la devolución y el regreso del producto al inventario. El reembolso externo no se procesa automáticamente."}
           </p>
         )}
       </div>

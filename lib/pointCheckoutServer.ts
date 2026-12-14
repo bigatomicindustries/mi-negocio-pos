@@ -41,7 +41,7 @@ export async function reconcilePoint(attempt: Attempt, webhookOrderId?: string) 
   const operation = attempt.operation_id;
   if (paymentEnvironment() !== "production" || !physicalTerminal(attempt.terminal_id) ||
       (webhookOrderId && attempt.order_id && webhookOrderId !== attempt.order_id)) throw invalid();
-  if (attempt.refund_seen_at) {
+  if (attempt.refund_seen_at && (!attempt.reconciled_at || !webhookOrderId)) {
     if (webhookOrderId) return {status:"review"};
     throw new LinkError(409,"Reembolso en revisión. Verifica la venta en Historial.");
   }
@@ -55,9 +55,10 @@ export async function reconcilePoint(attempt: Attempt, webhookOrderId?: string) 
     const verified = verifyPointOrder(remote,attempt);
     if (verified.order_id !== id) throw invalid();
     if (verified.refund) {
-      const {error} = await orders().update({order_id:id,payment_id:verified.payment_id,
-        refund_seen_at:new Date().toISOString(),review_reason:"refund"})
-        .eq("operation_id",operation).is("refund_seen_at",null);
+      if (!attempt.order_id) await attachPointIdentity(operation,id,verified.payment_id);
+      const {error} = await supabaseAdmin.rpc("record_point_refund",{
+        p_operation:operation,p_order:id,p_payment:verified.payment_id,p_amount:verified.refundAmount
+      });
       if (error) throw invalid();
       console.warn("MP_POINT_REFUND_REVIEW",{operation});
       if (webhookOrderId) return {status:"review"};

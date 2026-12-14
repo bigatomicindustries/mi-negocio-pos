@@ -1,6 +1,6 @@
 type ProviderPayment = {
   id?: string | number; live_mode?: boolean; external_reference?: string;
-  date_last_updated?: string; status?: string; transaction_amount?: number;
+  date_last_updated?: string; status?: string; status_detail?: string; transaction_amount?: number;
   order?: {id?: string | number}; preference_id?: string;
   payments?: {id: string | number}[]; transaction_amount_refunded?: number;
   currency_id?: string; collector_id?: string | number; date_approved?: string;
@@ -38,10 +38,9 @@ export async function verifiedCheckoutPayment(
   return {
     p_request: id,
     p_id: paymentId,
-    p_state:
-      (payment.transaction_amount_refunded ?? 0) > 0 && payment.status === "approved"
-        ? "partial_refund"
-        : payment.status,
+    p_state: payment.status,
+    p_detail: payment.status_detail ?? "",
+    p_refunded: payment.transaction_amount_refunded ?? 0,
     p_updated: payment.date_last_updated,
     p_amount: payment.transaction_amount,
     p_currency: payment.currency_id,

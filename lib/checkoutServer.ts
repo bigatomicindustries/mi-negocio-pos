@@ -125,7 +125,7 @@ export async function verifyPayment(id: string, paymentId: string) {
     if (e instanceof LinkError) throw e;
     throw new LinkError(409, "La preferencia o el pago no coinciden.");
   }
-  const { error } = await supabaseAdmin.rpc("record_checkout_payment", args);
+  const { error } = await supabaseAdmin.rpc("record_checkout_payment_reconciled", args);
   if (error) throw new LinkError(503, "Reintenta la conciliación.");
 }
 export function responseError(e: unknown) {
