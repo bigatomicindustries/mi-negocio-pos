@@ -6,7 +6,7 @@ import { imprimirTicket } from "@/lib/imprimirTicket";
 import { useAuth } from "@/context/AuthContext";
 import { useDurableOperation } from "@/lib/pos-durable-operation";
 import type { Props,DetalleDevolucion,DetalleDevolucionItem } from "./types";
-import { normalizeReturnQuantity } from "./return-rules";
+import { normalizeReturnQuantity, refundAmounts } from "./return-rules";
 export function useSaleDetailController({
   venta,
   items,
@@ -220,21 +220,14 @@ const itemsSeleccionadosDevolucion =
       ) > 0
   ) ?? [];
 
-const totalDevolucion =
-  itemsSeleccionadosDevolucion.reduce(
-    (total, item) =>
-      total +
-      Number(
-        cantidadesDevolucion[item.sale_item_id] ?? 0
-      ) *
-        Number(item.unit_price),
-    0
-  );
+const {amounts: importesDevolucion, total: totalDevolucion} = refundAmounts(
+  itemsSeleccionadosDevolucion, cantidadesDevolucion, detalleDevolucion?.remaining_refundable_amount ?? 0
+);
 
   function reimprimirTicket() {
     if (venta && negocio && itemsVenta.length > 0) imprimirTicket(negocio.name, venta, itemsVenta);
   }
 
-  return { operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
+  return { operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
 }
 export type SaleDetailController=NonNullable<ReturnType<typeof useSaleDetailController>>;

@@ -191,7 +191,7 @@ try {
       const q=req.postDataJSON();return list([{...savedLine,sale_id:q.p_sale_id}]);
     }
     if(path==="/rest/v1/rpc/get_sale_return_details"){
-      const q=req.postDataJSON();return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"cash",sale_total:15,total_refunded:returnedQuantity*15,remaining_refundable_amount:(1-returnedQuantity)*15,can_create_return:returnedQuantity===0,items:[{sale_item_id:confirmedItemId,product_id:product,product_name:"QA product",sale_unit:"piece",sold_quantity:1,returned_quantity:returnedQuantity,available_quantity:1-returnedQuantity,unit_price:15,available_amount:(1-returnedQuantity)*15,returnable:returnedQuantity===0}]});
+      const q=req.postDataJSON();return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"cash",sale_total:15,total_refunded:returnedQuantity*15,remaining_refundable_amount:(1-returnedQuantity)*15,can_create_return:returnedQuantity===0,items:[{sale_item_id:confirmedItemId,product_id:product,product_name:"QA product",sale_unit:"piece",sold_quantity:1,returned_quantity:returnedQuantity,available_quantity:1-returnedQuantity,unit_price:15,original_amount:15,returned_amount:returnedQuantity*15,available_amount:(1-returnedQuantity)*15,returnable:returnedQuantity===0}]});
     }
     if(path==="/rest/v1/rpc/create_sale_return"){
       const q=req.postDataJSON();returnAttempts.push(q);returnedQuantity=1;return send({total:15});
