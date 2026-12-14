@@ -1,3 +1,4 @@
+import { pointSignature } from "@/lib/pointSignature";
 import { BillingError, verifyWebhook, type Invoice } from "@/lib/billing-provider";
 import { billingConfig, billingFailure, mpRead, confirmAgreement, recordInvoice } from "@/lib/billing-server";
 
@@ -7,7 +8,7 @@ export async function POST(request: Request) {
     const id = new URL(request.url).searchParams.get("data.id") ?? "";
     if (body?.type === "order") {
       const secrets = [process.env.MP_POINT_WEBHOOK_SECRET, process.env.MERCADOPAGO_WEBHOOK_SECRET, process.env.MP_V1_WEBHOOK_SECRET];
-      const signed = secrets.some(secret => secret && verifyWebhook(request.headers.get("x-signature"), request.headers.get("x-request-id"), id, secret));
+      const signed = new URL(request.url).searchParams.getAll("data.id").length===1 && secrets.some(secret => secret && pointSignature(request.headers.get("x-signature"), request.headers.get("x-request-id"), id, secret));
       if (!signed) throw new BillingError(401, "Firma inválida.");
       if (String(body.data?.id).toLowerCase() !== id.toLowerCase()) throw new BillingError(400, "Notificación inválida.");
       if (body.live_mode === false) return new Response(null, {status: 204});

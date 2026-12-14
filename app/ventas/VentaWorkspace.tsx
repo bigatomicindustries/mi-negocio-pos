@@ -9,13 +9,15 @@ import DesktopSaleCart from "./DesktopSaleCart";
 import MobileSaleCart from "./MobileSaleCart";
 import SalePaymentDialog from "./SalePaymentDialog";
 import CompletedSaleDialog from "./CompletedSaleDialog";
+import CheckoutCard from "../enlaces-de-pago/CheckoutCard";
 export default function VentaWorkspace({ onRequestClose, onSaleCommitted }: SaleWorkspaceProps = {}) {
   const { sucursalActiva, cargandoSucursales, negocio, perfil } = useAuth();
 
   return <VentaSucursal key={JSON.stringify([negocio?.id, perfil?.id, sucursalActiva?.id])} sucursalActiva={sucursalActiva} cargandoSucursales={cargandoSucursales} onRequestClose={onRequestClose} onSaleCommitted={onSaleCommitted} />;
 }
 function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales"> & SaleWorkspaceProps) {
-  const { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose } = useSalesController(props);
+  const { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose } = useSalesController(props);
+  const [issuedLink,setIssuedLink]=useState<{id:string;concept:string}|null>(null);
   const [openRecoveryId,setOpenRecoveryId]=useState<string|null>(null);
   const pendingId=pendingSale?.args.p_client_operation_id;
   return (
@@ -135,6 +137,10 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         formatoDinero={formatoDinero}
       />
       <SalePaymentDialog
+        branchId={sucursalActiva?.id??""}
+        businessName={negocio?.name??""}
+        appliedManualValue={appliedManualValue}
+        onLinkCreated={(id,concept)=>{setIssuedLink({id,concept});cerrarCobro();vaciarCarrito();}}
         pointTerminal={pointTerminal}
         puedeAdministrar={puedeAdministrar}
         procesandoCobro={procesandoCobro}
@@ -172,6 +178,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         enviarDatosTransferencia={enviarDatosTransferencia}
         formatoDinero={formatoDinero}
       />
+      {issuedLink && <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3"><div role="dialog" aria-modal="true" aria-label="Solicitud de pago" className="max-h-[95dvh] w-full max-w-lg overflow-auto rounded-xl bg-white p-4"><CheckoutCard id={issuedLink.id} business={negocio?.name??""} concept={issuedLink.concept}/><button className="mt-3 rounded-lg border px-4 py-2" onClick={()=>setIssuedLink(null)}>Continuar vendiendo</button></div></div>}
       <CompletedSaleDialog
         negocio={negocio}
         procesandoCobro={procesandoCobro}

@@ -5,22 +5,28 @@ export type PointAttempt = {
 
 type PointResponse = {
   id?: string; type?: string; external_reference?: string; user_id?: string | number;
-  currency?: string; status?: string; config?: { point?: { terminal_id?: string } };
-  transactions?: { payments?: { id?: string; amount?: string; status?: string; status_detail?: string }[] };
+  live_mode?: boolean; total_paid_amount?: string; refunded_amount?: string; currency?: string; status?: string; config?: { point?: { terminal_id?: string } };
+  transactions?: { payments?: { id?: string; amount?: string; paid_amount?: string; refunded_amount?: string; status?: string; status_detail?: string }[] };
 };
 
 export function verifyPointOrder(order: PointResponse, attempt: PointAttempt) {
   const payments = order?.transactions?.payments;
   const payment = payments?.[0];
-  if (!order?.id || !/^ORD[A-Z0-9]+$/i.test(order.id) || order.type !== "point" ||
+  if (!order?.id || !/^ORD(?!TST)[A-Z0-9]{26}$/.test(order.id) || order.type !== "point" ||
+      order.live_mode === false || /__SBX/i.test(attempt.terminal_id) ||
       (attempt.order_id && order.id !== attempt.order_id) ||
       order.external_reference !== attempt.operation_id || String(order.user_id) !== attempt.merchant_id ||
       order.config?.point?.terminal_id !== attempt.terminal_id || order.currency !== "MXN" ||
-      payments?.length !== 1 || !payment?.id || (attempt.payment_id && attempt.payment_id !== payment.id) ||
+      payments?.length !== 1 || !payment?.id || !/^PAY[A-Z0-9]{26}$/.test(payment.id) || (attempt.payment_id && attempt.payment_id !== payment.id) ||
       !/^\d+(\.\d{1,2})?$/.test(payment.amount ?? "") || Number(payment.amount) !== Number(attempt.amount)) {
     throw new Error("La orden no coincide con la operación del POS.");
   }
-  const paid = order.status === "processed" && payment.status === "processed" && payment.status_detail === "accredited";
-  const unpaid = ["failed", "expired", "canceled"].includes(order.status ?? "") && payment.status !== "processed";
-  return { order_id: order.id, payment_id: payment.id, outcome: paid ? "paid" : unpaid ? "unpaid" : null };
+  const refund = order.status === "refunded" || payment.status === "refunded" ||
+    [order.refunded_amount,payment.refunded_amount].some(value => value != null && !/^0(\.0{1,2})?$/.test(value));
+  const paid = !refund && order.status === "processed" && payment.status === "processed" && payment.status_detail === "accredited";
+  const matches = (value:unknown) => typeof value === "string" && /^\d+(\.\d{1,2})?$/.test(value) && Number(value) === Number(attempt.amount);
+  if (paid && (!matches(payment.paid_amount) || (order.total_paid_amount != null && !matches(order.total_paid_amount))))
+    throw new Error("Importe acreditado incorrecto.");
+  const unpaid = !refund && ["failed", "expired", "canceled"].includes(order.status ?? "") && ["failed","expired","canceled"].includes(payment.status ?? "");
+  return { refund, order_id: order.id, payment_id: payment.id, outcome: paid ? "paid" : unpaid ? "unpaid" : null };
 }

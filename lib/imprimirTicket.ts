@@ -13,7 +13,7 @@ export const defaultReceiptSettings: ReceiptSettings = {
 export type ReceiptSnapshot = ReceiptSettings & { branch_name: string; cashier_name: string };
 export type VentaTicket = {
   id?: string; number: string; total: number; discount?: number; paid_amount: number; change_due: number;
-  payment_method: "cash" | "card" | "transfer"; created_at: string; user_name: string | null;
+  payment_method: "cash" | "card" | "transfer" | "payment_link"; created_at: string; user_name: string | null;
   user_role?: "admin" | "manager" | "cashier" | null;
 };
 export type ProductoTicket = Pick<ConfirmedTicketItem, "name" | "quantity" | "unit_price" | "subtotal" | "sale_unit">;
@@ -31,7 +31,7 @@ export function receiptHtml(negocio: string, venta: VentaTicket, items: Producto
   const moneyText = (n: number) => escapeHtml(money.format(Number(n)));
   const line = (label: string, value: number, cls = "") => `<div class="row ${cls}"><span>${escapeHtml(label)}</span><span>${moneyText(value)}</span></div>`;
   const detail = (value: unknown) => String(value ?? "").trim() ? `<div class="detail">${escapeHtml(value)}</div>` : "";
-  const method = venta.payment_method === "card" ? "Tarjeta" : venta.payment_method === "transfer" ? "Transferencia" : "Efectivo";
+  const method = venta.payment_method === "card" ? "Tarjeta" : venta.payment_method === "transfer" ? "Transferencia" : venta.payment_method==="payment_link"?"Enlace de pago":"Efectivo";
   const date = new Date(venta.created_at).toLocaleString("es-MX", {day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"});
   const products = items.map(item => `<div class="product"><div class="row"><span>${escapeHtml(item.name)}</span><span>${moneyText(item.subtotal)}</span></div><div class="detail">${escapeHtml(ticketQuantity(item))} × ${moneyText(item.unit_price)}</div></div>`).join("");
   return `<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ticket ${escapeHtml(venta.number)}</title><style>
@@ -51,7 +51,7 @@ export function receiptHtml(negocio: string, venta: VentaTicket, items: Producto
     ${detail("Método: "+method)}${config.show_cashier && config.cashier_name ? detail("Atendió: "+config.cashier_name) : ""}
     </header><div class="rule"></div>${products}<div class="rule"></div>
     ${Number(venta.discount)>0 ? line("Ahorro aplicado",Number(venta.discount)) : ""}${line("TOTAL",venta.total,"total")}
-    ${venta.payment_method==="cash" ? line("Efectivo recibido",venta.paid_amount)+line("Cambio",venta.change_due) : line(venta.payment_method==="card"?"Pago con tarjeta":"Pago por transferencia",venta.paid_amount)}
+    ${venta.payment_method==="cash" ? line("Efectivo recibido",venta.paid_amount)+line("Cambio",venta.change_due) : line(venta.payment_method==="card"?"Pago con tarjeta":venta.payment_method==="payment_link"?"Pago por enlace":"Pago por transferencia",venta.paid_amount)}
     ${config.footer_message.trim() || config.policies.trim() ? '<div class="rule"></div>' : ""}
     ${config.footer_message.trim() ? `<div class="footer">${escapeHtml(config.footer_message)}</div>` : ""}
     ${config.policies.trim() ? `<div class="footer detail">${escapeHtml(config.policies)}</div>` : ""}

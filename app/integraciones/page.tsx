@@ -6,6 +6,32 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
+import PointSandbox from "./PointSandbox";
+
+const entornoDePrueba = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") === "https://pablbrladwjuczhazsms.supabase.co";
+
+function avisoAutorizacion(params: URLSearchParams) {
+  const estado = params.get("mp_connection");
+  // The status endpoint alone determines whether a connection exists.
+  if (estado === "success") return "";
+  if (estado === "cancelled") return "Autorización cancelada.";
+  switch (params.get("reason")) {
+    case "account_environment":
+      return entornoDePrueba
+        ? "Usa una cuenta de vendedor de prueba de México para esta integración."
+        : "Usa la cuenta de Mercado Pago de tu negocio en México.";
+    case "invalid_state":
+    case "oauth_session_expired":
+    case "missing_parameters":
+      return "La solicitud de conexión ya no es válida. Vuelve a iniciarla desde esta página.";
+    case "unauthorized":
+      return "Solo un administrador del negocio puede autorizar la conexión.";
+    case "configuration":
+      return "Falta configurar la conexión con Mercado Pago. Contacta a soporte.";
+    default:
+      return "No pudimos completar la conexión. Verifica la cuenta e inténtalo de nuevo.";
+  }
+}
 
 type MercadoPagoStatus = {
   connected: boolean;
@@ -37,7 +63,12 @@ export default function IntegracionesPage() {
   const [saving,setSaving] = useState(false);
   const [notice,setNotice] = useState("");
   const [oauthNotice,setOauthNotice] = useState("");
-  useEffect(()=>{const params=new URLSearchParams(window.location.search);const state=params.get("mp_connection");if(state){setOauthNotice(state==="success"?"Cuenta de producción autorizada correctamente.":state==="cancelled"?"Autorización cancelada.":"No se completó la autorización: "+(params.get("reason")??"error")+". Inténtalo nuevamente.");window.history.replaceState(null,"",window.location.pathname);}},[]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("mp_connection")) return;
+    setOauthNotice(avisoAutorizacion(params));
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
 
   const [conectando, setConectando] =
     useState(false);
@@ -119,7 +150,7 @@ export default function IntegracionesPage() {
 
       setEstadoMercadoPago(data);
 
-      if (data.connected) {
+      if (data.connected && !entornoDePrueba) {
         await cargarTerminales(
           session.access_token
         );
@@ -320,8 +351,14 @@ export default function IntegracionesPage() {
           </p>
         </div>
 
+        {entornoDePrueba && (
+          <p className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+            <strong>Entorno de prueba.</strong> Autoriza únicamente una cuenta ficticia de vendedor de México.
+            Para probar Point, usa la terminal virtual de esta página.
+          </p>
+        )}
         {oauthNotice && <p role="status" className="mt-5 rounded-xl border p-4">{oauthNotice}</p>}
-        {estadoMercadoPago?.reconnect_required && <p className="mt-5 rounded-xl border border-amber-300 p-4">La autorización anterior necesita renovarse para confirmar el modo de producción.</p>}
+        {estadoMercadoPago?.reconnect_required && <p className="mt-5 rounded-xl border border-amber-300 p-4">Renueva la autorización de Mercado Pago para volver a conectar esta cuenta.</p>}
         {error && (
           <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-5 text-sm text-red-700">
             {error}
@@ -400,10 +437,9 @@ export default function IntegracionesPage() {
                   </div>
                 ) : (
                   <p className="mt-5 max-w-xl text-sm leading-6 text-slate-600">
-                    Conecta la cuenta de Mercado Pago de
-                    tu negocio para recibir pagos de tus
-                    clientes directamente desde el punto
-                    de venta.
+                    {entornoDePrueba
+                      ? "Conecta el vendedor de prueba que corresponde a este negocio."
+                      : "Conecta la cuenta de Mercado Pago de tu negocio para recibir pagos de tus clientes desde el punto de venta."}
                   </p>
                 )}
               </div>
@@ -447,7 +483,7 @@ export default function IntegracionesPage() {
               </div>
             </div>
 
-            {conectado && <section className="mt-7 border-t border-slate-200 pt-6">
+            {conectado && !entornoDePrueba && <section className="mt-7 border-t border-slate-200 pt-6">
               <h3 className="font-semibold">Vincular terminal física por sucursal</h3>
               <p className="mt-1 text-sm text-slate-600">Selecciona una terminal de tu cuenta real. Las ventas de esta sucursal podrán enviar el importe a la terminal en modo PDV.</p>
               <button type="button" disabled={cargandoEstado||saving} onClick={()=>void cargarEstadoMercadoPago()} className="mt-3 rounded-lg border px-4 py-2 text-sm">Actualizar terminales</button>
@@ -457,7 +493,7 @@ export default function IntegracionesPage() {
             </section>}
             {/* TERMINALES POINT */}
 
-            {conectado && (
+            {conectado && !entornoDePrueba && (
               <div className="mt-7 border-t border-slate-200 pt-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
@@ -597,6 +633,8 @@ export default function IntegracionesPage() {
             )}
           </div>
         </div>
+        {entornoDePrueba &&
+          perfil?.role === "admin" && <PointSandbox />}
       </div>
     </main>
   );

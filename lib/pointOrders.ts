@@ -1,8 +1,12 @@
 // Pure helpers shared by the Point lab and future production adapter.
 export const VIRTUAL_TERMINAL = "NEWLAND_N950__SBX0000001";
+// Sandbox IDs may include the documented TST prefix in addition to the ORD prefix.
+export function isSandboxOrderId(value: unknown): value is string {
+  return typeof value === "string" && /^(?:ORD|ORDTST)[A-Z0-9]{26}$/.test(value) && value === value.trim();
+}
 export const pointScenarios = ["processed", "failed", "canceled", "action_required", "refunded", "expired"] as const;
 export type PointScenario = typeof pointScenarios[number];
-export type PointOrder = { id: string; status: string; statusDetail: string; paymentId: string | null; amount: string };
+export type PointOrder = { id: string; status: string; statusDetail: string; paymentId: string | null; amount: string; verifiedSandboxPayment?: boolean };
 export const statusLabels: Record<string, string> = {
   created: "Esperando terminal", at_terminal: "Esperando tarjeta", processed: "Pago aprobado",
   failed: "Pago rechazado", canceled: "Cancelado", expired: "Expirado",
@@ -36,4 +40,12 @@ export function pointEventBody(scenario: PointScenario) {
 }
 export function isPointScenario(value: unknown): value is PointScenario {
   return typeof value === "string" && pointScenarios.some(s => s === value);
+}
+
+// A QA receipt is never a sale or a production payment confirmation.
+export function sandboxReceiptMatches(order: PointOrder | null, expected: string): boolean {
+  if (!order || !order.verifiedSandboxPayment || !/^ORDTST[A-Z0-9]{26}$/.test(order.id) ||
+      order.status !== "processed" || !/^PAY[A-Z0-9]{26}$/.test(order.paymentId ?? "")) return false;
+  try { return normalizePointAmount(order.amount) === normalizePointAmount(expected); }
+  catch { return false; }
 }

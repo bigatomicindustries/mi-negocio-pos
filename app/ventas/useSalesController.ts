@@ -106,7 +106,7 @@ const tipoDescuentoAlAbrir = useRef<"percent" | "fixed">("percent");
 const [mostrarCarritoMovil, setMostrarCarritoMovil] = useState(false);
 
 const [metodoPago, setMetodoPago] =
-  useState<"cash" | "card" | "transfer" | "point">("cash");
+  useState<"cash" | "card" | "transfer" | "point" | "payment_link">("cash");
 
 const [pointTerminal, setPointTerminal] = useState<string | null>(null);
 useEffect(() => {
@@ -305,6 +305,7 @@ function cerrarVentaCompletada() {
 }
 
 async function cobrarVenta(retry = false) {
+  if (!retry && metodoPago === "payment_link") return;
   if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
   if (!retry && (cart.length === 0 || !quoteReady)) {
     alert("Espera a que se verifique el precio de la venta.");
@@ -339,7 +340,7 @@ async function cobrarVenta(retry = false) {
           p_client_operation_id: crypto.randomUUID(),
           p_items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
           p_paid_amount: metodoPago === "cash" ? efectivo : total,
-          p_payment_method: metodoPago === "point" ? "card" : metodoPago,
+          p_payment_method: metodoPago === "point" || metodoPago === "payment_link" ? "card" : metodoPago,
           ...(metodoPago === "point" && {p_point: true as const, p_terminal_id: pointTerminal ?? ""}),
           p_branch_id: branchId,
           p_expected_total: total,
@@ -571,6 +572,6 @@ ${formatoDinero(item.subtotal)}`;
     onRequestClose();
   }
 
-  return { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
+  return { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, setCart, cantidadesKg, setCantidadesKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose };
 }
 export type SalesController=ReturnType<typeof useSalesController>;

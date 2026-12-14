@@ -1,3 +1,4 @@
+import { paymentEnvironment } from "@/lib/mpEnvironment";
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { adminBusiness, liveConnection, listPhysicalTerminals, physicalTerminal, LinkError, uuid } from "@/lib/pointLinkServer";
@@ -17,6 +18,8 @@ export async function GET(request:Request){
 export async function POST(request:Request){
   try{
     const business=await adminBusiness(request);
+    if (paymentEnvironment() !== "production")
+      return reply({error:"Las terminales físicas solo se configuran en producción. Usa la terminal virtual para las pruebas."},403);
     const body=await request.json().catch(()=>null);
     if(!body||typeof body.branchId!=="string"||!uuid.test(body.branchId)||!["link","unlink","enable_pdv"].includes(body.action))return reply({error:"Solicitud inválida."},400);
     if(body.action==="unlink"){

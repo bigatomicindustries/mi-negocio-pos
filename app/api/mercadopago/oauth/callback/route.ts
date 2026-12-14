@@ -1,3 +1,5 @@
+import { verifyMerchant } from "@/lib/merchantTokenServer";
+import { paymentEnvironment } from "@/lib/mpEnvironment";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -59,7 +61,7 @@ export async function GET(request: NextRequest) {
       process.env.MERCADOPAGO_OAUTH_REDIRECT_URI;
 
     if (
-      !supabaseUrl ||
+      !paymentEnvironment() || !supabaseUrl ||
       !serviceRoleKey ||
       !clientId ||
       !clientSecret ||
@@ -228,6 +230,7 @@ export async function GET(request: NextRequest) {
           code_verifier: codeVerifier,
         }),
         cache: "no-store",
+        signal: AbortSignal.timeout(12000),
       }
     );
 
@@ -248,7 +251,7 @@ export async function GET(request: NextRequest) {
         {
           status: tokenResponse.status,
           error: tokenData.error,
-          message: tokenData.message,
+
         }
       );
 
@@ -262,6 +265,11 @@ export async function GET(request: NextRequest) {
     // 7. CALCULAR EXPIRACIÓN
     // =====================================================
 
+    try {
+      await verifyMerchant(tokenData.access_token,String(tokenData.user_id));
+    } catch {
+      return redirectToIntegrations(request,{mp_connection:"error",reason:"account_environment"});
+    }
     const expiresIn =
       typeof tokenData.expires_in === "number"
         ? tokenData.expires_in
@@ -286,6 +294,7 @@ export async function GET(request: NextRequest) {
         {
           business_id: businessId,
           live_mode: true,
+          checkout_refresh_until: null,
 
           mercadopago_user_id:
             String(tokenData.user_id),
