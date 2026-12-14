@@ -6,7 +6,8 @@ import { imprimirTicket } from "@/lib/imprimirTicket";
 import { useAuth } from "@/context/AuthContext";
 import { useDurableOperation } from "@/lib/pos-durable-operation";
 import type { Props,DetalleDevolucion,DetalleDevolucionItem } from "./types";
-import { normalizeReturnQuantity, refundAmounts } from "./return-rules";
+import { normalizeReturnQuantity } from "./return-rules";
+import { useReturnQuote } from "./useReturnQuote";
 export function useSaleDetailController({
   venta,
   items,
@@ -81,6 +82,13 @@ useEffect(() => {
   void cargarDetalleDevolucion(venta.id);
 }, [venta, puedeAdministrar]);
 
+const itemsSeleccionadosDevolucion = detalleDevolucion?.sale_id===venta?.id
+  ? (detalleDevolucion?.items??[]).filter(item=>item.returnable&&Number(cantidadesDevolucion[item.sale_item_id]??0)>0)
+  : [];
+const selectedQuoteItems=itemsSeleccionadosDevolucion.map(item=>({sale_item_id:item.sale_item_id,quantity:Number(cantidadesDevolucion[item.sale_item_id])}));
+const {quote,quoteLoading,quoteError,retryQuote}=useReturnQuote(venta?.id,selectedQuoteItems,mostrarModalDevolucion||mostrarConfirmacionDevolucion);
+const totalDevolucion=quote?.total??0;
+const importesDevolucion=Object.fromEntries((quote?.lines??[]).map(l=>[l.sale_item_id,l.subtotal]));
 if (!venta) return null;
 
   const itemsVenta = items.filter(
@@ -179,16 +187,17 @@ function abrirConfirmacionDevolucion() {
     return;
   }
 
+  if(!quote){setErrorDevolucion("Espera una cotización válida del servidor.");return;}
   setErrorDevolucion(null);
   setMostrarConfirmacionDevolucion(true);
 }
 
 async function procesarDevolucion() {
- if(!venta||!detalleDevolucion||!itemsSeleccionadosDevolucion.length||procesandoDevolucion||!operation.ready||operation.row)return;
+ if(!venta||!detalleDevolucion||!quote||!itemsSeleccionadosDevolucion.length||procesandoDevolucion||!operation.ready||operation.row)return;
  setProcesandoDevolucion(true);setErrorDevolucion(null);
  try{
   const id=crypto.randomUUID();
-  await operation.submit(id,{p_sale_id:venta.id,p_request_id:id,p_items:itemsSeleccionadosDevolucion.map(item=>({sale_item_id:item.sale_item_id,quantity:Number(cantidadesDevolucion[item.sale_item_id])})),p_reason:motivoDevolucion.trim()||null});
+  await operation.submit(id,{p_sale_id:venta.id,p_request_id:id,p_items:itemsSeleccionadosDevolucion.map(item=>({sale_item_id:item.sale_item_id,quantity:Number(cantidadesDevolucion[item.sale_item_id])})),p_reason:motivoDevolucion.trim()||null,p_expected_quote:quote});
   // The durable panel owns retry and acknowledgement, including after a reload.
   setMostrarConfirmacionDevolucion(false);setMostrarModalDevolucion(false);setCantidadesDevolucion({});setMotivoDevolucion("");
   await cargarDetalleDevolucion(venta.id);
@@ -211,23 +220,11 @@ setErrorDevolucion(null);
   }));
 }
 
-const itemsSeleccionadosDevolucion =
-  detalleDevolucion?.items.filter(
-    (item) =>
-      item.returnable &&
-      Number(
-        cantidadesDevolucion[item.sale_item_id] ?? 0
-      ) > 0
-  ) ?? [];
-
-const {amounts: importesDevolucion, total: totalDevolucion} = refundAmounts(
-  itemsSeleccionadosDevolucion, cantidadesDevolucion, detalleDevolucion?.remaining_refundable_amount ?? 0
-);
 
   function reimprimirTicket() {
     if (venta && negocio && itemsVenta.length > 0) imprimirTicket(negocio.name, venta, itemsVenta);
   }
 
-  return { operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
+  return { operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
 }
 export type SaleDetailController=NonNullable<ReturnType<typeof useSaleDetailController>>;
