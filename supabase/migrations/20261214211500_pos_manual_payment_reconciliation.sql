@@ -53,7 +53,7 @@ begin
     or jsonb_typeof(v) is distinct from 'object' then raise exception 'Método de pago no válido'; end if;
   for k,w in select key,value from jsonb_each(v) loop
    if k not in ('reference','evidence') or jsonb_typeof(w) is distinct from 'string'
-      or char_length(w#>>'{}')>case when k='reference' then 160 else 500 end
+      or char_length(w#>>'{}')>(case when k='reference' then 160 else 500 end)
    then raise exception 'Referencia o evidencia no válida'; end if;
   end loop;
  end loop;
