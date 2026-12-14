@@ -1,7 +1,7 @@
 import { enabledForBusiness, paymentEnvironment } from "@/lib/mpEnvironment";
 import { createSupabaseUserClient } from "@/lib/supabaseUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
-import { reconcilePoint } from "@/lib/pointCheckoutServer";
+import { dispatchPoint, reconcilePoint } from "@/lib/pointCheckoutServer";
 import { LinkError, uuid, liveConnection, listPhysicalTerminals } from "@/lib/pointLinkServer";
 
 export async function POST(request: Request) {
@@ -31,6 +31,8 @@ export async function POST(request: Request) {
         throw new LinkError(409, "Configura la terminal asignada en modo PDV antes de cobrar.");
       const {error} = await client.rpc("prepare_recoverable_web_sale", {p_args: args});
       if (error) throw new LinkError(409, error.code === "23505" ? "Hay un cobro pendiente en esta caja o terminal." : "No se pudo preparar el cobro. Revisa caja, precios y suscripción.");
+      await dispatchPoint({p_operation:operationId,p_business:assignment.business_id,p_branch:branchId,
+        p_cashier:user.id,p_merchant:String(connection.mercadopago_user_id),p_terminal:terminal},connection.access_token);
       return Response.json({status: "prepared"});
     }
     const { data, error } = await supabaseAdmin.from("pos_point_orders").select("*")

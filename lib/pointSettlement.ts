@@ -5,8 +5,8 @@ export type PointAttempt = {
 
 type PointResponse = {
   id?: string; type?: string; external_reference?: string; user_id?: string | number;
-  live_mode?: boolean; total_paid_amount?: string; currency?: string; status?: string; config?: { point?: { terminal_id?: string } };
-  transactions?: { payments?: { id?: string; amount?: string; paid_amount?: string; status?: string; status_detail?: string }[] };
+  live_mode?: boolean; total_paid_amount?: string; refunded_amount?: string; currency?: string; status?: string; config?: { point?: { terminal_id?: string } };
+  transactions?: { payments?: { id?: string; amount?: string; paid_amount?: string; refunded_amount?: string; status?: string; status_detail?: string }[] };
 };
 
 export function verifyPointOrder(order: PointResponse, attempt: PointAttempt) {
@@ -21,10 +21,12 @@ export function verifyPointOrder(order: PointResponse, attempt: PointAttempt) {
       !/^\d+(\.\d{1,2})?$/.test(payment.amount ?? "") || Number(payment.amount) !== Number(attempt.amount)) {
     throw new Error("La orden no coincide con la operación del POS.");
   }
-  const paid = order.status === "processed" && payment.status === "processed" && payment.status_detail === "accredited";
+  const refund = order.status === "refunded" || payment.status === "refunded" ||
+    [order.refunded_amount,payment.refunded_amount].some(value => value != null && !/^0(\.0{1,2})?$/.test(value));
+  const paid = !refund && order.status === "processed" && payment.status === "processed" && payment.status_detail === "accredited";
   const matches = (value:unknown) => typeof value === "string" && /^\d+(\.\d{1,2})?$/.test(value) && Number(value) === Number(attempt.amount);
   if (paid && (!matches(payment.paid_amount) || (order.total_paid_amount != null && !matches(order.total_paid_amount))))
     throw new Error("Importe acreditado incorrecto.");
-  const unpaid = ["failed", "expired", "canceled"].includes(order.status ?? "") && ["failed","expired","canceled"].includes(payment.status ?? "");
-  return { order_id: order.id, payment_id: payment.id, outcome: paid ? "paid" : unpaid ? "unpaid" : null };
+  const unpaid = !refund && ["failed", "expired", "canceled"].includes(order.status ?? "") && ["failed","expired","canceled"].includes(payment.status ?? "");
+  return { refund, order_id: order.id, payment_id: payment.id, outcome: paid ? "paid" : unpaid ? "unpaid" : null };
 }

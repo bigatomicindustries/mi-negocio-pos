@@ -39,6 +39,11 @@ test("Point credits only the matching merchant, order, device, currency and paym
     {transactions:{payments:[{...payment,paid_amount:"14.99"}]}},{currency:"USD"},{user_id:456},{id:"ORD2"},{external_reference:"other"},{config:{}},
     {transactions:{payments:[{...payment,amount:"150"}]}},{transactions:{payments:[payment,payment]}}])
     assert.throws(()=>verifyPointOrder({...order,...change},attempt));
+  for(const updated of [{...order,status:"refunded"},{...order,transactions:{payments:[{...payment,refunded_amount:"1.00"}]}}]) {
+    const result=verifyPointOrder(updated,attempt);
+    assert.equal(result.refund,true);
+    assert.equal(result.outcome,null);
+  }
   assert.equal(verifyPointOrder({...order,status:"at_terminal"},attempt).outcome,null);
   assert.equal(verifyPointOrder({...order,status:"failed",transactions:{payments:[{...payment,status:"failed"}]}},attempt).outcome,"unpaid");
 });

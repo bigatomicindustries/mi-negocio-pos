@@ -36,7 +36,41 @@ begin
  exception when raise_exception then null; end;
  reset role;
  assert not exists(select from public.sales where client_operation_id=op);
+ assert not has_function_privilege('authenticated','public.claim_point_dispatch(uuid,uuid,uuid,uuid,text,text)','execute');
+ assert public.claim_point_dispatch(op,other_b,br,u,b::text,'TEST__'||br::text) is null;
+ assert public.claim_point_dispatch(op,b,other_br,u,b::text,'TEST__'||br::text) is null;
+ assert public.claim_point_dispatch(op,b,br,foreign_user,b::text,'TEST__'||br::text) is null;
+ assert public.claim_point_dispatch(op,b,br,u,b::text,'TEST__'||br::text) is not null;
+ assert public.claim_point_dispatch(op,b,br,u,b::text,'TEST__'||br::text) is null;
+ begin
+   update public.mercadopago_connections set mercadopago_user_id=other_b::text where business_id=b;
+   raise exception 'Changed owner during collection' using errcode='XX000';
+ exception when raise_exception then null; end;
  update public.pos_point_orders set outcome='paid',order_id='ORD'||op,payment_id='PAY'||op where operation_id=op;
+ begin
+   update public.pos_point_orders set payment_id='another' where operation_id=op;
+   raise exception 'Changed payment ID' using errcode='XX000';
+ exception when raise_exception then null; end;
+ -- An approved charge must survive stock, price and cash session conflicts.
+ for i in 1..3 loop
+   begin
+     if i=1 then update public.branch_inventory set stock=0 where product_id=p and branch_id=br;
+     elsif i=2 then
+       if to_regclass('public.product_price_versions') is not null then
+       insert into public.product_price_versions(business_id,product_id,version,sale_price,valid_from)
+       select b,p,1,15,now()-interval '1 hour' where not exists(select from public.product_price_versions where product_id=p);
+       end if;
+       update public.products set sale_price=18 where id=p;
+     else update public.cash_sessions set status='closed',closed_at=now() where branch_id=br; end if;
+     begin
+       result:=public.finish_point_sale(op);
+       raise exception 'Unexpected result %',result using errcode='XX000';
+     exception when raise_exception then null; end;
+     assert not exists(select from public.sales where client_operation_id=op);
+     assert (select outcome='paid' from public.pos_point_orders where operation_id=op);
+     raise exception using errcode='ZX123';
+   exception when sqlstate 'ZX123' then null; end;
+ end loop;
  set local role service_role;
  result:=public.finish_point_sale(op);
  assert result->>'status'='committed', result::text;
@@ -51,4 +85,5 @@ begin
  assert public.finish_point_sale(op2)->>'status'='rejected';
  assert not exists(select from public.sales where client_operation_id=op2);
 end $qa$;
+select 'Point assertions passed' result;
 rollback;
