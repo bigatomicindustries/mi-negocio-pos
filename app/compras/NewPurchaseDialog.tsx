@@ -3,9 +3,9 @@
 import {isPurchaseQuantity} from "@/lib/pendingWebPurchase";
 import type { PurchasesController } from "./usePurchasesController";
 
-type Props = Pick<PurchasesController, "productos" | "mostrarNuevaCompra" | "setMostrarNuevaCompra" | "busqueda" | "setBusqueda" | "itemsCompra" | "productosFiltrados" | "agregarProducto" | "cambiarCantidad" | "cambiarCosto" | "eliminarProducto" | "totalCompra" | "notas" | "setNotas" | "guardando" | "proveedores" | "proveedorId" | "setProveedorId" | "setMostrarNuevoProveedor" | "setNombreProveedor" | "setTelefonoProveedor" | "setEmailProveedor" | "sesionCaja" | "pagarDesdeCaja" | "setPagarDesdeCaja" | "setMostrarNuevoProducto" | "setNombreNuevoProducto" | "setCodigoNuevoProducto" | "setCostoNuevoProducto" | "setPrecioNuevoProducto" | "setUnidadNuevoProducto" | "setCantidadNuevoProducto" | "pending" | "blocked" | "formatoDinero" | "registrarCompra">;
+type Props = Pick<PurchasesController, "productos" | "mostrarNuevaCompra" | "setMostrarNuevaCompra" | "busqueda" | "setBusqueda" | "itemsCompra" | "productosFiltrados" | "agregarProducto" | "cambiarCantidad" | "cambiarCosto" | "eliminarProducto" | "totalCompra" | "purchaseQuote" | "notas" | "setNotas" | "guardando" | "proveedores" | "proveedorId" | "setProveedorId" | "setMostrarNuevoProveedor" | "setNombreProveedor" | "setTelefonoProveedor" | "setEmailProveedor" | "sesionCaja" | "pagarDesdeCaja" | "setPagarDesdeCaja" | "setMostrarNuevoProducto" | "setNombreNuevoProducto" | "setCodigoNuevoProducto" | "setCostoNuevoProducto" | "setPrecioNuevoProducto" | "setUnidadNuevoProducto" | "setCantidadNuevoProducto" | "pending" | "blocked" | "formatoDinero" | "registrarCompra">;
 
-export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, setMostrarNuevoProveedor, setNombreProveedor, setTelefonoProveedor, setEmailProveedor, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, setMostrarNuevoProducto, setNombreNuevoProducto, setCodigoNuevoProducto, setCostoNuevoProducto, setPrecioNuevoProducto, setUnidadNuevoProducto, setCantidadNuevoProducto, pending, blocked, formatoDinero, registrarCompra }: Props) {
+export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, purchaseQuote, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, setMostrarNuevoProveedor, setNombreProveedor, setTelefonoProveedor, setEmailProveedor, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, setMostrarNuevoProducto, setNombreNuevoProducto, setCodigoNuevoProducto, setCostoNuevoProducto, setPrecioNuevoProducto, setUnidadNuevoProducto, setCantidadNuevoProducto, pending, blocked, formatoDinero, registrarCompra }: Props) {
   return (
     <>
       {mostrarNuevaCompra && !pending && (
@@ -244,7 +244,7 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
 
                     <p className="mt-2 text-lg font-bold">
                       {formatoDinero(
-                        item.quantity * item.unit_cost
+                        purchaseQuote.quote?.lines.find(l=>l.id===item.product_id)?.subtotal??null
                       )}
                     </p>
                   </div>
@@ -354,6 +354,8 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
         </p>
       </div>
 
+      {purchaseQuote.loading && <p role="status">Cotizando compra…</p>}
+      {purchaseQuote.error && <p role="alert">{purchaseQuote.error}</p>}
       {/* BOTONES */}
 
       <div className="mt-7 grid gap-3 sm:grid-cols-2">
@@ -368,7 +370,7 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
         <button
   type="button"
   onClick={registrarCompra}
-  disabled={itemsCompra.length === 0 || guardando || blocked || itemsCompra.some(item=>!isPurchaseQuantity(item.quantity,item.sale_unit))}
+  disabled={!purchaseQuote.quote || itemsCompra.length === 0 || guardando || blocked || itemsCompra.some(item=>!isPurchaseQuantity(item.quantity,item.sale_unit))}
   className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
 >
   {guardando

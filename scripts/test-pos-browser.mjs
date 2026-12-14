@@ -201,6 +201,11 @@ try {
     if(path==="/rest/v1/rpc/get_pos_sale_items"){
       const q=req.postDataJSON();return list([{...savedLine,sale_id:q.p_sale_id}]);
     }
+    if(path==="/rest/v1/rpc/quote_purchase_operation"){
+      const q=req.postDataJSON();
+      const lines=q.p_items.map(i=>({id:i.product_id??i.purchase_item_id,subtotal:Math.round((i.quantity*Math.round((i.unit_cost??5)*100))+1e-8)/100}));
+      return send({lines,total:Math.round(lines.reduce((s,l)=>s+l.subtotal,0)*100)/100});
+    }
     if(path==="/rest/v1/rpc/quote_sale_return"){
       const q=req.postDataJSON();returnQuoteAttempts.push(q);
       if(failReturnQuote){failReturnQuote=false;return send({message:"QA cotización no disponible",code:"XX000"},503);}
@@ -821,6 +826,7 @@ try {
   assert.equal(purchaseAttempts.length,1,"a committed purchase must not run again");
   assert.equal(purchaseReceipts.size,1);
   assert.deepEqual(purchaseAttempts[0].p_items.map(i=>[i.product_id,i.quantity]),[[quickKg,2.75],[quickPiece,3]]);
+  assert.ok(purchaseAttempts[0].p_items.every(i=>Number.isFinite(i.expected_subtotal)));
   console.log("PASS: POS-006 quick creation, both units, decimal kg and integer pieces");
   await pendingPurchase.waitFor({state:"hidden"});
   console.log("PASS: lost purchase response, erased browser storage, same UUID and no Web Locks");

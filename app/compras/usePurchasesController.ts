@@ -9,7 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 
 import type { Compra, Producto, ItemDevolucion, ItemCompraGuardado, Proveedor, SesionCaja } from "./types";
 import { usePurchaseCart } from "./usePurchaseCart";
-import { calcularTotalDevolucion } from "./purchase-rules";
+import { usePurchaseQuote } from "./usePurchaseQuote";
 import { loadPurchases,loadPurchaseProducts,loadSuppliers,loadPurchaseCash,loadSupplierReturnItems,loadPurchaseDetails } from "./purchase-service";
 
 export function usePurchasesController() {
@@ -27,7 +27,7 @@ const {
   const [productos, setProductos] = useState<Producto[]>([]);
 const [mostrarNuevaCompra, setMostrarNuevaCompra] = useState(false);
 
-const { busqueda, setBusqueda, itemsCompra, setItemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra } = usePurchaseCart(productos);
+const { busqueda, setBusqueda, itemsCompra, setItemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto } = usePurchaseCart(productos);
 const [notas, setNotas] = useState("");
 
 const [guardando, setGuardando] = useState(false);
@@ -264,7 +264,7 @@ useEffect(() => {
   revisionCompras,
 ]);
 
-  const formatoDinero = (cantidad: number) =>
+  const formatoDinero = (cantidad: number|null) => cantidad===null?"—":
     new Intl.NumberFormat("es-MX", {
       style: "currency",
       currency: "MXN",
@@ -320,8 +320,14 @@ setMostrarDevolucion(true);
   }
 }
 
+const purchaseItems=itemsCompra.map(i=>({product_id:i.product_id,quantity:i.quantity,unit_cost:i.unit_cost}));
+const returnItems=itemsDevolucion.filter(i=>i.quantity_to_return>0).map(i=>({purchase_item_id:i.purchase_item_id,quantity:i.quantity_to_return}));
+const purchaseQuote=usePurchaseQuote(sucursalActiva?.id,null,purchaseItems,mostrarNuevaCompra&&!blocked&&itemsCompra.every(i=>isPurchaseQuantity(i.quantity,i.sale_unit)&&Number.isFinite(i.unit_cost)&&i.unit_cost>=0));
+const returnQuote=usePurchaseQuote(sucursalActiva?.id,compraSeleccionada?.id??null,returnItems,mostrarDevolucion&&!blocked&&!!compraSeleccionada&&itemsDevolucion.every(i=>i.quantity_to_return===0||(isPurchaseQuantity(i.quantity_to_return,i.sale_unit)&&i.quantity_to_return<=i.quantity_available)));
+const totalCompra=purchaseQuote.quote?.total??null;
+const totalDevolucion=returnQuote.quote?.total??null;
 async function registrarDevolucion() {
-  if(blocked||!compraSeleccionada||!sucursalActiva)return;
+  if(blocked||!compraSeleccionada||!sucursalActiva||!returnQuote.quote)return;
   if(itemsDevolucion.some(i=>i.quantity_to_return!==0&&(!isPurchaseQuantity(i.quantity_to_return,i.sale_unit)||i.quantity_to_return>i.quantity_available))){setError("Verifica las cantidades disponibles: hasta tres decimales para kg y enteros para piezas.");return;}
   const items=itemsDevolucion.filter(i=>i.quantity_to_return>0).map(i=>({purchase_item_id:i.purchase_item_id,quantity:Number(i.quantity_to_return)}));
   if(!items.length){setError("Selecciona al menos una cantidad positiva para devolver.");return;}
@@ -329,7 +335,7 @@ async function registrarDevolucion() {
   const id=crypto.randomUUID();
   await submitPurchaseOperation({kind:"return",branchName:sucursalActiva.name,args:{
     p_client_operation_id:id,p_number:makePurchaseNumber("return",id),p_purchase_id:compraSeleccionada.id,
-    p_notes:notasDevolucion.trim()||null,p_items:items,p_cash_session_id:reembolsoACaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
+    p_notes:notasDevolucion.trim()||null,p_items:items.map(i=>({...i,expected_subtotal:returnQuote.quote!.lines.find(l=>l.id===i.purchase_item_id)!.subtotal})),p_cash_session_id:reembolsoACaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
   }});
 }
 
@@ -598,17 +604,17 @@ const productoCreado: Producto = {
 }
 
 async function registrarCompra() {
-  if(blocked||cargandoSucursales||!sucursalActiva)return;
+  if(blocked||cargandoSucursales||!sucursalActiva||!purchaseQuote.quote)return;
   const items=itemsCompra.map(i=>({product_id:i.product_id,quantity:Number(i.quantity),unit_cost:Number(i.unit_cost)}));
   if(!items.length||itemsCompra.some(i=>!isPurchaseQuantity(i.quantity,i.sale_unit)||!Number.isFinite(i.unit_cost)||i.unit_cost<0)){setError("Verifica las cantidades: hasta tres decimales para kg, enteros para piezas y costos válidos.");return;}
   if(pagarDesdeCaja&&!sesionCaja){setError("No hay una sesión de caja abierta para pagar esta compra.");return;}
   const id=crypto.randomUUID();
   await submitPurchaseOperation({kind:"purchase",branchName:sucursalActiva.name,args:{
     p_client_operation_id:id,p_number:makePurchaseNumber("purchase",id),p_supplier_id:proveedorId||null,p_notes:notas.trim()||null,
-    p_items:items,p_cash_session_id:pagarDesdeCaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
+    p_items:items.map(i=>({...i,expected_subtotal:purchaseQuote.quote!.lines.find(l=>l.id===i.product_id)!.subtotal})),p_cash_session_id:pagarDesdeCaja?sesionCaja!.id:null,p_branch_id:sucursalActiva.id
   }});
 }
-const totalDevolucion = calcularTotalDevolucion(itemsDevolucion);
-  return { puedeAdministrar, cargando, compras, loading, error, productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation, storageError, blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion };
+
+  return { puedeAdministrar, cargando, compras, loading, error, productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation, storageError, blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote };
 }
 export type PurchasesController = ReturnType<typeof usePurchasesController>;

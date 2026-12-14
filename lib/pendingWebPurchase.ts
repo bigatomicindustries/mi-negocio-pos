@@ -1,6 +1,6 @@
 type CommonArgs = {p_client_operation_id:string;p_number:string;p_notes:string|null;p_cash_session_id:string|null;p_branch_id:string};
-export type PurchaseArgs=CommonArgs & {p_supplier_id:string|null;p_items:{product_id:string;quantity:number;unit_cost:number}[]};
-export type ReturnArgs=CommonArgs & {p_purchase_id:string;p_items:{purchase_item_id:string;quantity:number}[]};
+export type PurchaseArgs=CommonArgs & {p_supplier_id:string|null;p_items:{product_id:string;quantity:number;unit_cost:number;expected_subtotal?:number}[]};
+export type ReturnArgs=CommonArgs & {p_purchase_id:string;p_items:{purchase_item_id:string;quantity:number;expected_subtotal?:number}[]};
 export type PendingPurchase = {kind:"purchase";args:PurchaseArgs;branchName:string}|{kind:"return";args:ReturnArgs;branchName:string};
 export type PurchaseReceipt={status:"committed";id:string;number:string;client_operation_id:string}|{status:"rejected";message:string;number:string;client_operation_id:string};
 type StorageLike=Pick<Storage,"getItem"|"setItem"|"removeItem">;
