@@ -56,7 +56,8 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
-  let manualFixture=false; let cashEntries=0;const manualReceipts=new Map();const manualAttempts=[];
+  let manualFixture=false; let cashEntries=0;
+  const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
   const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
   await context.route(api+"/**", async route => {
@@ -137,17 +138,19 @@ try {
     }
     if(path==="/rest/v1/rpc/get_pending_pos_operation"){
       const q=req.postDataJSON();
-      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:"transfer:"+q.p_branch_id;
+      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:q.p_kind==="result_entry"?"result_entry:"+q.p_branch_id:"transfer:"+q.p_branch_id;
       return send([...durableJournal.values()].find(r=>r.scope===scope&&!r.acknowledged_at)??null);
     }
     if(path==="/rest/v1/rpc/prepare_pos_operation"){
       const q=req.postDataJSON();
-      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:"transfer:"+q.p_branch_id;
+      const scope=q.p_kind==="purchase"||q.p_kind==="supplier_return"?"purchase":q.p_kind==="sale_return"?"sale_return:"+q.p_subject:q.p_kind==="result_entry"?"result_entry:"+q.p_branch_id:"transfer:"+q.p_branch_id;
       const existing=durableJournal.get(q.p_operation_id);
       if(existing){assert.deepEqual(existing.args,q.p_args);return send(existing);}
       assert.ok(![...durableJournal.values()].some(r=>r.scope===scope&&!r.acknowledged_at));
       const r={scope,kind:q.p_kind,branch_id:q.p_branch_id,operation_id:q.p_operation_id,args:q.p_args,status:"pending",response:null,message:null,acknowledged_at:null};
-      durableJournal.set(r.operation_id,r);return send(r);
+      durableJournal.set(r.operation_id,r);
+      if(r.kind==="result_entry"&&loseFinancialPrepare){loseFinancialPrepare=false;return route.abort("failed");}
+      return send(r);
     }
     if(path==="/rest/v1/rpc/confirm_pos_operation"){
       const q=req.postDataJSON(),r=durableJournal.get(q.p_operation_id);assert.ok(r);assert.equal(r.branch_id,q.p_branch_id);
@@ -157,7 +160,13 @@ try {
       if(r.status==="pending"){
         r.status="committed";
         if(r.kind==="sale_return"){assert.equal(a.p_expected_quote.total,15);assert.deepEqual(a.p_expected_quote.lines,a.p_items.map(i=>({...i,subtotal:15})));returnAttempts.push(a);returnedQuantity=1;r.response={total:15};if(loseReturnResponse){loseReturnResponse=false;return route.abort("failed");}}
-        else if(r.kind==="purchase"){
+        else if(r.kind==="result_entry"){
+          assert.equal(a.p_id,r.operation_id);assert.equal(a.p_branch,r.branch_id);
+          financialCommits++;
+          r.response={id:r.operation_id,entry_date:a.p_date,category:a.p_category,amount:a.p_amount,concept:a.p_concept,reference:a.p_reference,cash_movement_id:a.p_cash,created_at:new Date().toISOString(),voided_at:null,void_reason:null};
+          financialRows.push(r.response);
+          if(loseFinancialConfirm){loseFinancialConfirm=false;return route.abort("failed");}
+        }else if(r.kind==="purchase"){
           r.response={status:"committed",id:"10000000-0000-4000-8000-000000000099",number:a.p_number,client_operation_id:a.p_client_operation_id};
           purchaseReceipts.set(a.p_client_operation_id,{args:a,receipt:r.response});purchases.push(makePurchase(r.response.id,r.response.number));
           return send({message:"Simulated lost response",code:"XX000"},503);
@@ -229,6 +238,8 @@ try {
       manualReceipts.set(q.p_operation_id,{q,receipt});
       return route.abort("failed");
     }
+    if(manualFixture&&path==="/rest/v1/rpc/list_result_entries")return send({rows:financialRows,cash:[],has_more:false,cash_more:false});
+    if(path==="/rest/v1/rpc/register_result_entry")throw new Error("AUD-004: direct financial write must not be used");
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({income_statement:{sales_pos:100,sales_tax:10,revenue:90,cost:30,gross:60,operating_expenses:12,manual_bank_fees:2,external_fees:1,inventory_losses:0,cash_shortages:0,cash_overages:0,operating:45,financial_expenses:3,other_income:2,before_tax:44,income_tax:5,net:39,categories:{rent:12},unclassified_cash:0,unclassified_cash_amount:0,pending_manual_payments:0,estimated:true},summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
@@ -1019,6 +1030,42 @@ try {
   const downloadPromise=reports.waitForEvent("download");
   await reports.getByRole("button",{name:"Exportar CSV"}).click();
   const download=await downloadPromise;assert.match(download.suggestedFilename(),/^reportes-pos-.*\.csv$/);
+  await reports.getByRole("combobox",{name:"Sucursal",exact:true}).selectOption(branch);
+  const finance=reports.getByRole("region",{name:"Registro financiero"});
+  const submitFinance=finance.getByRole("button",{name:"Registrar concepto financiero"});
+  await finance.getByLabel("Importe MXN").fill("5000");
+  await finance.getByLabel("Concepto",{exact:true}).fill("QA renta");
+  await finance.getByRole("checkbox").check();
+  await submitFinance.click();
+  const financialRecovery=finance.getByRole("region",{name:"Conciliación de operación"});
+  await financialRecovery.getByText("Operación registrada correctamente",{exact:true}).waitFor();
+  assert.equal(financialCommits,1);assert.equal(financialRows.length,1);
+  await reports.evaluate(()=>localStorage.clear());await reports.reload();
+  await reports.getByRole("combobox",{name:"Sucursal",exact:true}).selectOption(branch);
+  await financialRecovery.getByText("Operación registrada correctamente",{exact:true}).waitFor();
+  await financialRecovery.getByText("Concepto: QA renta",{exact:true}).waitFor();
+  assert.equal(await submitFinance.isDisabled(),true);
+  await financialRecovery.getByRole("button",{name:"Entendido, conciliar"}).click();
+  await financialRecovery.waitFor({state:"hidden"});
+  assert.equal(financialCommits,1);
+  await finance.getByLabel("Categoría").selectOption("other_income");
+  await finance.getByLabel("Importe MXN").fill("125");
+  await finance.getByLabel("Concepto",{exact:true}).fill("QA ingreso");
+  await finance.getByRole("checkbox").check();
+  loseFinancialPrepare=true;
+  await submitFinance.click();
+  await financialRecovery.getByText("Operación por confirmar",{exact:true}).waitFor();
+  assert.equal(financialCommits,1);
+  await reports.evaluate(()=>localStorage.clear());await reports.reload();
+  await reports.getByRole("combobox",{name:"Sucursal",exact:true}).selectOption(branch);
+  await financialRecovery.getByText("Concepto: QA ingreso",{exact:true}).waitFor();
+  assert.equal(await submitFinance.isDisabled(),true);
+  await financialRecovery.getByRole("button",{name:"Confirmar operación pendiente"}).click();
+  await financialRecovery.getByText("Operación registrada correctamente",{exact:true}).waitFor();
+  assert.equal(financialCommits,2);assert.deepEqual(financialRows.map(r=>[r.category,r.amount]),[["rent",5000],["other_income",125]]);
+  await financialRecovery.getByRole("button",{name:"Entendido, conciliar"}).click();
+  await financialRecovery.waitFor({state:"hidden"});
+  console.log("PASS: AUD-004 financial register lost confirm and lost prepare, erased browser storage, same operation and no duplicate");
   await reports.close();
   console.log("PASS: inventory alert filters, cash and stock recovery after reload, report CSV download");
   await context.close();

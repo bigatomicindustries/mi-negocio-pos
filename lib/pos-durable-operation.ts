@@ -2,7 +2,7 @@
 import { useCallback,useEffect,useRef,useState } from "react";
 import { supabase } from "@/lib/supabase";
 
-export type OperationKind="transfer"|"sale_return"|"purchase"|"supplier_return";
+export type OperationKind="transfer"|"sale_return"|"purchase"|"supplier_return"|"result_entry";
 export type DurableOperation={operation_id:string;branch_id:string;kind:OperationKind;args:Record<string,unknown>;status:"pending"|"committed"|"rejected";response:unknown;message:string|null;acknowledged_at:string|null};
 function validate(value:unknown):DurableOperation|null {
  if(value===null)return null;
