@@ -1,3 +1,4 @@
+import { paymentEnvironment } from "./mpEnvironment";
 import { verifiedCheckoutPayment } from "./verifiedCheckoutPayment";
 import "server-only";
 import { supabaseAdmin } from "./supabaseAdmin";
@@ -6,18 +7,10 @@ import { LinkError, uuid } from "./pointLinkServer";
 import { sellerToken as merchantToken } from "./merchantTokenServer";
 
 export function checkoutOrigin() {
-  const dev =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ===
-    "https://pablbrladwjuczhazsms.supabase.co";
+  const env = paymentEnvironment();
+  if (env === "production") return "https://pos.mybusiness.mx";
   if (
-    process.env.VERCEL_ENV === "production" &&
-    process.env.NEXT_PUBLIC_SUPABASE_URL ===
-      "https://jfprzmxwrkbufsbqwvnc.supabase.co"
-  )
-    return "https://pos.mybusiness.mx";
-  if (
-    process.env.VERCEL_ENV === "preview" &&
-    dev &&
+    env === "preview" &&
     process.env.VERCEL_BRANCH_URL &&
     /^[a-z0-9-]+\.vercel\.app$/.test(process.env.VERCEL_BRANCH_URL)
   )

@@ -1,3 +1,4 @@
+import { enabledForBusiness, paymentEnvironment } from "@/lib/mpEnvironment";
 import { createSupabaseUserClient } from "@/lib/supabaseUser";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { reconcilePoint } from "@/lib/pointCheckoutServer";
@@ -12,6 +13,8 @@ export async function POST(request: Request) {
     const { operationId, branchId, args, action } = await request.json();
     if (!uuid.test(operationId) || !uuid.test(branchId)) throw new LinkError(400, "Referencia inválida.");
     const client = createSupabaseUserClient(token);
+    if (!paymentEnvironment() || !["prepare","check"].includes(action))
+      throw new LinkError(400,"Operación no disponible.");
     if (action === "prepare") {
       if (args?.p_point !== true || args.p_branch_id !== branchId || args.p_client_operation_id !== operationId)
         throw new LinkError(400, "Operación inválida.");
@@ -19,6 +22,9 @@ export async function POST(request: Request) {
       if (!terminal || terminal !== args.p_terminal_id) throw new LinkError(409, "Actualiza la terminal de esta sucursal.");
       const {data: assignment} = await supabaseAdmin.from("mercadopago_point_assignments").select("business_id").eq("branch_id", branchId).eq("terminal_id",terminal).single();
       if (!assignment) throw new LinkError(409, "Actualiza la vinculación.");
+      if (paymentEnvironment() !== "production" ||
+          !enabledForBusiness(assignment.business_id,process.env.MP_POINT_LIVE_BUSINESS_IDS))
+        throw new LinkError(403,"Los nuevos cobros físicos están pausados para este negocio.");
       const connection = await liveConnection(assignment.business_id);
       const terminals = await listPhysicalTerminals(connection.access_token);
       if (!terminals.some(t => t.id === terminal && t.operating_mode === "PDV"))

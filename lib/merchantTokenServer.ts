@@ -1,3 +1,4 @@
+import { matchesMerchant, paymentEnvironment } from "./mpEnvironment";
 import "server-only";
 import { supabaseAdmin } from "./supabaseAdmin";
 export class LinkError extends Error {
@@ -8,7 +9,12 @@ async function readMerchant(token: string) {
   if(!response.ok) throw new LinkError(response.status===401?409:502,"No se pudo verificar la cuenta de Mercado Pago.");
   return response.json();
 }
+export async function verifyMerchant(token:string,collector:string) {
+  if (!matchesMerchant(await readMerchant(token),collector,paymentEnvironment()))
+    throw new LinkError(409,"La cuenta de Mercado Pago no corresponde al entorno de cobro.");
+}
 export async function sellerToken(business: string, collector: string) {
+  if (!paymentEnvironment()) throw new LinkError(503,"Entorno de cobro sin configurar.");
   const { data: connection, error } = await supabaseAdmin
     .from("mercadopago_connections")
     .select(
@@ -71,6 +77,7 @@ export async function sellerToken(business: string, collector: string) {
       !(value.expires_in > 0)
     )
       throw new LinkError(409, "La renovación requiere una nueva vinculación.");
+    await verifyMerchant(value.access_token,collector);
     const saved = await supabaseAdmin
       .from("mercadopago_connections")
       .update({
@@ -92,18 +99,6 @@ export async function sellerToken(business: string, collector: string) {
       throw new LinkError(409, "La cuenta cambió durante la renovación.");
     connection.access_token = value.access_token;
   }
-  const account = await readMerchant(connection.access_token);
-  const testSeller =
-    Array.isArray(account.tags) && account.tags.includes("test_user");
-  if (
-    String(account.id) !== collector ||
-    account.site_id !== "MLM" ||
-    !["production","preview"].includes(process.env.VERCEL_ENV ?? "") ||
-    testSeller !== (process.env.VERCEL_ENV === "preview")
-  )
-    throw new LinkError(
-      409,
-      "La cuenta de Mercado Pago no corresponde al entorno de cobro.",
-    );
+  await verifyMerchant(connection.access_token,collector);
   return connection.access_token;
 }

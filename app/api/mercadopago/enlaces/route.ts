@@ -1,3 +1,4 @@
+import { enabledForBusiness } from "@/lib/mpEnvironment";
 import {
   authorizedRequest,
   checkoutOrigin,
@@ -28,6 +29,11 @@ export async function POST(request: Request) {
       body.items.length > 500
     )
       throw new LinkError(400, "Carrito inválido.");
+    if (process.env.VERCEL_ENV === "production") {
+      const {data:business,error:scopeError} = await checkoutUser(request).rpc("current_business_id");
+      if (scopeError || !business || !enabledForBusiness(business, process.env.MP_LINK_LIVE_BUSINESS_IDS))
+        throw new LinkError(403,"Los nuevos enlaces están pausados para este negocio.");
+    }
     const { data: claim, error } = await checkoutUser(request).rpc(
       "prepare_checkout_link",
       {

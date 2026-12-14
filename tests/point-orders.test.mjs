@@ -30,12 +30,13 @@ test("only allowed sandbox transitions and event payloads", () => {
 
 import { verifyPointOrder } from "../lib/pointSettlement.ts";
 test("Point credits only the matching merchant, order, device, currency and payment", () => {
-  const attempt = {operation_id:"test-op", merchant_id:"123", terminal_id:"terminal", amount:15, order_id:"ORD1", payment_id:"PAY1"};
-  const payment = {id:"PAY1",amount:"15.00",status:"processed",status_detail:"accredited"};
-  const order = {id:"ORD1",type:"point",user_id:123,external_reference:"test-op",config:{point:{terminal_id:"terminal"}},
+  const attempt = {operation_id:"test-op", merchant_id:"123", terminal_id:"terminal", amount:15, order_id:"ORD"+"A".repeat(26), payment_id:"PAY"+"B".repeat(26)};
+  const payment = {id:"PAY"+"B".repeat(26),amount:"15.00",paid_amount:"15.00",status:"processed",status_detail:"accredited"};
+  const order = {id:"ORD"+"A".repeat(26),type:"point",user_id:123,external_reference:"test-op",config:{point:{terminal_id:"terminal"}},
     currency:"MXN",status:"processed",transactions:{payments:[payment]}};
   assert.equal(verifyPointOrder(order,attempt).outcome,"paid");
-  for (const change of [{currency:"USD"},{user_id:456},{id:"ORD2"},{external_reference:"other"},{config:{}},
+  for (const change of [{live_mode:false},{id:"ORDTST"+"A".repeat(26)},{total_paid_amount:"9.99"},
+    {transactions:{payments:[{...payment,paid_amount:"14.99"}]}},{currency:"USD"},{user_id:456},{id:"ORD2"},{external_reference:"other"},{config:{}},
     {transactions:{payments:[{...payment,amount:"150"}]}},{transactions:{payments:[payment,payment]}}])
     assert.throws(()=>verifyPointOrder({...order,...change},attempt));
   assert.equal(verifyPointOrder({...order,status:"at_terminal"},attempt).outcome,null);
@@ -56,4 +57,23 @@ test("QA receipt needs accredited API payment, test ID and the exact cart total"
  assert.equal(sandboxReceiptMatches(order,"20"),true);
  for(const change of [{verifiedSandboxPayment:false},{status:"failed"},{status:"refunded"},{id:"ORD01JY0PGGPZ4DBV73E2PXRBCQ84"},{paymentId:null},{amount:"25.00"}]) assert.equal(sandboxReceiptMatches({...order,...change},"20"),false);
  assert.equal(sandboxReceiptMatches(null,"20"),false);
+});
+
+import { matchesMerchant, enabledForBusiness, paymentEnvironment } from "../lib/mpEnvironment.ts";
+test("production, Preview and per-business activation are independent",()=>{
+  const prod="https://jfprzmxwrkbufsbqwvnc.supabase.co", dev="https://pablbrladwjuczhazsms.supabase.co";
+  assert.equal(paymentEnvironment("production",prod+"/"),"production");
+  assert.equal(paymentEnvironment("preview",dev),"preview");
+  for(const url of [dev,prod+".invalid",prod+"/fake",prod+"//"]) assert.equal(paymentEnvironment("production",url),null);
+  assert.equal(paymentEnvironment("preview",prod),null);
+  const a="11111111-1111-4111-8111-111111111111",b="22222222-2222-4222-8222-222222222222";
+  assert.equal(enabledForBusiness(a,undefined),false);
+  assert.equal(enabledForBusiness(a,b),false);
+  assert.equal(enabledForBusiness(a,b+", "+a),true);
+  const account={id:123,site_id:"MLM",tags:["test_user"]};
+  assert.equal(matchesMerchant(account,"123","preview"),true);
+  assert.equal(matchesMerchant(account,"123","production"),false);
+  assert.equal(matchesMerchant({...account,tags:[]},"123","production"),true);
+  assert.equal(matchesMerchant({...account,tags:[]},"123","preview"),false);
+  assert.equal(matchesMerchant(account,"234","preview"),false);
 });
