@@ -1,11 +1,11 @@
 "use client";
 
-import {refundAllocation,paymentLabels,type PaymentMethod} from "@/lib/mixedPayments";
+import {paymentLabels,type PaymentMethod} from "@/lib/mixedPayments";
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "cantidadesDevolucion" | "mostrarConfirmacionDevolucion" | "motivoDevolucion" | "setMotivoDevolucion" | "procesandoDevolucion" | "setErrorDevolucion" | "requestIdDevolucionRef" | "inicioClickExterior" | "cerrarConfirmacionDesdeExterior" | "cerrarConfirmacionDevolucion" | "procesarDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "formatoDinero">;
+type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "cantidadesDevolucion" | "mostrarConfirmacionDevolucion" | "motivoDevolucion" | "setMotivoDevolucion" | "procesandoDevolucion" | "setErrorDevolucion" | "requestIdDevolucionRef" | "inicioClickExterior" | "cerrarConfirmacionDesdeExterior" | "cerrarConfirmacionDevolucion" | "procesarDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "quote" | "formatoDinero">;
 
-export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucion, cantidadesDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, inicioClickExterior, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, formatoDinero }: Props) {
+export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucion, cantidadesDevolucion, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, inicioClickExterior, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, formatoDinero }: Props) {
   return (
     <>
 {mostrarConfirmacionDevolucion && detalleDevolucion && (
@@ -78,7 +78,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
               </div>
 
               <p className="font-bold text-slate-900">
-                {formatoDinero(subtotal)}
+                {quote ? formatoDinero(subtotal) : "—"}
               </p>
             </div>
           );
@@ -109,7 +109,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
   </p>
 )}
 
-        {detalleDevolucion.payment_method==="mixed"&&<div className="mt-2 text-sm"><p>Se devuelve primero efectivo, después tarjeta y transferencia, hasta agotar cada importe original. El servidor vuelve a verificar los saldos. Los reembolsos externos son manuales.</p>{Object.entries(refundAllocation(detalleDevolucion.payment_parts??undefined,detalleDevolucion.refunded_parts??undefined,totalDevolucion)).map(([m,a])=><p key={m}>{paymentLabels[m as PaymentMethod]}: {formatoDinero(Number(a))}</p>)}</div>}
+        {detalleDevolucion.payment_method==="mixed"&&<div className="mt-2 text-sm"><p>Se devuelve primero efectivo, después tarjeta y transferencia, hasta agotar cada importe original. El servidor vuelve a verificar los saldos. Los reembolsos externos son manuales.</p>{Object.entries(quote?.refund_parts??{}).map(([m,a])=><p key={m}>{paymentLabels[m as PaymentMethod]}: {formatoDinero(Number(a))}</p>)}</div>}
         {detalleDevolucion.payment_method !== "cash" && detalleDevolucion.payment_method!=="mixed" && (
           <p className="mt-2 text-sm text-slate-500">
             {detalleDevolucion.payment_method === "payment_link"
@@ -119,8 +119,8 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
         )}
       </div>
 
-      {totalDevolucion === 0 && <p className="mt-3 text-sm text-slate-600">No queda importe monetario para esta cantidad. Solo se devolverá inventario; no se moverá dinero.</p>}
-      <p className="mt-3 text-sm text-slate-500">El servidor recalcula los saldos al confirmar; revisa el importe registrado si hubo otra devolución simultánea.</p>
+      {quote && totalDevolucion === 0 && <p className="mt-3 text-sm text-slate-600">No queda importe monetario para esta cantidad. Solo se devolverá inventario; no se moverá dinero.</p>}
+      <p className="mt-3 text-sm text-slate-500">El importe y desglose fueron cotizados por el servidor. Si los saldos cambian, la operación será rechazada y deberás autorizar una nueva cotización.</p>
 
       {/* MOTIVO */}
 
@@ -155,7 +155,7 @@ onChange={(e) => {
         </span>
 
         <span className="text-2xl font-bold">
-          {formatoDinero(totalDevolucion)}
+          {quote ? formatoDinero(totalDevolucion) : "—"}
         </span>
       </div>
 
@@ -184,7 +184,7 @@ onChange={(e) => {
   type="button"
   onClick={() => void procesarDevolucion()}
   disabled={
-    procesandoDevolucion ||
+    procesandoDevolucion || !quote ||
     itemsSeleccionadosDevolucion.length === 0
   }
   className="rounded-xl bg-red-600 px-5 py-3 font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
