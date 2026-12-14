@@ -43,7 +43,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
           <p className="mt-2 text-slate-500">Selecciona los productos de esta venta</p>
         </div>}
 
-        <CheckoutRecoveryPanel branch={sucursalActiva?.id??""} business={negocio?.name??""} onRecovered={vaciarCarrito}/>
+        <CheckoutRecoveryPanel branch={sucursalActiva?.id??""} business={negocio?.name??""}/>
         {pendingStorageError && (
           <div role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">
             {pendingStorageError}

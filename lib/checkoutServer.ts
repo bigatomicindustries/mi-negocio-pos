@@ -1,6 +1,7 @@
 import { paymentEnvironment } from "./mpEnvironment";
 import { verifiedCheckoutPayment } from "./verifiedCheckoutPayment";
 import { recoverCheckoutPreference } from "./checkoutPreferenceRecovery";
+import { checkoutUrl } from "./checkoutShare";
 import "server-only";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { createSupabaseUserClient } from "./supabaseUser";
@@ -86,7 +87,7 @@ export async function provider(
 export async function recoverMissingCheckoutPreference(r:{id:string;collector_id:string;amount:number|string;expires_at:string;preference_id:string|null},token:string){
  if(r.preference_id)return;
  let preference;
- try{preference=await recoverCheckoutPreference(r,path=>provider(path,token));}
+ try{preference=await recoverCheckoutPreference(r,path=>provider(path,token),checkoutUrl);}
  catch{throw new LinkError(409,"La solicitud sigue incierta. Consulta nuevamente o contacta al administrador. No generes otro enlace.");}
  const saved=await supabaseAdmin.from("pos_payment_requests").update({...preference,status:"pending"})
    .eq("id",r.id).is("preference_id",null).in("status",["creating","review"]).is("sale_id",null).select("id").maybeSingle();

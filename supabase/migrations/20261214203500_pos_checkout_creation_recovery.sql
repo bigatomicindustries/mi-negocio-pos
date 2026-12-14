@@ -35,7 +35,7 @@ end $$;
 revoke all on function public.prepare_checkout_link_recoverable(uuid,uuid,jsonb,text,numeric,numeric,text,text) from public,anon,authenticated;
 grant execute on function public.prepare_checkout_link_recoverable(uuid,uuid,jsonb,text,numeric,numeric,text,text) to authenticated;
 
-create function public.list_checkout_creation_recovery(p_branch uuid) returns jsonb
+create function public.list_checkout_creation_recovery(p_branch uuid,p_operation uuid default null) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare b uuid:=public.current_business_id(); u uuid:=auth.uid();
 begin
@@ -43,10 +43,10 @@ begin
  or public.has_branch_access(p_branch) is not true then raise exception 'Sin permiso'; end if;
  return coalesce((select jsonb_agg(jsonb_build_object('id',r.id,'operation',r.operation_id,'concept',r.concept,'status',r.status,
   'known',r.checkout_url is not null or r.sale_id is not null or r.refund_confirmed_at is not null) order by r.created_at,r.id)
- from public.pos_payment_requests r where r.business_id=b and r.seller_id=u and r.branch_id=p_branch and r.creation_ack_at is null),'[]'::jsonb);
+ from public.pos_payment_requests r where r.business_id=b and r.seller_id=u and r.branch_id=p_branch and (r.creation_ack_at is null or r.operation_id=p_operation)),'[]'::jsonb);
 end $$;
-revoke all on function public.list_checkout_creation_recovery(uuid) from public,anon,authenticated;
-grant execute on function public.list_checkout_creation_recovery(uuid) to authenticated;
+revoke all on function public.list_checkout_creation_recovery(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.list_checkout_creation_recovery(uuid,uuid) to authenticated;
 
 create function public.acknowledge_checkout_creation(p_request uuid) returns void
 language plpgsql security definer set search_path='' as $$

@@ -127,7 +127,7 @@ export async function POST(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const { id } = await request.json();
-    const r = await authorizedRequest(request, id);
+    let r = await authorizedRequest(request, id);
     const claimed = await supabaseAdmin
       .from("pos_payment_requests")
       .update({ last_checked_at: new Date().toISOString() })
@@ -144,7 +144,7 @@ export async function PATCH(request: Request) {
         "Espera unos segundos antes de consultar nuevamente.",
       );
     const token = await sellerToken(r.business_id, r.collector_id);
-    if (!r.preference_id) await recoverMissingCheckoutPreference(r,token);
+    if (!r.preference_id) {await recoverMissingCheckoutPreference(r,token);r=await checkoutRecord(r.id);}
     // DEV-only diagnostic; never log provider tokens, payer data, or full checkout URLs.
     if (process.env.VERCEL_ENV === "preview" && r.preference_id) {
       try {

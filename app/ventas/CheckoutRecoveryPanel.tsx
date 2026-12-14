@@ -6,7 +6,7 @@ import CheckoutCard,{checkoutAction} from "../enlaces-de-pago/CheckoutCard";
 import {checkoutIntentKey,readCheckoutIntent,clearCheckoutIntent,type CheckoutIntent} from "@/lib/pendingCheckoutIntent";
 import {runProtectedOperation} from "@/lib/pos-operation-lock";
 type Row={id:string;operation:string;concept:string;status:string;known:boolean};
-export default function CheckoutRecoveryPanel({branch,business,onRecovered}:{branch:string;business:string;onRecovered:()=>void}){
+export default function CheckoutRecoveryPanel({branch,business}:{branch:string;business:string}){
  const {negocio,perfil}=useAuth();
  const key=checkoutIntentKey(negocio?.id,perfil?.id,branch);
  const [rows,setRows]=useState<Row[]>([]),[local,setLocal]=useState<CheckoutIntent|null>(null),[open,setOpen]=useState(false),[error,setError]=useState(""),[busy,setBusy]=useState(false),[damaged,setDamaged]=useState(false);
@@ -16,7 +16,7 @@ export default function CheckoutRecoveryPanel({branch,business,onRecovered}:{bra
   const v=++version.current;
   let l:CheckoutIntent|null=null, bad=false;
   try{l=readCheckoutIntent(window.localStorage,key);}catch{bad=true;}
-  const {data,error}=await supabase.rpc("list_checkout_creation_recovery",{p_branch:branch});
+  const {data,error}=await supabase.rpc("list_checkout_creation_recovery",{p_branch:branch,p_operation:l?.operation??null});
   if(v!==version.current)return;
   setLocal(l);setDamaged(bad);
   if(error||!Array.isArray(data)){setError("No se pudo verificar la recuperación de enlaces.");return;}
@@ -42,11 +42,11 @@ export default function CheckoutRecoveryPanel({branch,business,onRecovered}:{bra
   {error&&<p role="alert">{error}</p>}
   {damaged&&<p role="alert">Referencia local ilegible. Consulta Enlaces de pago; no se permitirá crear otro hasta resolverla.</p>}
   {row&&<><p className="text-sm">{row.concept} · {row.id}</p><button className="rounded border px-3 py-2" onClick={()=>setOpen(!open)}>{open?"Ocultar solicitud":"Recuperar solicitud"}</button>
-  {open&&<CheckoutCard id={row.id} business={business} concept={row.concept}/>}
+  {(open||local?.operation===row.operation)&&<CheckoutCard id={row.id} business={business} concept={row.concept}/>}
   {row.known&&<button disabled={busy} className="ml-2 rounded border px-3 py-2 font-semibold" onClick={()=>void act(async()=>{
     const {error}=await supabase.rpc("acknowledge_checkout_creation",{p_request:row.id});if(error)throw new Error(error.message);
     if(!damaged)clearCheckoutIntent(window.localStorage,key,row.operation);
-    setOpen(false);if(local?.operation===row.operation)onRecovered();
+    setOpen(false);
   })}>Confirmar solicitud recuperada y continuar</button>}
   {!row.known&&<button disabled={busy} className="ml-2 rounded border px-3 py-2" onClick={()=>void act(async()=>{await checkoutAction("PATCH",{id:row.id});setOpen(true);})}>Buscar enlace original en Mercado Pago</button>}</>}
   {!row&&local&&<><p className="text-sm">{local.concept} · $ {local.total.toFixed(2)} MXN</p>
