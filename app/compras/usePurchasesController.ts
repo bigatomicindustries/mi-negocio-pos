@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
+import {isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
 import { runProtectedOperation } from "@/lib/pos-operation-lock";
 import { getDurableOperation,prepareDurableOperation,confirmDurableOperation,acknowledgeDurableOperation,type DurableOperation } from "@/lib/pos-durable-operation";
@@ -319,8 +319,9 @@ setMostrarDevolucion(true);
 
 async function registrarDevolucion() {
   if(blocked||!compraSeleccionada||!sucursalActiva)return;
+  if(itemsDevolucion.some(i=>i.quantity_to_return!==0&&(!isPurchaseQuantity(i.quantity_to_return,i.sale_unit)||i.quantity_to_return>i.quantity_available))){setError("Verifica las cantidades disponibles: hasta tres decimales para kg y enteros para piezas.");return;}
   const items=itemsDevolucion.filter(i=>i.quantity_to_return>0).map(i=>({purchase_item_id:i.purchase_item_id,quantity:Number(i.quantity_to_return)}));
-  if(!items.length||items.some(i=>!Number.isSafeInteger(i.quantity)||i.quantity<=0)){setError("Selecciona cantidades enteras positivas para devolver.");return;}
+  if(!items.length){setError("Selecciona al menos una cantidad positiva para devolver.");return;}
   if(reembolsoACaja&&!sesionCaja){setError("No hay una sesión de caja abierta para registrar el reembolso.");return;}
   const id=crypto.randomUUID();
   await submitPurchaseOperation({kind:"return",branchName:sucursalActiva.name,args:{
@@ -535,7 +536,8 @@ if (!productoId) {
           id,
           name,
           barcode,
-          sale_price
+          sale_price,
+          sale_unit
         )
       `)
       .eq("branch_id", sucursalActiva.id)
@@ -553,6 +555,7 @@ if (!productoId) {
       stock: Number(inventarioCreado.stock),
       cost_price: costo,
       sale_price: Number(producto.sale_price),
+      sale_unit: producto.sale_unit,
     };
 
     // =========================
@@ -575,6 +578,7 @@ if (!productoId) {
         product_id: productoCreado.id,
         name: productoCreado.name,
         quantity: 1,
+        sale_unit: productoCreado.sale_unit,
         unit_cost: costo,
       },
     ]);
@@ -611,7 +615,7 @@ if (!productoId) {
 async function registrarCompra() {
   if(blocked||cargandoSucursales||!sucursalActiva)return;
   const items=itemsCompra.map(i=>({product_id:i.product_id,quantity:Number(i.quantity),unit_cost:Number(i.unit_cost)}));
-  if(!items.length||items.some(i=>!Number.isSafeInteger(i.quantity)||i.quantity<=0||!Number.isFinite(i.unit_cost)||i.unit_cost<0)){setError("Agrega productos con cantidades enteras positivas y costos válidos.");return;}
+  if(!items.length||itemsCompra.some(i=>!isPurchaseQuantity(i.quantity,i.sale_unit)||!Number.isFinite(i.unit_cost)||i.unit_cost<0)){setError("Verifica las cantidades: hasta tres decimales para kg, enteros para piezas y costos válidos.");return;}
   if(pagarDesdeCaja&&!sesionCaja){setError("No hay una sesión de caja abierta para pagar esta compra.");return;}
   const id=crypto.randomUUID();
   await submitPurchaseOperation({kind:"purchase",branchName:sucursalActiva.name,args:{
