@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "../components/ui";
 import { fetchAllPages } from "@/lib/pagination";
 
 import ActionIcon from "@/components/ActionIcon";
@@ -358,7 +359,7 @@ const transferCount = Number(summary?.transfer_count ?? 0);
     return (
       <main className="min-h-screen bg-slate-50 p-10">
         <div className="mx-auto max-w-6xl">
-          <p className="text-slate-500">Cargando caja...</p>
+          <Skeleton label="Cargando caja" layout="cards" count={2}/>
         </div>
       </main>
     );

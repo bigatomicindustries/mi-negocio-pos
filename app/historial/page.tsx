@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "../components/ui";
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
@@ -187,9 +188,7 @@ const [sucursalHistorialId, setSucursalHistorialId] =
         </div>
         {tab==="bank" ? ((perfil?.role==="admin"||perfil?.role==="manager")&&sucursalHistorialId?<ManualPaymentsPanel key={scopeKey+sucursalHistorialId} branchId={sucursalHistorialId}/>:<p>Selecciona una sucursal autorizada.</p>) : tab==="reconciliation" ? (reconciliationBranch ? <SaleReconciliationPanel key={scopeKey+reconciliationBranch} branchId={reconciliationBranch} canSupervise={puedeAdministrar} summary={summary} revision={reconcileRevision} onRefresh={refreshReconciliation} onRecoverOwn={recoverOwnSale} formatoDinero={formatoDinero}/> : <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">{cargandoSucursales||!sucursalHistorialId?"Selecciona una sucursal para consultar la conciliación.":"La conciliación solo está disponible para sucursales activas y asignadas a tu usuario."}</div>) : <>
         {loading && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center">
-            Cargando ventas...
-          </div>
+          <Skeleton label="Cargando ventas" count={5}/>
         )}
 
         {error && (
