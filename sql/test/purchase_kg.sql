@@ -140,9 +140,9 @@ BEGIN
   rounding_return:=(return_result->>'id')::uuid;
   RESET ROLE;
   ASSERT (SELECT total FROM public.purchase_returns WHERE id=rounding_return)=5.02;
-  ASSERT (SELECT sum(subtotal) FROM public.purchase_return_items WHERE purchase_return_id=rounding_return)=5.02;
+  ASSERT (SELECT sum(subtotal) FROM public.purchase_return_items WHERE purchase_return_items.purchase_return_id=rounding_return)=5.02;
   ASSERT (SELECT sum(amount) FROM public.cash_movements WHERE reference_id=rounding_return AND movement_type='income')=5.02;
 END;
 $test$;
 ROLLBACK;
-SELECT 'PASS: POS-001 kg purchase and return, inventory, money, rejection and replay' AS result;
+SELECT 'PASS: POS-001 and AF-001 kg purchase and return, rounding, inventory, cash, rejection and replay' AS result;
