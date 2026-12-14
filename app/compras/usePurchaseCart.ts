@@ -30,7 +30,7 @@ function agregarProducto(producto: Producto) {
         item.product_id === producto.id
           ? {
               ...item,
-              quantity: item.quantity + 1,
+              quantity: Math.round((item.quantity + 1) * 1000) / 1000,
             }
           : item
       )
@@ -42,6 +42,7 @@ function agregarProducto(producto: Producto) {
         product_id: producto.id,
         name: producto.name,
         quantity: 1,
+        sale_unit: producto.sale_unit,
         unit_cost: Number(producto.cost_price),
       },
     ]);
@@ -59,7 +60,7 @@ function cambiarCantidad(
       item.product_id === productId
         ? {
             ...item,
-            quantity: Math.max(1, cantidad),
+            quantity: cantidad,
           }
         : item
     )

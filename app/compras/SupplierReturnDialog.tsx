@@ -1,5 +1,6 @@
 "use client";
 
+import { isPurchaseQuantity } from "@/lib/pendingWebPurchase";
 import type { PurchasesController } from "./usePurchasesController";
 
 type Props = Pick<PurchasesController, "productos" | "compraSeleccionada" | "sesionCaja" | "mostrarDevolucion" | "setMostrarDevolucion" | "itemsDevolucion" | "setItemsDevolucion" | "confirmandoDevolucion" | "setConfirmandoDevolucion" | "registrandoDevolucion" | "reembolsoACaja" | "setReembolsoACaja" | "notasDevolucion" | "setNotasDevolucion" | "pending" | "blocked" | "formatoDinero" | "registrarDevolucion" | "totalDevolucion">;
@@ -111,26 +112,20 @@ export default function SupplierReturnDialog({ productos, compraSeleccionada, se
 
             <div className="mt-5">
               <label className="text-sm font-medium text-slate-700">
-                Cantidad a devolver
+                Cantidad a devolver ({item.sale_unit === "kg" ? "kg" : "unidades"})
               </label>
 
               <input
                 type="number"
                 min="0"
                 max={item.quantity_available}
-                step="1"
+                step={item.sale_unit === "kg" ? 0.001 : 1}
                 value={item.quantity_to_return}
                 disabled={item.quantity_available === 0}
                 onChange={(e) => {
                   const valor = Number(e.target.value);
 
-                  const cantidad = Math.max(
-                    0,
-                    Math.min(
-                      valor,
-                      item.quantity_available
-                    )
-                  );
+                  const cantidad = valor;
 
                   setItemsDevolucion((actuales) =>
                     actuales.map((actual) =>
@@ -331,7 +326,7 @@ export default function SupplierReturnDialog({ productos, compraSeleccionada, se
 
     <button
       type="button"
-      disabled={totalDevolucion <= 0}
+      disabled={!itemsDevolucion.some(i => i.quantity_to_return > 0) || itemsDevolucion.some(i => i.quantity_to_return !== 0 && (!isPurchaseQuantity(i.quantity_to_return, i.sale_unit) || i.quantity_to_return > i.quantity_available))}
       onClick={() =>
         setConfirmandoDevolucion(true)
       }

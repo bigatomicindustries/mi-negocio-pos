@@ -16,12 +16,14 @@ export type Producto = {
   stock: number;
   cost_price: number;
   sale_price: number;
+  sale_unit: string;
 };
 
 export type ItemCompra = {
   product_id: string;
   name: string;
   quantity: number;
+  sale_unit: string;
   unit_cost: number;
 };
 
@@ -29,6 +31,7 @@ export type ItemDevolucion = {
   purchase_item_id: string;
   product_id: string | null;
   name: string;
+  sale_unit: string;
   quantity_purchased: number;
   quantity_returned: number;
   quantity_available: number;

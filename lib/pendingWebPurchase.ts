@@ -5,6 +5,13 @@ export type PendingPurchase = {kind:"purchase";args:PurchaseArgs;branchName:stri
 export type PurchaseReceipt={status:"committed";id:string;number:string;client_operation_id:string}|{status:"rejected";message:string;number:string;client_operation_id:string};
 type StorageLike=Pick<Storage,"getItem"|"setItem"|"removeItem">;
 const uuid=(value:unknown):value is string=>typeof value==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+// Quantities are bounded by numeric(12,3). A pending request has no unit metadata;
+ // the server revalidates the product's actual sale_unit when registering.
+export function isPurchaseQuantity(value: number, saleUnit = "kg"): boolean {
+  if (!Number.isFinite(value) || value <= 0 || value > 999999999.999) return false;
+  if (saleUnit !== "kg") return Number.isInteger(value);
+  return Number(value.toFixed(3)) === value;
+}
 export function pendingPurchaseKey(business:string,user:string){return "pos-pending-purchase:v1:"+business+":"+user;}
 export function makePurchaseNumber(kind:PendingPurchase["kind"],id:string,date=new Date()){
   return (kind==="purchase"?"C-":"D-")+date.toISOString().slice(0,10).replaceAll("-","")+"-"+id;
@@ -16,7 +23,7 @@ export function readPendingPurchase(storage:StorageLike,key:string):PendingPurch
   if(!a||!uuid(a.p_client_operation_id)||!uuid(a.p_branch_id)||typeof a.p_number!=="string"||!a.p_number
     ||(a.p_cash_session_id!==null&&!uuid(a.p_cash_session_id))||(a.p_notes!==null&&typeof a.p_notes!=="string")
     ||typeof v.branchName!=="string"||!Array.isArray(a.p_items)||!a.p_items.length
-    ||!a.p_items.every(i=>Number.isSafeInteger(i.quantity)&&i.quantity>0)
+    ||!a.p_items.every(i=>isPurchaseQuantity(i.quantity))
     ||(v.kind==="purchase" ? ((v.args.p_supplier_id!==null&&!uuid(v.args.p_supplier_id))||!v.args.p_items.every(i=>uuid(i.product_id)&&Number.isFinite(i.unit_cost)&&i.unit_cost>=0))
       :v.kind==="return" ? (!uuid(v.args.p_purchase_id)||!v.args.p_items.every(i=>uuid(i.purchase_item_id))) : true))
     throw new Error("Operación pendiente local inválida. No registres otra compra hasta verificar el historial.");

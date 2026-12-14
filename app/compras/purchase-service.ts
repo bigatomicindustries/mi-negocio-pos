@@ -37,7 +37,8 @@ export async function loadPurchaseProducts(branchId: string): Promise<Producto[]
             id,
             name,
             barcode,
-            sale_price
+            sale_price,
+            sale_unit
           )
         `)
         .eq("branch_id", branchId).order("product_id").range(from, to));
@@ -71,6 +72,7 @@ export async function loadPurchaseProducts(branchId: string): Promise<Producto[]
             barcode: item.product.barcode,
             stock: Number(item.stock),
             sale_price: Number(item.product.sale_price),
+            sale_unit: item.product.sale_unit,
             cost_price:
               costosPorProducto.get(item.product.id) ?? 0,
           }))
@@ -118,7 +120,7 @@ export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemD
       await fetchAllPages((from, to) => supabase
         .from("purchase_items")
         .select(
-          "id, product_id, name, quantity, unit_cost"
+          "id, product_id, name, quantity, unit_cost, product:products!purchase_items_product_id_fkey(sale_unit)"
         )
         .eq(
           "purchase_id",
@@ -169,19 +171,20 @@ export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemD
             )
             .reduce(
               (total, devuelto) =>
-                total + Number(devuelto.quantity),
+                total + Math.round(Number(devuelto.quantity) * 1000),
               0
             );
 
         const disponible =
-          Number(item.quantity) - cantidadDevuelta;
+          Math.max(0, Math.round(Number(item.quantity) * 1000) - cantidadDevuelta) / 1000;
 
         return {
           purchase_item_id: item.id,
           product_id: item.product_id,
           name: item.name,
           quantity_purchased: Number(item.quantity),
-          quantity_returned: cantidadDevuelta,
+          sale_unit: (item as any).product?.sale_unit ?? "piece",
+          quantity_returned: cantidadDevuelta / 1000,
           quantity_available: disponible,
           quantity_to_return: 0,
           unit_cost: Number(item.unit_cost),

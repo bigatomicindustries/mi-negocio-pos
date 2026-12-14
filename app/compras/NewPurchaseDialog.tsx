@@ -199,13 +199,13 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="text-xs font-medium text-slate-500">
-                      Cantidad
+                      Cantidad ({item.sale_unit === "kg" ? "kg" : "unidades"})
                     </label>
 
                     <input
                       type="number"
-                      min="1"
-                      step="1"
+                      min={item.sale_unit === "kg" ? 0.001 : 1}
+                      step={item.sale_unit === "kg" ? 0.001 : 1}
                       value={item.quantity}
                       onChange={(e) =>
                         cambiarCantidad(
