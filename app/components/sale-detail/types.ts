@@ -62,3 +62,5 @@ export type Props = {
   items: ItemVenta[];
   onCerrar: () => void;
 };
+export type ReturnQuoteItem = {sale_item_id:string;quantity:number;subtotal:number};
+export type ReturnQuote = {sale_id:string;payment_method:Venta["payment_method"];lines:ReturnQuoteItem[];total:number;refund_parts:import("@/lib/mixedPayments").PaymentParts|null};
