@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,savePendingPurchase,clearPendingPurchase,confirmPurchaseReceipt} from "../lib/pendingWebPurchase.ts";
+import {parsePurchaseQuantity,isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,savePendingPurchase,clearPendingPurchase,confirmPurchaseReceipt} from "../lib/pendingWebPurchase.ts";
 const id="10000000-0000-4000-8000-000000000001",branch="10000000-0000-4000-8000-000000000002",product="10000000-0000-4000-8000-000000000003";
 const key=pendingPurchaseKey(branch,id);
 const op={kind:"purchase",branchName:"QA",args:{p_client_operation_id:id,p_number:makePurchaseNumber("purchase",id,new Date("2026-12-10T12:00:00Z")),p_branch_id:branch,p_cash_session_id:null,p_notes:null,p_supplier_id:null,p_items:[{product_id:product,quantity:2,unit_cost:3}]}};
@@ -32,4 +32,8 @@ test("POS-001: kilogram precision and piece validation",()=>{
   savePendingPurchase(s,key,purchase);assert.deepEqual(readPendingPurchase(s,key),purchase);clearPendingPurchase(s,key,id);
   const ret={kind:"return",branchName:"QA",args:{p_client_operation_id:id,p_number:makePurchaseNumber("return",id),p_branch_id:branch,p_cash_session_id:null,p_notes:null,p_purchase_id:product,p_items:[{purchase_item_id:branch,quantity:0.5}]}};
   savePendingPurchase(s,key,ret);assert.deepEqual(readPendingPurchase(s,key),ret);
+});
+
+test("POS-006 quick product quantity input validates both units without silently rounding",()=>{
+ for(const [raw,unit,expected] of [["0.500","kg",0.5],["2.750","kg",2.75],["0.001","kg",0.001],["3","piece",3],["3.000","piece",3],["0.500","piece",null],["1.0001","kg",null],["","kg",null],["0.","kg",null],["-1","piece",null],["1e2","piece",null],["1000000000","kg",null],["1","other",null]])assert.equal(parsePurchaseQuantity(raw,unit),expected);
 });

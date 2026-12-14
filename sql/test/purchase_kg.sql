@@ -51,15 +51,24 @@ BEGIN
     (u,br,b),(cashier,br,b);
   PERFORM set_config('request.jwt.claim.sub',u::text,true);
   PERFORM set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
-  INSERT INTO public.products(id,business_id,name,cost_price,sale_price,sale_unit)
-    VALUES (product,b,'QA product',5,15,'piece');
-  INSERT INTO public.branch_inventory(business_id,branch_id,product_id,stock)
-    VALUES (b,br,product,0) ON CONFLICT (branch_id,product_id) DO NOTHING;
-
-  INSERT INTO public.products(id,business_id,name,cost_price,sale_price,sale_unit)
-    VALUES (product2,b,'QA second product',3,8,'kg');
-  INSERT INTO public.branch_inventory(business_id,branch_id,product_id,stock)
-    VALUES (b,br,product2,0) ON CONFLICT (branch_id,product_id) DO NOTHING;
+  -- POS-006: use the real quick-creation RPC with explicit units and zero stock.
+  SET LOCAL ROLE authenticated;
+  sale_result:=public.create_product('QA product',NULL,5,15,0,0,br,'piece');
+  product:=(sale_result->>'product_id')::uuid;
+  ASSERT sale_result->>'sale_unit'='piece';
+  sale_result:=public.create_product('QA second product',NULL,3,8,0,0,br,'kg');
+  product2:=(sale_result->>'product_id')::uuid;
+  ASSERT sale_result->>'sale_unit'='kg';
+  BEGIN
+    PERFORM public.create_product('QA invalid unit',NULL,3,8,0,0,br,'liter');
+    RAISE EXCEPTION 'Invalid unit accepted' USING ERRCODE='XX000';
+  EXCEPTION WHEN raise_exception THEN NULL; END;
+  RESET ROLE;
+  ASSERT (SELECT sale_unit FROM public.products WHERE id=product)='piece';
+  ASSERT (SELECT sale_unit FROM public.products WHERE id=product2)='kg';
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product)=0;
+  ASSERT (SELECT stock FROM public.branch_inventory WHERE branch_id=br AND product_id=product2)=0;
+  ASSERT NOT EXISTS (SELECT 1 FROM public.inventory_movements WHERE product_id IN (product,product2));
   SET LOCAL ROLE authenticated;
   session_id := (public.open_cash_session(1000,br)).id;
   payload := jsonb_build_array(jsonb_build_object('product_id',product2,'quantity',2.750,'unit_cost',8),jsonb_build_object('product_id',product,'quantity',1,'unit_cost',5));

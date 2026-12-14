@@ -20,7 +20,8 @@ const session = { access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."+claims+"
 const makePurchase = (id, number) => ({id,number,supplier_id:null,subtotal:10,total:10,status:"completed",notes:null,created_at:"2026-01-01T12:00:00Z"});
 const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCEL"),makePurchase("10000000-0000-4000-8000-000000000006","QA-CLOSED")];
 const cancellations = [];
-const purchaseAttempts=[];const purchaseReceipts=new Map();
+const purchaseAttempts=[];const purchaseReceipts=new Map();const quickProductAttempts=[];
+const quickKg="10000000-0000-4000-8000-000000000093",quickPiece="10000000-0000-4000-8000-000000000094";
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
 const quoteAttempts=[];
 const recoveryJournal=new Map(); let loseSaleResponse=false;
@@ -87,6 +88,12 @@ try {
     if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
+    if(path==="/rest/v1/rpc/create_product"){
+      const a=req.postDataJSON();quickProductAttempts.push(a);
+      assert.ok(["piece","kg"].includes(a.p_sale_unit));
+      assert.equal(a.p_initial_stock,0);assert.equal(a.p_minimum_stock,0);
+      return send({product_id:a.p_sale_unit==="kg"?quickKg:quickPiece,branch_id:a.p_branch_id,name:a.p_name,barcode:a.p_barcode,cost_price:a.p_cost_price,sale_price:a.p_sale_price,sale_unit:a.p_sale_unit,stock:0,minimum_stock:0});
+    }
     if(path==="/rest/v1/branch_inventory") {
       const row={stock:transferFixture?transferStock:saleStock,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}};
       if(url.searchParams.get("select")?.includes("minimum_stock") && url.searchParams.get("select")?.includes("sale_unit")){
@@ -671,9 +678,32 @@ try {
   assert.deepEqual(cancellations,[purchases[0].id,purchases[1].id]);
   console.log("PASS: browser auth guard, cancel confirmation, success, failure and preserved status");
   await page.getByRole("button",{name:/Nueva compra/}).first().click();
-  await page.getByPlaceholder("Nombre o código de barras").fill("QA product");
-  await page.getByRole("button",{name:/QA product.*Stock actual/s}).click();
-  await page.getByRole("button",{name:"Registrar compra",exact:true}).click();
+  await page.getByPlaceholder("Nombre o código de barras").fill("QA kg rápido");
+  await page.getByRole("button",{name:"+ Crear nuevo producto",exact:true}).click();
+  const quickDialog=page.getByRole("dialog",{name:"Nuevo producto"});
+  await quickDialog.getByLabel("Unidad de medida").selectOption("kg");
+  await quickDialog.getByLabel("Cantidad a recibir").fill("0.500");
+  await quickDialog.getByRole("button",{name:"Crear producto",exact:true}).click();
+  await quickDialog.waitFor({state:"hidden"});
+  const kgQuantity=page.getByRole("textbox",{name:"Cantidad de QA kg rápido (kg)"});
+  assert.equal(await kgQuantity.inputValue(),"0.5");
+  await kgQuantity.fill("2.750");
+  assert.equal(await kgQuantity.inputValue(),"2.750");
+  await page.getByPlaceholder("Nombre o código de barras").fill("QA pieza rápida");
+  await page.getByRole("button",{name:"+ Crear nuevo producto",exact:true}).click();
+  assert.equal(await quickDialog.getByLabel("Unidad de medida").inputValue(),"piece");
+  await quickDialog.getByLabel("Cantidad a recibir").fill("0.5");
+  assert.equal(await quickDialog.getByRole("button",{name:"Crear producto",exact:true}).isDisabled(),true);
+  await quickDialog.getByLabel("Cantidad a recibir").fill("3");
+  await quickDialog.getByRole("button",{name:"Crear producto",exact:true}).click();
+  await quickDialog.waitFor({state:"hidden"});
+  const pieceQuantity=page.getByRole("textbox",{name:"Cantidad de QA pieza rápida (piezas)"});
+  await pieceQuantity.fill("1.5");
+  const register=page.getByRole("button",{name:"Registrar compra",exact:true});
+  assert.equal(await register.isDisabled(),true);
+  await pieceQuantity.fill("3");
+  assert.deepEqual(quickProductAttempts.map(a=>a.p_sale_unit),["kg","piece"]);
+  await register.click();
   const pendingPurchase=page.getByRole("region",{name:"Operación de compra pendiente"});
   await pendingPurchase.waitFor();
   await page.getByText("Resultado incierto.",{exact:false}).waitFor();
@@ -684,6 +714,8 @@ try {
   await page.getByText("Compra registrada correctamente:",{exact:false}).waitFor();
   assert.equal(purchaseAttempts.length,1,"a committed purchase must not run again");
   assert.equal(purchaseReceipts.size,1);
+  assert.deepEqual(purchaseAttempts[0].p_items.map(i=>[i.product_id,i.quantity]),[[quickKg,2.75],[quickPiece,3]]);
+  console.log("PASS: POS-006 quick creation, both units, decimal kg and integer pieces");
   await pendingPurchase.waitFor({state:"hidden"});
   console.log("PASS: lost purchase response, erased browser storage, same UUID and no Web Locks");
   // Compare actual primary actions, including the budget's dialog save buttons.

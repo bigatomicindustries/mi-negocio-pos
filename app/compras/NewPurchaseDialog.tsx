@@ -1,10 +1,11 @@
 "use client";
 
+import {isPurchaseQuantity} from "@/lib/pendingWebPurchase";
 import type { PurchasesController } from "./usePurchasesController";
 
-type Props = Pick<PurchasesController, "productos" | "mostrarNuevaCompra" | "setMostrarNuevaCompra" | "busqueda" | "setBusqueda" | "itemsCompra" | "productosFiltrados" | "agregarProducto" | "cambiarCantidad" | "cambiarCosto" | "eliminarProducto" | "totalCompra" | "notas" | "setNotas" | "guardando" | "proveedores" | "proveedorId" | "setProveedorId" | "setMostrarNuevoProveedor" | "setNombreProveedor" | "setTelefonoProveedor" | "setEmailProveedor" | "sesionCaja" | "pagarDesdeCaja" | "setPagarDesdeCaja" | "setMostrarNuevoProducto" | "setNombreNuevoProducto" | "setCodigoNuevoProducto" | "setCostoNuevoProducto" | "setPrecioNuevoProducto" | "pending" | "blocked" | "formatoDinero" | "registrarCompra">;
+type Props = Pick<PurchasesController, "productos" | "mostrarNuevaCompra" | "setMostrarNuevaCompra" | "busqueda" | "setBusqueda" | "itemsCompra" | "productosFiltrados" | "agregarProducto" | "cambiarCantidad" | "cambiarCosto" | "eliminarProducto" | "totalCompra" | "notas" | "setNotas" | "guardando" | "proveedores" | "proveedorId" | "setProveedorId" | "setMostrarNuevoProveedor" | "setNombreProveedor" | "setTelefonoProveedor" | "setEmailProveedor" | "sesionCaja" | "pagarDesdeCaja" | "setPagarDesdeCaja" | "setMostrarNuevoProducto" | "setNombreNuevoProducto" | "setCodigoNuevoProducto" | "setCostoNuevoProducto" | "setPrecioNuevoProducto" | "setUnidadNuevoProducto" | "setCantidadNuevoProducto" | "pending" | "blocked" | "formatoDinero" | "registrarCompra">;
 
-export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, setMostrarNuevoProveedor, setNombreProveedor, setTelefonoProveedor, setEmailProveedor, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, setMostrarNuevoProducto, setNombreNuevoProducto, setCodigoNuevoProducto, setCostoNuevoProducto, setPrecioNuevoProducto, pending, blocked, formatoDinero, registrarCompra }: Props) {
+export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, setMostrarNuevoProveedor, setNombreProveedor, setTelefonoProveedor, setEmailProveedor, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, setMostrarNuevoProducto, setNombreNuevoProducto, setCodigoNuevoProducto, setCostoNuevoProducto, setPrecioNuevoProducto, setUnidadNuevoProducto, setCantidadNuevoProducto, pending, blocked, formatoDinero, registrarCompra }: Props) {
   return (
     <>
       {mostrarNuevaCompra && !pending && (
@@ -116,6 +117,8 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
       setCodigoNuevoProducto("");
       setCostoNuevoProducto("");
       setPrecioNuevoProducto("");
+      setUnidadNuevoProducto("piece");
+      setCantidadNuevoProducto("1");
       setMostrarNuevoProducto(true);
     }}
     className="mt-3 w-full rounded-xl bg-green-50 px-4 py-3 text-sm font-semibold text-green-600 transition hover:bg-green-100"
@@ -137,7 +140,7 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
                     </p>
 
                     <p className="mt-1 text-xs text-slate-500">
-                      Stock actual: {producto.stock}
+                      Stock actual: {producto.stock} {producto.sale_unit==="kg"?"kg":"pza"}
                       {producto.barcode
                         ? ` · ${producto.barcode}`
                         : ""}
@@ -199,27 +202,24 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
                   <div>
                     <label className="text-xs font-medium text-slate-500">
-                      Cantidad ({item.sale_unit === "kg" ? "kg" : "unidades"})
+                      Cantidad ({item.sale_unit === "kg" ? "kg" : "piezas"})
                     </label>
 
                     <input
-                      type="number"
-                      min={item.sale_unit === "kg" ? 0.001 : 1}
-                      step={item.sale_unit === "kg" ? 0.001 : 1}
-                      value={item.quantity}
-                      onChange={(e) =>
-                        cambiarCantidad(
-                          item.product_id,
-                          Number(e.target.value)
-                        )
-                      }
+                      type="text"
+                      inputMode={item.sale_unit === "kg" ? "decimal" : "numeric"}
+                      aria-label={`Cantidad de ${item.name} (${item.sale_unit==="kg"?"kg":"piezas"})`}
+                      aria-invalid={!isPurchaseQuantity(item.quantity,item.sale_unit)}
+                      value={item.quantityText ?? String(item.quantity)}
+                      onChange={(e) => cambiarCantidad(item.product_id,e.target.value)}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 outline-none focus:border-green-500"
                     />
+                    {!isPurchaseQuantity(item.quantity,item.sale_unit)&&<p role="alert" className="mt-1 text-xs text-red-700">{item.sale_unit==="kg"?"Ingresa kg positivos con hasta 3 decimales.":"Ingresa piezas enteras positivas."}</p>}
                   </div>
 
                   <div>
                     <label className="text-xs font-medium text-slate-500">
-                      Costo unitario
+                      Costo por {item.sale_unit==="kg"?"kg":"pieza"}
                     </label>
 
                     <input
@@ -368,7 +368,7 @@ export default function NewPurchaseDialog({ productos, mostrarNuevaCompra, setMo
         <button
   type="button"
   onClick={registrarCompra}
-  disabled={itemsCompra.length === 0 || guardando || blocked}
+  disabled={itemsCompra.length === 0 || guardando || blocked || itemsCompra.some(item=>!isPurchaseQuantity(item.quantity,item.sale_unit))}
   className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
 >
   {guardando
