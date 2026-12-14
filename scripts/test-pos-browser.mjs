@@ -2,6 +2,7 @@
 // Never run this against a live business. The real RPCs are tested in the SQL CI job.
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
+import { readFile } from "node:fs/promises";
 const { chromium } = await import(pathToFileURL(process.env.PLAYWRIGHT_MODULE).href);
 const base = "http://127.0.0.1:3100";
 const api = "https://pos-qa.example.test";
@@ -1021,15 +1022,29 @@ try {
   await reports.goto(base+"/reportes");
   await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
   const reportBreakdown=reports.getByRole("region",{name:"Desglose financiero"});
-  for(const [label,amount] of [["Ventas brutas","130.00"],["Descuentos","10.00"],["Ventas después de descuentos","120.00"],["Devoluciones","20.00"],["Ventas netas","100.00"],["Costo de productos vendidos","35.00"],["Costo recuperado por devoluciones","5.00"],["Costo neto de ventas","30.00"],["Margen bruto POS (antes de ajuste fiscal)","70.00"]]){
+  for(const [label,amount] of [["Ventas brutas","130.00"],["Descuentos","10.00"],["Ventas después de descuentos","120.00"],["Devoluciones","20.00"],["Ventas netas","100.00"],["Costo de productos vendidos","35.00"],["Costo recuperado por devoluciones","5.00"],["Costo neto de ventas","30.00"],["Utilidad bruta comercial (sin ajuste de impuestos indirectos)","70.00"]]){
     await reportBreakdown.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
   }
-  for(const [label,value] of [["Utilidad bruta","60.00"],["Utilidad operativa estimada","45.00"],["Utilidad neta estimada","39.00"]])await reports.getByRole("group",{name:label,exact:true}).getByText(value,{exact:false}).waitFor();
+  for(const [label,value] of [["Utilidad bruta ajustada por impuestos indirectos","60.00"],["Utilidad operativa estimada","45.00"],["Utilidad neta estimada","39.00"]])await reports.getByRole("group",{name:label,exact:true}).getByText(value,{exact:false}).waitFor();
   console.log("PASS: POS-009 income statement separates gross, operating and net");
   console.log("PASS: financial breakdown relocated to Reports with exact amounts");
   const downloadPromise=reports.waitForEvent("download");
   await reports.getByRole("button",{name:"Exportar CSV"}).click();
   const download=await downloadPromise;assert.match(download.suggestedFilename(),/^reportes-pos-.*\.csv$/);
+  // Read the actual downloaded CSV and compare it against the rendered report.
+  const csv=await readFile(await download.path(),"utf8");
+  const commercialLabel="Utilidad bruta comercial (sin ajuste de impuestos indirectos)";
+  const adjustedLabel="Utilidad bruta ajustada por impuestos indirectos";
+  const financialCsvRow=(section,label,amount)=>[section,label,"","","","","","",""].map(v=>'"'+v+'"').join(",")+","+amount;
+  const csvLines=csv.replace(/^\uFEFF/,"").split(/\r?\n/);
+  for(const [section,label,amount] of [["Resumen",commercialLabel,70],["Resumen",adjustedLabel,60],["Desglose financiero",commercialLabel,70],["Estado de resultados estimado",adjustedLabel,60]]){
+    assert.equal(csvLines.filter(l=>l===financialCsvRow(section,label,amount)).length,1,`CSV ${section}: ${label} must equal ${amount}`);
+  }
+  assert.ok(!csvLines.some(l=>l.includes(',"Utilidad bruta",')),"Ambiguous gross profit label must not be exported");
+  for(const [label,value] of [[commercialLabel,"70.00"],[adjustedLabel,"60.00"]]){
+    await reports.getByRole("article",{name:label,exact:true}).getByText(value,{exact:false}).waitFor();
+  }
+  console.log("PASS: AUD-005 commercial and adjusted gross profit agree in visual report and actual CSV with recorded indirect taxes");
   await reports.getByRole("combobox",{name:"Sucursal",exact:true}).selectOption(branch);
   const finance=reports.getByRole("region",{name:"Registro financiero"});
   const submitFinance=finance.getByRole("button",{name:"Registrar concepto financiero"});
