@@ -67,10 +67,14 @@ async function linkBatch(now:string) {
   }));
 }
 
-export async function GET(request:Request) {
-  if (paymentEnvironment()!=="production" ||
-      !scheduledRequest(request.headers.get("authorization"),process.env.CRON_SECRET))
-    return new Response(null,{status:401});
+export async function POST(request:Request) {
+  const env=paymentEnvironment();
+  const nonce=scheduledRequest(request.headers.get("x-mp-recovery"));
+  if (!env || !nonce) return new Response(null,{status:401});
+  const auth=await db.rpc("consume_mp_recovery_call",{p_nonce:nonce});
+  if (auth.error || auth.data!==true) return new Response(null,{status:401});
+  // Only the dedicated QA function may settle simulated Point operations.
+  if (env==="preview") return new Response(null,{status:204});
   const now=new Date().toISOString();
   const batches=await Promise.allSettled([pointBatch(now),linkBatch(now)]);
   if (batches.some(r=>r.status==="rejected")) {

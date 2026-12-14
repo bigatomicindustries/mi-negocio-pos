@@ -1,9 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
-export function scheduledRequest(header:string|null,secret:string|undefined) {
-  if (!header || !secret || secret.length<32) return false;
-  const expected=Buffer.from("Bearer "+secret);
-  const given=Buffer.from(header);
-  return expected.length===given.length && timingSafeEqual(expected,given);
+export function scheduledRequest(proof:string|null) {
+  return proof?.length===64 && /^[a-f0-9]{64}$/.test(proof) ? proof : null;
 }
 export const maxAttempts=10;
 export function nextCheck(count:number,now=Date.now()) {

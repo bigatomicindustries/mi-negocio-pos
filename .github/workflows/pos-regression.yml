@@ -73,6 +73,8 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261211214913_checkout_verified_inventory_movement.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214161649_point_dispatch_and_reconciliation.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214161830_mp_server_permissions_and_retry.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214164656_mp_one_time_scheduler_auth.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/mp_scheduler.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/point_checkout.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_links.sql
       - name: Real SQL integration tests

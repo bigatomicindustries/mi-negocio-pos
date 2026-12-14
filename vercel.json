@@ -1,5 +1,6 @@
 {
-  "crons": [
-    { "path": "/api/mercadopago/reconcile", "schedule": "*/5 * * * *" }
-  ]
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/mercadopago/reconcile/route.ts": { "maxDuration": 120 }
+  }
 }
