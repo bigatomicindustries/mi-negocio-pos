@@ -82,6 +82,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214195000_pos_purchase_kg.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214201000_pos_mp_financial_reconciliation.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/mp_financial_reconciliation.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/mp_point_refund.sql
       - name: Real SQL integration tests
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_operational_cycle.sql

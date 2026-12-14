@@ -41,7 +41,7 @@ export async function reconcilePoint(attempt: Attempt, webhookOrderId?: string) 
   const operation = attempt.operation_id;
   if (paymentEnvironment() !== "production" || !physicalTerminal(attempt.terminal_id) ||
       (webhookOrderId && attempt.order_id && webhookOrderId !== attempt.order_id)) throw invalid();
-  if (attempt.refund_seen_at && !webhookOrderId) {
+  if (attempt.refund_seen_at && (!attempt.reconciled_at || !webhookOrderId)) {
     if (webhookOrderId) return {status:"review"};
     throw new LinkError(409,"Reembolso en revisión. Verifica la venta en Historial.");
   }

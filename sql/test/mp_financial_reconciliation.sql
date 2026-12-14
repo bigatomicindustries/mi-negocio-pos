@@ -48,8 +48,11 @@ begin
  begin
   select sale_id into strict s from public.pos_payment_requests where id=rid;
   select id into strict line from public.sale_items where sale_id=s;
+  assert not has_function_privilege('authenticated','public.record_checkout_payment_reconciled(uuid,text,text,timestamptz,numeric,text,text,timestamptz,numeric,text)','execute');
+  set local role service_role;
   perform public.record_checkout_payment_reconciled(rid,'fixture1','approved',now()+interval '1 second',15,'MXN','1234567',now(),4,'partially_refunded');
   perform public.record_checkout_payment_reconciled(rid,'fixture1','approved',now()+interval '1 second',15,'MXN','1234567',now(),4,'partially_refunded');
+  reset role;
   assert (select sum(delta) from pos_internal.mp_financial_events where sale_id=s)=4;
   assert (select stock from public.branch_inventory where branch_id=br and product_id=item)=0;
   set local role authenticated;

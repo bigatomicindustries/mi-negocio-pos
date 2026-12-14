@@ -12,6 +12,7 @@ const mock = "data:text/javascript," + encodeURIComponent(`
   export const sellerToken = async ()=>'fixture';
   export const createSupabaseUserClient = ()=>{throw Error('No browser session')};
   export const reconcileCheckout = ()=>{throw Error('Unexpected link')};
+  export const verifyPayment = (...a)=>io.verifyPayment(...a);
 `);
 const {io} = await import(mock);
 const hooks = registerHooks({resolve(name, context, next) {
@@ -73,6 +74,16 @@ function fixture(t, fields={}) {
       state.used.add(args.p_nonce);
       return {data:valid};
     }
+    if(name==="record_point_refund"){
+      assert.equal(args.p_operation,op);
+      assert.equal(args.p_order,id);
+      assert.equal(args.p_payment,payment);
+      state.refunds ??= [];
+      state.refunds.push(args.p_amount);
+      row.refund_seen_at ??= "2026-12-14";
+      row.review_reason="refund";
+      return {data:null};
+    }
     assert.equal(name,"finish_point_sale");
     assert.equal(args.p_operation,op);
     assert.equal(row.outcome,"paid");
@@ -82,7 +93,7 @@ function fixture(t, fields={}) {
   io.read=async (token,path,body)=>{
     state.reads.push({path,body});
     return {id,type:"point",external_reference:op,user_id:state.foreign?99:42,currency:"MXN",
-      status:state.paid?"processed":"created",config:{point:{terminal_id:terminal}},
+      status:state.refund===20?"refunded":state.paid?"processed":"created",refunded_amount:state.refund?.toFixed(2),config:{point:{terminal_id:terminal}},
       transactions:{payments:[{id:payment,amount:"20.00",...(state.paid?
         {status:"processed",status_detail:"accredited",paid_amount:"20.00"}:{})}]}};
   };
@@ -162,4 +173,13 @@ test("absent IDs stay on hold and the last inconclusive check stops retries",asy
   assert.equal((await run("d".repeat(64))).status,204);
   assert.equal(s.reads.length,1);
   assert.equal(s.sales,0);
+});
+
+test("completed Point order reconciles repeated and increasing refund snapshots without another sale",async t=>{
+  const s=fixture(t,{order_id:id,payment_id:payment,review_reason:null,outcome:"paid",reconciled_at:"2026-12-13"});
+  s.paid=true;s.refund=3;
+  assert.equal((await event()).status,204);
+  s.refund=20;
+  assert.equal((await event()).status,204);
+  assert.deepEqual(s.refunds,[3,20]);assert.equal(s.sales,0);
 });

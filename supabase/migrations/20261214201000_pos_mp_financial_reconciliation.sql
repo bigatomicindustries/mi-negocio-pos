@@ -14,6 +14,7 @@ create index mp_financial_sale_time on pos_internal.mp_financial_events(sale_id,
 alter table pos_internal.mp_financial_events enable row level security;
 revoke all on pos_internal.mp_financial_events from public,anon,authenticated;
 grant select,insert on pos_internal.mp_financial_events to service_role;
+grant usage on schema pos_internal to service_role;
 
 -- A sale lock serializes monetary snapshots and merchandise returns. Checkout
 -- uses the provider version; Point only accepts increasing confirmed refund amounts.
@@ -48,7 +49,7 @@ grant execute on function pos_internal.record_mp_financial(uuid,text,text,text,t
 create function public.record_checkout_payment_reconciled(p_request uuid,p_id text,p_state text,
  p_updated timestamptz,p_amount numeric,p_currency text,p_collector text,p_paid timestamptz,
  p_refunded numeric,p_detail text) returns void
-language plpgsql set search_path='' as $
+language plpgsql set search_path='' as $$
 declare r public.pos_payment_requests; a public.pos_payment_attempts; v_adjustment numeric; legacy_state text;
 begin
  select * into strict r from public.pos_payment_requests where id=p_request for update;
@@ -77,7 +78,7 @@ begin
      when v_adjustment=r.amount then 'refunded' when v_adjustment>0 then 'review' else 'approved' end
    where id=r.id;
  end if;
-end $;
+end $$;
 revoke all on function public.record_checkout_payment_reconciled(uuid,text,text,timestamptz,numeric,text,text,timestamptz,numeric,text) from public,anon,authenticated;
 grant execute on function public.record_checkout_payment_reconciled(uuid,text,text,timestamptz,numeric,text,text,timestamptz,numeric,text) to service_role;
 
