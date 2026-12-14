@@ -36,6 +36,8 @@ export type DetalleDevolucionItem = {
   returned_quantity: number;
   available_quantity: number;
   unit_price: number;
+  original_amount: number;
+  returned_amount: number;
   available_amount: number;
   returnable: boolean;
 };
