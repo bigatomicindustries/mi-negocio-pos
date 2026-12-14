@@ -12,6 +12,14 @@ export function isPurchaseQuantity(value: number, saleUnit = "kg"): boolean {
   if (saleUnit !== "kg") return Number.isInteger(value);
   return Number(value.toFixed(3)) === value;
 }
+export type PurchaseSaleUnit = "piece" | "kg";
+// Preserve the raw input while editing (e.g. "0." or "0.500") and reject
+// invalid quantities instead of rounding a received amount silently.
+export function parsePurchaseQuantity(raw:string, saleUnit:string):number|null {
+  if (!/^\d+(?:\.\d{0,3})?$/.test(raw) || (saleUnit!=="piece" && saleUnit!=="kg")) return null;
+  const n=Number(raw);
+  return isPurchaseQuantity(n,saleUnit) ? n : null;
+}
 export function pendingPurchaseKey(business:string,user:string){return "pos-pending-purchase:v1:"+business+":"+user;}
 export function makePurchaseNumber(kind:PendingPurchase["kind"],id:string,date=new Date()){
   return (kind==="purchase"?"C-":"D-")+date.toISOString().slice(0,10).replaceAll("-","")+"-"+id;

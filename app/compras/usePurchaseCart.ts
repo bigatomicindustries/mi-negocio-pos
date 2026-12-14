@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ItemCompra, Producto } from "./types";
 import { calcularTotalCompra } from "./purchase-rules";
+import {parsePurchaseQuantity} from "@/lib/pendingWebPurchase";
 
 export function usePurchaseCart(productos: Producto[]) {
 const [busqueda, setBusqueda] = useState("");
@@ -31,6 +32,7 @@ function agregarProducto(producto: Producto) {
           ? {
               ...item,
               quantity: Math.round((item.quantity + 1) * 1000) / 1000,
+              quantityText: undefined,
             }
           : item
       )
@@ -53,14 +55,15 @@ function agregarProducto(producto: Producto) {
 
 function cambiarCantidad(
   productId: string,
-  cantidad: number
+  cantidad: string
 ) {
   setItemsCompra((actuales) =>
     actuales.map((item) =>
       item.product_id === productId
         ? {
             ...item,
-            quantity: cantidad,
+            quantityText: cantidad,
+            quantity: parsePurchaseQuantity(cantidad,item.sale_unit) ?? 0,
           }
         : item
     )

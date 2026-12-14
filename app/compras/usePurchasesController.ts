@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
+import {parsePurchaseQuantity,type PurchaseSaleUnit,isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
 import { runProtectedOperation } from "@/lib/pos-operation-lock";
 import { getDurableOperation,prepareDurableOperation,confirmDurableOperation,acknowledgeDurableOperation,type DurableOperation } from "@/lib/pos-durable-operation";
@@ -73,6 +73,9 @@ const [costoNuevoProducto, setCostoNuevoProducto] =
 const [precioNuevoProducto, setPrecioNuevoProducto] =
   useState("");
 
+const [unidadNuevoProducto, setUnidadNuevoProducto] = useState<PurchaseSaleUnit>("piece");
+const [cantidadNuevoProducto, setCantidadNuevoProducto] = useState("1");
+const creandoProducto = useRef(false);
 const [guardandoProducto, setGuardandoProducto] =
   useState(false);
 
@@ -468,6 +471,12 @@ async function crearProveedor() {
 }
 
 async function crearProducto() {
+  if (creandoProducto.current || blocked || !mostrarNuevaCompra) return;
+  const cantidad = parsePurchaseQuantity(cantidadNuevoProducto,unidadNuevoProducto);
+  if (cantidad===null) {
+    setError("Verifica la cantidad a recibir según la unidad.");
+    return;
+  }
   const nombre = nombreNuevoProducto.trim();
 
   if (!nombre) {
@@ -485,11 +494,12 @@ async function crearProducto() {
   const costo = Number(costoNuevoProducto || 0);
   const precio = Number(precioNuevoProducto || 0);
 
-  if (costo < 0 || precio < 0) {
+  if (!Number.isFinite(costo) || !Number.isFinite(precio) || costo < 0 || precio < 0) {
     setError("El costo y el precio no pueden ser negativos.");
     return;
   }
 
+  creandoProducto.current=true;
   try {
     setGuardandoProducto(true);
     setError("");
@@ -508,55 +518,27 @@ const { data: resultadoProducto, error } = await supabase.rpc(
     p_initial_stock: 0,
     p_minimum_stock: 0,
     p_branch_id: sucursalActiva.id,
+    p_sale_unit: unidadNuevoProducto,
   }
 );
 
 if (error) throw error;
 
-const productoId = resultadoProducto?.product_id;
-
-if (!productoId) {
-  throw new Error(
-    "No se pudo obtener el identificador del producto creado."
-  );
+// The RPC returns the persisted product and its unit. Do not send another
+// create request just because a second catalog read failed.
+const producto = resultadoProducto;
+if (!producto?.product_id || producto.branch_id!==sucursalActiva.id || producto.sale_unit!==unidadNuevoProducto || Number(producto.stock)!==0) {
+  throw new Error("El producto no pudo confirmarse. Revisa el catálogo antes de intentar crearlo nuevamente.");
 }
-
-    // =========================
-    // OBTENER PRODUCTO CREADO
-    // =========================
-
-    const {
-      data: inventarioCreado,
-      error: inventarioError,
-    } = await supabase
-      .from("branch_inventory")
-      .select(`
-        stock,
-        product:products!inner (
-          id,
-          name,
-          barcode,
-          sale_price,
-          sale_unit
-        )
-      `)
-      .eq("branch_id", sucursalActiva.id)
-      .eq("product_id", productoId)
-      .single();
-
-    if (inventarioError) throw inventarioError;
-
-    const producto = (inventarioCreado as any).product;
-
-    const productoCreado: Producto = {
-      id: producto.id,
-      name: producto.name,
-      barcode: producto.barcode,
-      stock: Number(inventarioCreado.stock),
-      cost_price: costo,
-      sale_price: Number(producto.sale_price),
-      sale_unit: producto.sale_unit,
-    };
+const productoCreado: Producto = {
+  id: producto.product_id,
+  name: producto.name,
+  barcode: producto.barcode,
+  stock: Number(producto.stock),
+  cost_price: Number(producto.cost_price),
+  sale_price: Number(producto.sale_price),
+  sale_unit: producto.sale_unit,
+};
 
     // =========================
     // AGREGAR AL CATÁLOGO LOCAL
@@ -577,9 +559,9 @@ if (!productoId) {
       {
         product_id: productoCreado.id,
         name: productoCreado.name,
-        quantity: 1,
+        quantity: cantidad,
         sale_unit: productoCreado.sale_unit,
-        unit_cost: costo,
+        unit_cost: productoCreado.cost_price,
       },
     ]);
 
@@ -591,6 +573,8 @@ if (!productoId) {
     setCodigoNuevoProducto("");
     setCostoNuevoProducto("");
     setPrecioNuevoProducto("");
+    setUnidadNuevoProducto("piece");
+    setCantidadNuevoProducto("1");
     setBusqueda("");
     setMostrarNuevoProducto(false);
 
@@ -608,6 +592,7 @@ if (!productoId) {
       );
     }
   } finally {
+    creandoProducto.current=false;
     setGuardandoProducto(false);
   }
 }
@@ -624,6 +609,6 @@ async function registrarCompra() {
   }});
 }
 const totalDevolucion = calcularTotalDevolucion(itemsDevolucion);
-  return { puedeAdministrar, cargando, compras, loading, error, productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation, storageError, blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion };
+  return { puedeAdministrar, cargando, compras, loading, error, productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation, storageError, blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion };
 }
 export type PurchasesController = ReturnType<typeof usePurchasesController>;

@@ -23,6 +23,7 @@ export type ItemCompra = {
   product_id: string;
   name: string;
   quantity: number;
+  quantityText?: string;
   sale_unit: string;
   unit_cost: number;
 };
