@@ -9,7 +9,7 @@ import PeriodControls from "./PeriodControls";
 import MovementDetail from "./MovementDetail";
 import MovementForm from "./MovementForm";
 import BudgetDashboard from "./BudgetDashboard";
-import { budgetZone, kinds, localDate, money, periodBounds, type Period, type Summary, type Entry } from "./budget";
+import { budgetZone, entryDay, kinds, localDate, money, periodBounds, type Period, type Summary, type Entry } from "./budget";
 import { goalIcons, goalColors, goalIconKeys, goalColorKeys, suggestGoalAppearance, goalColorStyle, resolveGoalAppearance, GoalIcon, GoalIdentity, type GoalIconKey, type GoalColorKey } from "./goal-appearance";
 import { post } from "./post";
 import "./budget.css";
@@ -168,7 +168,7 @@ function PersonalBudget({ owner }: { owner: string }) {
   const history = page?.slice(0, 25);
   const historyGroups = new Map<string, NonNullable<typeof history>>();
   for (const entry of history ?? []) {
-    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0,10);
+    const date = entryDay(entry);
     const group = historyGroups.get(date) ?? [];
     group.push(entry); historyGroups.set(date, group);
   }

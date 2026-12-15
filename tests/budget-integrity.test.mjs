@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cardMonthlyPayment, compareCashFlow, creditIndicators, dailySpending,
-  localDate, monthlyIndicators, periodBounds, position, summarize } from "../app/mi-presupuesto/budget.ts";
+  entryClock, localDate, monthlyIndicators, periodBounds, position, summarize } from "../app/mi-presupuesto/budget.ts";
 
 const day = "2024-02-29";
 const debit = { id:"debit", card_type:"Débito", opening_available:0, available:8000 };
@@ -56,4 +56,11 @@ test("H: deuda archivada, pagos parciales anteriores y saldo a favor", () => {
   const surplus={...credit,available:10200};
   assert.equal(creditIndicators([surplus],day).available,10000);
   assert.equal(position({cards:[surplus],cash_available:0,reserved:0}).net,200);
+});
+
+test("una hora civil se conserva y un instante con zona se convierte solo una vez", () => {
+  assert.equal(entryClock("2024-02-29T00:01:00"), "2024-02-29T00:01");
+  assert.equal(entryClock("2024-02-29 23:59:00.000"), "2024-02-29T23:59");
+  assert.equal(entryClock("2024-03-01T05:59:00+00:00"), "2024-02-29T23:59");
+  assert.equal(entryClock("2024-03-01T00:00:00-06:00"), "2024-03-01T00:00");
 });

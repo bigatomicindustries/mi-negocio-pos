@@ -2,7 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import { BudgetError, post } from "./post";
-import { budgetZone, categories, operationLabel, localDate, money, savingsConcept, type Entry } from "./budget";
+import { entryClock, categories, operationLabel, entryDateLabel, money, savingsConcept, type Entry } from "./budget";
 import { MovementCategoryIcon } from "./movement-appearance";
 
 function isMovementBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
@@ -14,7 +14,7 @@ function isMovementBackdrop(event: { currentTarget: HTMLDialogElement; target: E
 export default function MovementDetail({ entry, owner, category, card, source, onSave }: {
   entry: Entry; owner: string; category: string; card?: string; source?: string; onSave: () => void;
 }) {
-  const local = localDate(new Date(entry.occurred_at));
+  const local = entryClock(entry.occurred_at);
   const [date, setDate] = useState(entry.date_only ?? local.slice(0, 10));
   const [time, setTime] = useState(entry.date_only ? "" : local.slice(11));
   const [amount, setAmount] = useState(String(entry.amount));
@@ -93,9 +93,7 @@ export default function MovementDetail({ entry, owner, category, card, source, o
     : entry.op === "save" ? (source ?? "Efectivo") + " → " + category
     : entry.op === "withdraw" ? category + " → " + (source ?? "Efectivo")
     : card ?? entry.method;
-  const labelDate = entry.date_only
-    ? new Date(entry.date_only + "T12:00").toLocaleDateString("es-MX", {dateStyle:"medium"}) + " · --:--"
-    : new Date(entry.occurred_at).toLocaleString("es-MX", {dateStyle:"medium", timeStyle:"short", timeZone:budgetZone});
+  const labelDate = entryDateLabel(entry);
   return <div className="entry movement-detail">
     <button type="button" className="movement-open" onClick={open} aria-haspopup="dialog">
       <MovementCategoryIcon kind={entry.kind} category={category} />

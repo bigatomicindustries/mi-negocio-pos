@@ -19,6 +19,23 @@ export function localDate(date: Date) {
   return clock.format(date).replace(" ", "T");
 }
 
+// A civil timestamp without a UTC offset already names a Mexican wall time.
+// Only an absolute timestamp should be translated into the reporting zone.
+export function entryClock(value: string) {
+  return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(value)
+    ? value.replace(" ", "T").slice(0, 16) : localDate(new Date(value));
+}
+
+export function entryDay(entry: Pick<Entry, "date_only" | "occurred_at">) {
+  return entry.date_only ?? entryClock(entry.occurred_at).slice(0, 10);
+}
+
+export function entryDateLabel(entry: Pick<Entry, "date_only" | "occurred_at">) {
+  const stamp = entry.date_only ?? entryClock(entry.occurred_at);
+  const date = new Date(stamp.slice(0, 10) + "T12:00:00Z").toLocaleDateString("es-MX", {dateStyle:"medium", timeZone:"UTC"});
+  return entry.date_only ? date : date + " · " + stamp.slice(11);
+}
+
 function midnight(day: string) {
   const wall = Date.parse(day + "T00:00:00Z");
   let instant = wall;
@@ -269,7 +286,7 @@ export function compareCashFlow(entries: Entry[], day: string, period: Period) {
   // The RPC already selects this period, including entries with a date but no time.
   for (const entry of entries) {
     if (entry.kind === "Ahorro" || !reportable(entry)) continue;
-    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0, 10);
+    const date = entryDay(entry);
     const group = groups.find(item => item.from <= date && date < item.until);
     if (group) group[entry.kind === "Ingreso" ? "income" : "expense"] += Math.round(entry.amount * 100);
   }
@@ -287,7 +304,7 @@ export function monthlyIndicators(entries: Entry[], day: string, period: Period,
   const elapsed = cutoff.slice(0, 7) === month ? Number(cutoff.slice(8, 10)) : 0;
   let expense = 0, income = 0, dayExpense = 0;
   for (const entry of entries) {
-    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0, 10);
+    const date = entryDay(entry);
     if (!reportable(entry) || !elapsed || date.slice(0, 7) !== month || date > cutoff) continue;
     const cents = Math.round(entry.amount * 100);
     if (entry.kind === "Gasto") {
@@ -319,7 +336,7 @@ export function dailySpending(entries: Entry[], today: string){
   });
   for(const entry of entries){
     if(!reportable(entry) || entry.kind!=="Gasto") continue;
-    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0,10);
+    const date = entryDay(entry);
     const group=groups.find(g=>g.date===date);
     if(group) group.cents+=Math.round(entry.amount*100);
   }

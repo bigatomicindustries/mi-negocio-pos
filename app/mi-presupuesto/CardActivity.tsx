@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { budgetZone, operationLabel, money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
+import { entryDateLabel, operationLabel, money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
 import { CardFace, bankFor, colorFor } from "./bank-appearance";
 import { MovementCategoryIcon } from "./movement-appearance";
 
@@ -81,7 +81,7 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
           current.entries.length === 0 ? <p className="card-activity-empty">{page === 0 ? "No hay movimientos registrados para esta tarjeta." : "No hay más movimientos."}</p> :
           <ul className="card-activity-list">{current.entries.map(entry => {
             const delta = entry.source_id === card.id ? entry.source_delta : entry.card_delta;
-            const date = entry.date_only ? new Date(entry.date_only + "T12:00:00").toLocaleDateString("es-MX", {dateStyle:"medium"}) : new Date(entry.occurred_at).toLocaleString("es-MX",{dateStyle:"medium",timeStyle:"short",timeZone:budgetZone});
+            const date = entryDateLabel(entry);
             return <li className="card-activity-entry" key={entry.id}>
               <MovementCategoryIcon kind={entry.kind} category={entry.category}/>
               <div className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{operationLabel(entry)}{entry.pending && " · Programado"}{entry.unreconciled && " · Sin conciliar"}</small><small>{date}</small></div>
