@@ -89,7 +89,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         afterSearch={
           <section aria-label="Borradores de venta" className="pos-waiting-sales mt-2 rounded-lg border border-(--ui-border) bg-(--ui-surface) px-3 py-1">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0">
-              <h2 className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-(--ui-muted)">
+              <h2 className="flex min-w-0 items-center gap-1.5 text-sm! font-medium! text-(--ui-muted)">
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
                 Ventas en espera ({waitingDrafts.length})
               </h2>
