@@ -617,6 +617,13 @@ try {
   const quickSale=salePage.getByRole("dialog",{name:"Registrar nueva venta"});
   await quickSale.waitFor();
   await quickSale.getByRole("heading",{name:"Nueva venta",exact:true}).waitFor();
+  const quickSearch=quickSale.getByRole("textbox",{name:"Buscar por nombre o código de barras"});
+  const quickWaiting=quickSale.getByRole("region",{name:"Borradores de venta"});
+  await quickWaiting.getByRole("heading",{name:"Ventas en espera (0)"}).waitFor();
+  assert.ok(await quickSearch.evaluate(el=>el.getBoundingClientRect().bottom)<=await quickWaiting.evaluate(el=>el.getBoundingClientRect().top),"Search comes before waiting sales on mobile");
+  assert.ok(await quickWaiting.evaluate(el=>el.getBoundingClientRect().height<=90),"Empty waiting sales stay compact on mobile");
+  assert.equal(await quickWaiting.getByRole("button",{name:"Poner venta en espera"}).isDisabled(),true);
+  assert.equal(await quickWaiting.getByText(/Guardadas en este navegador/).count(),0);
   assert.equal(new URL(salePage.url()).pathname,"/");
   await quickSale.getByRole("button",{name:"Cerrar nueva venta"}).click();
   await quickSale.waitFor({state:"detached"});
@@ -637,7 +644,12 @@ try {
   assert.equal(await quickSale.count(),0);
   await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
   await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  const desktopSearch=salePage.getByRole("textbox",{name:"Buscar por nombre o código de barras"});
+  const desktopWaiting=salePage.getByRole("region",{name:"Borradores de venta"});
+  assert.ok(await desktopSearch.evaluate(el=>el.getBoundingClientRect().bottom)<=await desktopWaiting.evaluate(el=>el.getBoundingClientRect().top),"Search comes before waiting sales on desktop");
+  assert.ok(await desktopWaiting.evaluate(el=>el.getBoundingClientRect().height<=90),"Empty waiting sales stay compact on desktop");
   await salePage.getByRole("button",{name:"Poner venta en espera"}).click();
+  await desktopWaiting.getByText(/Guardadas en este navegador/).waitFor();
   await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
   await salePage.reload();
   await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
