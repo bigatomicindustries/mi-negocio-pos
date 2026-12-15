@@ -29,6 +29,7 @@ export default function ProductForm({
   value, onChange, onSubmit, onCancel, onDismiss, saving, deleting, error, product, onDelete,
 }: Props) {
   const busy = saving || deleting;
+  const unitLocked = !!product && product.stock !== 0;
   const step = value.sale_unit === "kg" ? "0.001" : "1";
   const price = (field: "sale_price" | "cost_price" | "minimum_stock" | "stock", label: string) => {
     const stock = field === "stock" || field === "minimum_stock";
@@ -55,10 +56,12 @@ export default function ProductForm({
           {price("sale_price", "Precio de venta")}
         </div>
         <label className="grid gap-1">Unidad de venta
-          <Select value={value.sale_unit} onChange={e => onChange({sale_unit: e.target.value as Draft["sale_unit"]})}>
+          <Select disabled={unitLocked} value={value.sale_unit} onChange={e => onChange({sale_unit: e.target.value as Draft["sale_unit"]})}>
             <option value="piece">Pieza</option>
             <option value="kg">Kilogramo</option>
           </Select>
+          {unitLocked && <span className="text-sm text-(--ui-muted)">La unidad de venta no puede cambiar mientras existan existencias. Se requiere una conversión explícita de inventario.</span>}
+          {product && !unitLocked && <span className="text-sm text-(--ui-muted)">Solo puedes cambiar la unidad si no hay existencias en ninguna sucursal y el historial lo permite.</span>}
         </label>
         <div className="grid grid-cols-2 gap-3">
           {!product && price("stock", "Stock inicial")}

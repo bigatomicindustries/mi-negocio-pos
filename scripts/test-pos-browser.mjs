@@ -1527,6 +1527,8 @@ try {
   const created = inv.getByRole("row").filter({hasText:"QA granel nuevo"});
   await created.getByRole("button",{name:"Editar"}).click();
   const editor = inv.getByRole("dialog",{name:"Editar producto"});
+  assert.ok(await editor.getByLabel("Unidad de venta").isDisabled(), "AF-01: stocked product unit must be locked");
+  await editor.getByText(/La unidad de venta no puede cambiar mientras existan existencias/).waitFor();
   await editor.getByRole("button",{name:"Eliminar producto"}).click();
   const remove = inv.getByRole("alertdialog",{name:"Eliminar producto"});
   await remove.waitFor();
