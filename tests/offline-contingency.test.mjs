@@ -25,3 +25,19 @@ test("pérdida de conexión después de preparar conserva UUID",async()=>{const 
 test("ACK perdido se reintenta sin confirmar de nuevo",async()=>{const f=fixture(),ack=f.api.ack;f.api.ack=async a=>{await ack(a);throw Error("network")};await assert.rejects(syncSale(f.get(),ids[5],f.api,f.save));assert.equal(f.get().sales[0].status,"committed_needs_ack");f.api.ack=ack;await syncSale(f.get(),ids[5],f.api,f.save);assert.equal(f.counts().confirmed,1);assert.equal(f.get().sales[0].status,"synced")});
 test("precio cambiado bloquea preparación",async()=>{const f=fixture();f.quote.total=26;await assert.rejects(syncSale(f.get(),ids[5],f.api,f.save));assert.equal(f.counts().prepared,0);assert.equal(f.get().sales[0].status,"queued")});
 test("rechazo se conserva y no se reconoce automáticamente",async()=>{const f=fixture();f.api.confirm=async()=>({status:"rejected",message:"Sin stock"});await assert.rejects(syncSale(f.get(),ids[5],f.api,f.save));assert.equal(f.get().sales[0].status,"review");assert.equal(f.counts().acked,0)});
+
+
+import {assertCartCurrent} from "../public/offline-terminal/core.mjs";
+test("impide cobrar una selección anterior tras cambios en otra pestaña", () => {
+  for (const change of [
+    s => s.scope.cashId = ids[7],
+    s => s.catalog[0].price++,
+    s => s.catalog[0].stock--,
+    s => s.preparedAt++
+  ]) {
+    const before = base(), after = structuredClone(before);
+    change(after);
+    assert.throws(() => assertCartCurrent(before, after));
+  }
+  assert.doesNotThrow(() => assertCartCurrent(base(), structuredClone(base())));
+});

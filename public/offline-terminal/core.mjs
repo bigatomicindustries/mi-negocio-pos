@@ -154,3 +154,14 @@ export async function encryptedBackup(){
   const b64=bytes=>{let s="";for(const byte of new Uint8Array(bytes))s+=String.fromCharCode(byte);return btoa(s)};
   return {version:1,revision:r.revision,salt:b64(r.salt),iv:b64(r.iv),payload:b64(r.payload)};
 }
+
+
+// A cart belongs to the exact catalog and cash session presented to the cashier.
+export function assertCartCurrent(previous, current) {
+  assertSameScope(previous.scope, current.scope);
+  if (previous.preparedAt !== current.preparedAt ||
+      previous.expiresAt !== current.expiresAt ||
+      JSON.stringify(previous.catalog) !== JSON.stringify(current.catalog)) {
+    throw Error("El catálogo o las existencias cambiaron. Revisa la venta antes de cobrar.");
+  }
+}
