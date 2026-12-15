@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { makeSnapshot, hasVault, createVault, unlockVault, saveVault, refreshVault, exclusive, pending, reconcileOne, cancelPendingSale, readBackup } from "../../public/offline-terminal/core.mjs";
+import { openingIntent, resumeOpening, closeLease, verifyBackup, hasVault, createVault, unlockVault, saveVault, refreshVault, exclusive, pending, reconcileOne, cancelPendingSale, readBackup } from "../../public/offline-terminal/core.mjs";
 
 const environment=process.env.NEXT_PUBLIC_SUPABASE_URL==="https://jfprzmxwrkbufsbqwvnc.supabase.co" ? "prod" :
   process.env.NEXT_PUBLIC_SUPABASE_URL==="https://pablbrladwjuczhazsms.supabase.co" ? "dev" : null;
@@ -11,7 +11,7 @@ const button="rounded-xl border px-4 py-3 font-semibold disabled:opacity-50";
 const primary=button+" bg-emerald-800 text-white";
 const panel="space-y-4 rounded-2xl border p-5";
 const when=n=>new Date(n).toLocaleString("es-MX");
-function requireData({data,error}){if(error)throw Error(error.message);return data}
+function requireData({data,error}){if(error)throw Object.assign(Error(error.message),{code:error.code});return data}
 
 export default function Contingencia(){
  const {user,perfil,negocio,sucursalActiva:branch,puedeOperar,cargando,cargandoSucursales}=useAuth();
@@ -25,6 +25,9 @@ function Terminal({scope}){
  const vault=useRef(null),working=useRef(false),mounted=useRef(true);
  const [local,setLocal]=useState(null),[exists,setExists]=useState(null),[busy,setBusy]=useState(false),[pass,setPass]=useState(""),[message,setMessage]=useState(""),[limit,setLimit]=useState("1"),[remote,setRemote]=useState(null),[auto,setAuto]=useState(false);
  const branch=scope.branchId;
+ const delay=useRef(3000);
+ const [persistent,setPersistent]=useState(null);
+ const enabled=environment==="dev"||process.env.NEXT_PUBLIC_OFFLINE_JOURNAL==="1";
  function check(state){
    if(!mounted.current||!["userId","businessId","branchId","environment"].every(k=>scope[k]===state.scope[k]))throw Error("La terminal corresponde a otro usuario o sucursal.");
  }
@@ -35,6 +38,7 @@ function Terminal({scope}){
    return requireData(await supabase.rpc("offline_pos_v1",{p_branch:branch,p_session:lease,p_action:action,p_data:data}));
  }
  async function reload(){
+   setPersistent(await navigator.storage?.persisted?.().catch(()=>false)??false);
    setExists(await hasVault());
    setRemote(await rpc("status",null));
  }
@@ -61,7 +65,7 @@ function Terminal({scope}){
  }
  async function unlock(){
    const h=await unlockVault(pass);check(h.state);
-   vault.current=h;setLocal(h.state);setPass("");
+   vault.current=h;setLocal(h.state);setPass("");setAuto(!!h.state.autoSync);
  }
  async function prepare(h){
    if(h?!h.state.finished:await hasVault())throw Error("Finaliza la terminal existente.");
@@ -72,24 +76,29 @@ function Terminal({scope}){
    if(!cash)throw Error("Abre la caja de esta sucursal antes de continuar.");
    if(localStorage.getItem("pos:web-sale:v1:"+scope.businessId+":"+scope.userId+":"+branch))throw Error("Recupera el cobro pendiente del POS.");
    if(!confirm("Se reservarán hasta "+cap+" piezas de cada producto elegible. La caja no podrá cerrarse hasta finalizar la terminal. ¿Continuar?"))return;
-   const lease=crypto.randomUUID();
-   try{
-     const response=await rpc("open",lease,{cash:cash.id,limit:cap});
-     if(Math.abs(response.startMs-Date.now())>30000)throw Error("Ajusta la hora automática del equipo.");
-     const state=makeSnapshot({...scope,lease,cashId:cash.id},response.catalog,response.startMs);
-     state.expiresAt=response.expiresMs;
-     check(state);
-     if(h)await save(h,state);else vault.current=await createVault(state,pass);
-     setPass("");setExists(true);setLocal(state);
-   }catch(e){
-     try{await rpc("finish",lease)}catch{}
-     throw e;
-   }
-   try{await navigator.storage.persist()}catch{}
+   if(!enabled)throw Error("Nuevas autorizaciones deshabilitadas.");
+   if(!await navigator.storage?.persist?.()||!await navigator.storage.persisted())
+     throw Error("El navegador no concedió almacenamiento persistente. Instala la aplicación y reintenta.");
+   const intent=openingIntent({...scope,lease:crypto.randomUUID(),cashId:cash.id},cap);
+   if(h)await save(h,intent);else vault.current=await createVault(intent,pass);
+   setPass("");setExists(true);setLocal(intent);
+   await resume(vault.current);
+ }
+ async function resume(h){
+   const state=await resumeOpening(h.state,rpc);
+   check(state);
+   await save(h,state);
    setMessage("Reserva activa. Abre la terminal y espera la confirmación de disponibilidad sin conexión.");
  }
+ async function abandon(h){
+   if(!h?.state.opening||!confirm("¿Descartar la solicitud solo si el servidor confirma que no reservó inventario?"))return;
+   const lease=h.state.scope.lease;
+   const r=await rpc("abandon",lease);
+   if(r?.abandoned!==true||r.lease!==lease)throw Error("No se pudo confirmar. Conserva la solicitud.");
+   await save(h,{...h.state,opening:null,finished:true});
+ }
  async function sync(h,refundId){
-   if(!h||h.state.finished)throw Error("Desbloquea la terminal activa.");
+   if(!h||h.state.finished||h.state.opening)throw Error("Desbloquea la terminal activa.");
    if(refundId){
      const next=await cancelPendingSale(h.state,refundId,rpc);
      await save(h,next);
@@ -98,10 +107,25 @@ function Terminal({scope}){
      return;
    }
    const errors=[];
+   // A second tab may have appended sales since the previous attempt.
    for(const sale of pending(h.state)){
      let next;
-     try{next=await reconcileOne(h.state,sale.id,rpc)}
-     catch(e){errors.push(e.message);continue}
+     const attempts=(sale.attempts||0)+1;
+     const sending={...h.state,sales:h.state.sales.map(x=>x.id===sale.id?{...x,attempts,status:"sending"}:x)};
+     await save(h,sending);
+     try{
+       next=await reconcileOne(h.state,sale.id,rpc);
+       next.lastSync=Date.now();
+       delay.current=3000;
+     }catch(e){
+       delay.current=Math.min(120000,delay.current*2);
+       const review=!!e.code;
+       await save(h,{...h.state,sales:h.state.sales.map(x=>x.id===sale.id?
+         {...x,status:review?"review":"queued",lastError:review?"Requiere revisión":"Respuesta pendiente"}:x)});
+       if(review)setAuto(false);
+       errors.push(review?"Revisa la autorización y el ticket antes de reintentar.":"Sin confirmación. Se conserva el ticket.");
+       break;
+     }
      await save(h,next);
    }
    setMessage(errors.length?"Pendientes: "+errors[0]:"Conciliación terminada. Verifica los folios.");
@@ -110,24 +134,25 @@ function Terminal({scope}){
    if(!h||pending(h.state).length)throw Error("Concilia los pendientes antes de finalizar.");
    if(!confirm("¿Detener ventas offline y liberar la reserva?"))return;
    await save(h,{...h.state,stopped:true});
-   await rpc("finish",h.state.scope.lease);
-   await save(h,{...h.state,finished:true});
+   await save(h,await closeLease(h.state,rpc));
    setAuto(false);setMessage("Reserva liberada. Ya puedes cerrar la caja.");
  }
  async function restore(file){
    if(!file||file.size>50000000||await hasVault())throw Error("Usa un navegador sin terminal guardada y un archivo de hasta 50 MB.");
    const state=await readBackup(JSON.parse(await file.text()),pass);
    check(state);
+   await verifyBackup(state,rpc);
    if(!confirm("Usa solo el último respaldo y deja de operar el equipo original. La copia solo permite conciliar. ¿Continuar?"))return;
    vault.current=await createVault(state,pass);setPass("");setExists(true);setLocal(state);
  }
  useEffect(()=>{
-   if(!auto||!local||local.finished)return;
+   if(!auto||!local||local.finished||local.opening||busy)return;
    const online=()=>void run(sync);
    window.addEventListener("online",online);
-   return()=>window.removeEventListener("online",online);
+   const timer=setTimeout(online,delay.current);
+   return()=>{clearTimeout(timer);window.removeEventListener("online",online)};
  // eslint-disable-next-line react-hooks/exhaustive-deps
- },[auto,local]);
+ },[auto,local,busy]);
  const active=local&&!local.finished;
  const queue=local?pending(local):[];
  return <main className="mx-auto max-w-3xl space-y-5 p-5">
@@ -138,23 +163,26 @@ function Terminal({scope}){
  {remote?.active&&<p>Reserva de la sucursal hasta {when(remote.expires)}. {remote.own?"Usa el equipo donde la preparaste.":"Pertenece a otro administrador."}</p>}
  {!local&&<label className="block">Frase local de al menos 12 caracteres, distinta de tu contraseña<input type="password" autoComplete="off" className="mt-2 block w-full rounded-lg border p-3" value={pass} onChange={e=>setPass(e.target.value)}/></label>}
  {!local&&exists&&<button className={primary} disabled={busy||pass.length<12} onClick={()=>run(unlock)}>Desbloquear</button>}
- {(exists===false||local?.finished)&&!remote?.active&&<>
+ {(exists===false||local?.finished)&&!remote?.active&&!enabled&&<p>Nuevas autorizaciones deshabilitadas. La conciliación sigue disponible.</p>}
+ {(exists===false||local?.finished)&&!remote?.active&&enabled&&<>
  <label className="block">Máximo de piezas a reservar por producto<input className="ml-2 w-24 rounded-lg border p-2" type="number" min="1" max="100" value={limit} onChange={e=>setLimit(e.target.value)}/></label>
  <button className={primary} disabled={busy||(!local&&pass.length<12)} onClick={()=>run(prepare)}>Reservar y preparar</button></>}
  {exists===false&&remote?.active&&remote.own&&<label className="block">Recuperar respaldo cifrado para conciliar<input className="block w-full" type="file" accept=".json" disabled={busy||pass.length<12} onChange={e=>{const file=e.target.files[0];e.target.value="";if(file)run(()=>restore(file))}}/></label>}
+ {local?.opening&&<><button className={primary} disabled={busy} onClick={()=>run(resume)}>Reintentar apertura con la misma reserva</button><button className={button} disabled={busy} onClick={()=>run(abandon)}>Descartar solicitud sin reserva</button></>}
  {active&&!local.stopped&&<a className={primary+" inline-block"} href="/offline-terminal/index.html" target="_blank" rel="noopener">Abrir terminal offline ↗</a>}
  {local&&<button className={button+" ml-2"} disabled={busy} onClick={lock}>Bloquear</button>}
  <p role="status" className="font-semibold">{busy?"Procesando…":message}</p>
  </section>
  {local&&<section className={panel}><h2 className="text-xl font-semibold">{active?"Conciliación":"Sesión finalizada"}</h2>
  <p>{local.catalog.length} productos · {queue.length} pendientes · Vencimiento {when(local.expiresAt)}</p>
- {active&&<><div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>run(sync)}>Conciliar ventas</button>
- <button className={button} disabled={busy||queue.length>0} onClick={()=>run(finish)}>Finalizar y liberar</button></div>
- <label className="block"><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/> Reintentar al recuperar la red con esta página abierta y desbloqueada</label></>}
- {local.sales.map(s=><div key={s.id} className="border-t pt-3"><b>{money(s.total)} · {s.status==="synced"?"Folio "+(s.serverNumber||s.serverId):s.status==="refunded"?"Cancelada · verificar devolución":"Pendiente"}</b>
+ <p>{money(queue.reduce((sum,s)=>sum+s.total,0))} pendientes · {persistent?"Almacenamiento persistente":"Persistencia sin confirmar"} · Última confirmación {local.lastSync?when(local.lastSync):"sin registrar"}</p>
+ {active&&!local.opening&&<><div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>run(sync)}>Conciliar ventas</button>
+ <button className={button} disabled={busy||queue.length>0||local.restored} onClick={()=>run(finish)}>Finalizar y liberar</button></div>
+ <label className="block"><input type="checkbox" checked={auto} disabled={busy} onChange={e=>{const value=e.target.checked;run(async h=>{await save(h,{...h.state,autoSync:value});setAuto(value)})}}/> Conciliar automáticamente con esta página abierta y desbloqueada</label></>}
+ {local.sales.map(s=><div key={s.id} className="border-t pt-3"><b>{money(s.total)} · {s.status==="synced"?"Folio "+(s.serverNumber||s.serverId):s.status==="refunded"?"Cancelada · verificar devolución":s.status==="review"?"Requiere revisión":s.status==="sending"?"Enviando":"Pendiente"}</b>
  <p className="break-all text-sm">{when(s.createdAt)} · {s.id}</p><p>{s.lines.map(l=>l.quantity+" × "+l.name).join(", ")}</p>
  {queue.includes(s)&&<button className={button} disabled={busy} onClick={()=>{if(confirm("¿Cancelar definitivamente esta venta pendiente de "+money(s.total)+"? Devuelve el efectivo únicamente tras confirmar la cancelación en el servidor."))run(h=>sync(h,s.id))}}>Cancelar venta pendiente</button>}</div>)}</section>}
- {remote?.active&&!active&&Date.parse(remote.expires)<Date.now()&&<details className={panel}><summary>Recuperación por pérdida de equipo</summary><p>Solo si no hay forma de recuperar la terminal. Revisa antes los respaldos y el efectivo. Las operaciones locales sin conciliar ya no podrán sincronizarse.</p>
+ {remote?.active&&(!active||local?.restored)&&Date.parse(remote.expires)<Date.now()&&<details className={panel}><summary>Recuperación por pérdida de equipo</summary><p>Solo si no hay forma de recuperar la terminal. Revisa antes los respaldos y el efectivo. Las operaciones locales sin conciliar ya no podrán sincronizarse.</p>
  <button className={button} disabled={busy} onClick={()=>run(async()=>{if(prompt("Escribe LIBERAR para invalidar la terminal vencida")==="LIBERAR"){await rpc("emergency",null,{expires:remote.expires});setMessage("Reserva vencida liberada. Verifica caja e inventario.");}})}>Liberar reserva vencida</button></details>}
  </main>;
 }
