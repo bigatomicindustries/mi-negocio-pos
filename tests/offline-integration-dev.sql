@@ -1,11 +1,30 @@
--- DEV only, with one open test register and no promotions. Roll back all test rows.
+-- Synthetic fixtures only, rolled back even on success.
 begin;
-do $test$
-declare a uuid; br uuid; c uuid; l uuid:=gen_random_uuid(); op uuid:=gen_random_uuid(); product jsonb; data jsonb; result jsonb; qty numeric; r jsonb;
+set local statement_timeout='40s';
+set local plpgsql.check_asserts=on;
+do $qa$
+declare
+ b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); other_br uuid:=gen_random_uuid();
+ u uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); foreign_user uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
+ op uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); c uuid; l uuid:=gen_random_uuid(); product jsonb; data jsonb; qty numeric; r jsonb; args jsonb; args2 jsonb; result jsonb; replay jsonb; list jsonb;
 begin
- select p.id,x.branch_id,x.id into strict a,br,c from public.cash_sessions x join public.profiles p using(business_id) where p.active and p.role='admin' and x.status='open' limit 1;
- perform set_config('request.jwt.claim.sub',a::text,true);
- perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
+ select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
+ insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(cashier,cashier::text||'@example.test','authenticated','authenticated',now()),(foreign_user,foreign_user::text||'@example.test','authenticated','authenticated',now());
+ insert into public.businesses(id,name,slug) values(b,'QA recovery',b::text),(other_b,'QA foreign',other_b::text);
+ insert into public.subscriptions(business_id,plan_id,status,current_period_ends_at) values(b,plan,'active',now()+interval '30 days'),(other_b,plan,'active',now()+interval '30 days');
+ insert into public.profiles(id,full_name,role,business_id) values(u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b),(foreign_user,'QA foreign','admin',other_b);
+ insert into public.branches(id,business_id,name,is_main) values(br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
+ insert into public.profile_branches(profile_id,branch_id,business_id) values(u,br,b),(cashier,br,b),(foreign_user,other_br,other_b);
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(p,b,'QA product',5,15,'piece');
+ insert into public.branch_inventory(business_id,branch_id,product_id,stock) values(b,br,p,10) on conflict(branch_id,product_id) do update set stock=10;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ set local role authenticated;
+ perform public.open_cash_session(100,br);
+ reset role;
+ select id into strict c from public.cash_sessions where branch_id=br and status='open';
  r:=public.offline_pos_v1(br,'open',l,jsonb_build_object('cash',c,'limit',1));
  product:=r->'catalog'->0;
  select stock into qty from branch_inventory where branch_id=br and product_id=(product->>'id')::uuid;
@@ -35,4 +54,4 @@ begin
  if result->>'status'<>'refunded' or public.offline_pos_v1(br,'sale',l,data)<>result then raise exception 'refund failed';end if;
  perform public.offline_pos_v1(br,'finish',l);
  if exists(select 1 from pos_internal.offline_stock where session_id=l) then raise exception 'stock not released';end if;
-end $test$; select 'ok' as integration; rollback;
+end $qa$; select 'ok' as integration; rollback;
