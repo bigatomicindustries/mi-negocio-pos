@@ -2,12 +2,17 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
+import { useSidebar } from "./useSidebar";
 import { nombreRol } from "@/lib/roles";
 import { planLabel } from "@/lib/pos-access";
 
 const icons = {
+  paymentLink: "M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7l2-2",
+  register: "M4 9h15l3 8v4H2v-4zM2 17h20M8 9V3h8v6M7 13h.5M11 13h.5M15 13h.5",
+  report: "M5 3h10l4 4v14H5zM14 3v5h5M8 17v-3M12 17v-6M16 17v-4",
+  board: "M3 4h18v16H3zM9 4v16M15 4v16M6 8v6M12 8v2M18 8v4",
   home: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   cart: "M2 3h3l3 12h12l2-9H6M9 21h.01M19 21h.01",
   wallet: "M3 6h16a2 2 0 0 1 2 2v11H5a2 2 0 0 1-2-2V6l14-3v3M21 11h-5a2 2 0 0 0 0 4h5M16 13h.01",
@@ -45,52 +50,18 @@ function isCurrent(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
-// Only structural background surfaces, never links, controls or their children.
-function isSidebarBackground(event: MouseEvent<HTMLElement> | PointerEvent<HTMLElement>) {
-  if (!(event.target instanceof HTMLElement)) return false;
-  const target = event.target;
-  if (!target.matches(".pos-sidebar,.pos-brand-row,.pos-platform,.pos-side-scroll,.pos-group,.pos-group-links,.pos-account")) return false;
-  if (target.matches(".pos-side-scroll")) {
-    const rect = target.getBoundingClientRect();
-    if (event.clientX >= rect.left + target.clientLeft + target.clientWidth ||
-        event.clientY >= rect.top + target.clientTop + target.clientHeight) return false;
-  }
-  return true;
-}
-
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { perfil, negocio, sucursales, sucursalActiva, cambiarSucursal, cargandoSucursales,
     cerrarSesion, canAccessModule, planSlug, esPlatformAdmin } = useAuth();
-  const [collapsed, setCollapsed] = useState(true);
+  const [collapsed, setCollapsed] = useSidebar();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileGroups, setMobileGroups] = useState<Record<string, boolean>>({});
   const mobileOpener = useRef<HTMLButtonElement | null>(null);
   const sidebar = useRef<HTMLElement>(null);
   const mobileToggle = useRef<HTMLButtonElement>(null);
-  const backgroundPress = useRef<{ x:number; y:number; scrollTop:number } | null>(null);
-  const toggleSidebar = () => setCollapsed(value => !value);
-
-  function startBackgroundPress(event: PointerEvent<HTMLElement>) {
-    backgroundPress.current = null;
-    if (!window.matchMedia("(min-width: 1100px)").matches || !event.isPrimary || event.button !== 0 || !isSidebarBackground(event)) return;
-    backgroundPress.current = { x:event.clientX, y:event.clientY, scrollTop:sidebar.current?.querySelector(".pos-side-scroll")?.scrollTop ?? 0 };
-  }
-
-  function trackBackgroundPress(event: PointerEvent<HTMLElement>) {
-    const start = backgroundPress.current;
-    if (start && Math.hypot(event.clientX-start.x,event.clientY-start.y)>5) backgroundPress.current = null;
-  }
-
-  function clickSidebarBackground(event: MouseEvent<HTMLElement>) {
-    const start = backgroundPress.current;
-    backgroundPress.current = null;
-    if (!start || !window.matchMedia("(min-width: 1100px)").matches || event.button !== 0 || event.detail === 0 || !isSidebarBackground(event)) return;
-    if (Math.hypot(event.clientX-start.x,event.clientY-start.y)>5 ||
-        start.scrollTop !== (sidebar.current?.querySelector(".pos-side-scroll")?.scrollTop ?? 0)) return;
-    toggleSidebar();
-  }
+  const toggleSidebar = () => setCollapsed(!collapsed);
   const closeMobile = () => setMobileOpen(false);
   const restoreMobileFocus = () => (mobileOpener.current ?? mobileToggle.current)?.focus();
   const openMobile = (event: MouseEvent<HTMLButtonElement>) => { mobileOpener.current = event.currentTarget; setMobileGroups({}); setMobileOpen(true); };
@@ -152,7 +123,7 @@ export default function Navbar() {
       { href: "/superadmin/suscripciones", name: "Suscripciones", icon: "plan" },
     ] },
     { name: "Comercial", items: [
-      { href: "/superadmin/tablero", name: "Tablero CRM", icon: "budget" },
+      { href: "/superadmin/tablero", name: "Tablero CRM", icon: "board" },
       { href: "/superadmin/prospectos", name: "Prospectos", icon: "users" },
       { href: "/superadmin/oportunidades", name: "Oportunidades", icon: "arrows" },
       { href: "/superadmin/centro-trabajo", name: "Centro de trabajo", icon: "history" },
@@ -163,9 +134,9 @@ export default function Navbar() {
       { href: "/ventas", name: "Nueva venta", icon: "cart" },
       { href: "/caja", name: "Caja", icon: "wallet" },
       { href: "/historial", name: "Historial de ventas", icon: "history" },
-      { href: "/enlaces-de-pago", name: "Enlaces de pago", icon: "history" },
-      { href: "/historial-cajas", name: "Historial de cajas", icon: "history" },
-      { href: "/reportes", name: "Reportes", icon: "budget", visible: canAccessModule("reports") },
+      { href: "/enlaces-de-pago", name: "Enlaces de pago", icon: "paymentLink" },
+      { href: "/historial-cajas", name: "Historial de cajas", icon: "register" },
+      { href: "/reportes", name: "Reportes", icon: "report", visible: canAccessModule("reports") },
     ] },
     { name: "Operación", items: [
       { href: "/inventario", name: "Inventario", icon: "box" },
@@ -189,7 +160,12 @@ export default function Navbar() {
 
   return <>
     <style>{`
-      .pos-sidebar { position:fixed; inset:0 auto 0 0; width:248px; height:100dvh; z-index:60; background:var(--pos-surface, #111b2b); color:var(--foreground-dark, #e2e8f0); display:flex; flex-direction:column; padding:14px 12px; border-right:1px solid var(--pos-border, #263449); font-size:14px; }
+      .pos-sidebar { position:fixed; inset:0 auto 0 0; width:248px; height:100dvh; z-index:60; background:var(--ui-sidebar); color:var(--foreground-dark, #e2e8f0); display:flex; flex-direction:column; padding:14px 12px; border-right:1px solid var(--pos-border, #263449); font-size:14px; }
+      :root .pos-sidebar :focus-visible { outline:2px solid #86efac; outline-offset:-2px; }
+      .pos-sidebar .pos-side-link[aria-current="page"] { box-shadow:inset 3px 0 #86efac; }
+      .pos-sidebar .pos-mobile-group-toggle { color:var(--ui-muted, #bfcbdb); }
+      :root:not([data-theme=dark]) .pos-sidebar .pos-mobile-group-toggle { color:#bfcbdb; }
+      .pos-top-link[aria-current="location"] { box-shadow:inset 0 -3px var(--ui-action); }
       .pos-sidebar svg,.pos-topbar svg { flex-shrink:0; }
       .pos-sidebar a,.pos-sidebar button { -webkit-tap-highlight-color:transparent; }
       .pos-sidebar :focus-visible,.pos-topbar :focus-visible { outline:2px solid var(--pos-primary, #34d399); outline-offset:2px; }
@@ -210,7 +186,7 @@ export default function Navbar() {
       .pos-branch-compact { display:none; width:100%; justify-content:center; padding:10px 0; color:var(--foreground-dark, #dbe5ef); border-radius:9px; background:var(--pos-secondary, #202e41); margin-bottom:12px; }
       .pos-side-scroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--pos-border, #455469) transparent; flex:1; padding:0 1px 6px; }
       .pos-group + .pos-group { margin-top:14px; }
-      .pos-group-title { color:var(--pos-muted, #94a8bd); text-transform:uppercase; font-size:10px; letter-spacing:.08em; font-weight:700; margin:0 0 4px 10px; }
+      .pos-group-title { color:var(--pos-muted, #adbdcf); text-transform:uppercase; font-size:10px; letter-spacing:.08em; font-weight:700; margin:0 0 4px 10px; }
       .pos-group-links { display:grid; gap:2px; }
       .pos-account { border-top:1px solid var(--pos-border, #354257); margin-top:10px; padding-top:10px; }
       .pos-account-info { display:flex; gap:10px; align-items:center; min-width:0; padding:4px 5px 8px; }
@@ -243,7 +219,7 @@ export default function Navbar() {
       @media (min-width:1100px) {
         body:has(#pos-sidebar) { padding-left:248px; }
         body:has(#pos-sidebar[data-collapsed="true"]) { padding-left:72px; }
-        .pos-sidebar { z-index:45; cursor:pointer; }
+        .pos-sidebar { z-index:45; }
         .pos-sidebar .pos-group-title,.pos-sidebar .pos-branch,.pos-sidebar .pos-account-info { cursor:default; }
         .pos-sidebar a,.pos-sidebar button,.pos-sidebar select { cursor:pointer; }
         .pos-sidebar[data-collapsed="true"] { width:72px; padding-inline:10px; }
@@ -270,6 +246,7 @@ export default function Navbar() {
         .pos-brand-row .pos-mobile-close { grid-column:3; }
       }
       @media (prefers-reduced-motion:no-preference) {
+        .pos-side-link,.pos-top-link { transition:color .12s,background-color .12s; }
         @media (max-width:1099px) { .pos-sidebar { transition:transform .2s ease,visibility .2s; } }
       }
     `}</style>
@@ -279,7 +256,7 @@ export default function Navbar() {
         onClick={toggleSidebar}><Icon name="panel" /></button>
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
         aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={openMobile}><Icon name="menu" /></button>
-      {!inPlatform && <span className="pos-topbar-name" title={businessName}>{businessName}</span>}
+      {!inPlatform && <span className="pos-topbar-name" title={businessName}>{businessName}{sucursalActiva && <span className="hidden md:inline"> · {sucursalActiva.name}</span>}</span>}
       {inPlatform && <span className="pos-topbar-name pos-mobile-only">Superadmin</span>}
       <nav className="pos-top-links" aria-label="Accesos principales">
         {inPlatform && <><Link href="/superadmin" className="pos-top-link pos-mobile-only" aria-current={pathname === "/superadmin" ? "page" : undefined} onClick={closeMobile}><Icon name="home"/><span>Inicio</span></Link><Link href="/superadmin/negocios" className="pos-top-link pos-mobile-only" aria-current={isCurrent(pathname, "/superadmin/negocios") ? "page" : undefined} onClick={closeMobile}><Icon name="store"/><span>Negocios</span></Link></>}
@@ -293,10 +270,7 @@ export default function Navbar() {
     </header>
     <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); restoreMobileFocus(); }} />
     <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación"
-      onPointerDown={startBackgroundPress} onPointerMove={trackBackgroundPress}
-      onPointerCancel={() => { backgroundPress.current = null; }}
-      onPointerLeave={() => { backgroundPress.current = null; }}
-      onClick={clickSidebarBackground}>
+      role={mobileOpen ? "dialog" : undefined} aria-modal={mobileOpen || undefined}>
       <div className="pos-brand-row">
         <Link href={inPlatform ? "/superadmin" : "/"} className="pos-brand" onClick={closeMobile} title={sidebarName} aria-label={sidebarName}>
           <span className="pos-brand-mark" aria-hidden="true">{sidebarName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{sidebarName}</span>
@@ -311,7 +285,10 @@ export default function Navbar() {
             {sucursales.map(sucursal => <option key={sucursal.id} value={sucursal.id}>{sucursal.name}</option>)}
           </select> : <span className="pos-branch-name">{sucursalActiva?.name || "Sin sucursal activa"}</span>}
       </div>
-      <button type="button" className="pos-branch-compact" onClick={() => setCollapsed(false)} title={sucursalActiva?.name || "Sucursal actual"} aria-label="Expandir selector de sucursal"><Icon name="store" /></button></>}
+      <button type="button" className="pos-branch-compact" onClick={() => {
+        setCollapsed(false);
+        requestAnimationFrame(() => (sidebar.current?.querySelector<HTMLElement>(".pos-branch select") ?? document.querySelector<HTMLElement>(".pos-desktop-toggle"))?.focus());
+      }} title={sucursalActiva?.name || "Sucursal actual"} aria-label="Expandir selector de sucursal"><Icon name="store" /></button></>}
       <nav className="pos-side-scroll" aria-label="Navegación principal">
         {visibleGroups.map((group, index) => {
           const groupOpen = mobileGroups[group.name] ?? (index === 0 || group.items.some(item => inPlatform && item.href === "/superadmin" ? pathname === "/superadmin" : isCurrent(pathname, item.href)));

@@ -27,11 +27,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head><script dangerouslySetInnerHTML={{ __html: themeBootstrap }} /></head>
-<body className="min-h-full flex flex-col">
-<AppShell>
-  {children}
-</AppShell>
-</body>
+      <body className="min-h-full flex flex-col">
+        <AppShell>{children}</AppShell>
+      </body>
     </html>
   );
 }

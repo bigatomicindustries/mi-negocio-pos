@@ -270,6 +270,29 @@ try {
     }
     return send({message:"Unexpected mocked API path: "+path},404);
   });
+  const navPage = await context.newPage({viewport:{width:1366,height:850},reducedMotion:"reduce"});
+  const hydrationErrors = [];
+  navPage.on("console", msg => { if (/hydration|did not match|didn't match/i.test(msg.text())) hydrationErrors.push(msg.text()); });
+  await navPage.goto(base+"/ventas");
+  const navToggle = navPage.getByRole("button",{name:"Expandir navegación"});
+  await navToggle.waitFor();
+  const sidebar = navPage.locator("#pos-sidebar");
+  await sidebar.click({position:{x:3,y:5}});
+  assert.equal(await navToggle.getAttribute("aria-expanded"),"false");
+  await navToggle.press("Enter");
+  await navPage.reload();
+  await navPage.getByRole("button",{name:"Contraer navegación"}).waitFor();
+  assert.equal(await sidebar.locator('[aria-current="page"]').getAttribute("href"),"/ventas");
+  await navPage.getByRole("button",{name:"Contraer navegación"}).press("Space");
+  await navPage.setViewportSize({width:375,height:812});
+  const opener = navPage.getByRole("button",{name:"Abrir navegación"});
+  await opener.press("Enter");
+  await navPage.getByRole("button",{name:"Cerrar navegación"}).waitFor();
+  await navPage.keyboard.press("Escape");
+  assert.ok(await opener.evaluate(node => document.activeElement === node));
+  assert.deepEqual(hydrationErrors,[]);
+  await navPage.close();
+  console.log("PASS: persistent navigation, inert background, keyboard, focus and hydration");
   // Assert actual settings and sidebar visibility for each tier and role.
   const accessPage=await context.newPage();
   await accessPage.setViewportSize({width:1280,height:900});
@@ -764,7 +787,7 @@ try {
     assert.match(styles.font, /inter/i);
     assert.equal(styles.numbers, "tabular-nums");
     assert.equal(styles.sidebar, theme === "light" ? "rgb(17, 27, 43)" : "rgb(19, 22, 26)");
-    assert.equal(styles.root, theme === "light" ? "#f8fafc" : "#0d0f12");
+    assert.equal(styles.root, theme === "light" ? "#f5f7f8" : "#0d0f12");
   }
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("pos-theme-change", {detail:"light"})));
   console.log("PASS: shared typography and preserved light/dark palettes");

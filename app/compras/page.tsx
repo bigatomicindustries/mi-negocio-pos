@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "../components/ui";
 import { usePurchasesController } from "./usePurchasesController";
 import PurchasesTable from "./PurchasesTable";
 import NewPurchaseDialog from "./NewPurchaseDialog";
@@ -53,14 +54,7 @@ return (
             </p>
           </div>
 
-          <button
-  type="button"
-  onClick={abrirNuevaCompra}
-  disabled={blocked}
-  className="rounded-xl bg-green-600 px-5 py-3 font-semibold text-white transition hover:bg-green-700"
->
-  + Nueva compra
-</button>
+          <Button onClick={abrirNuevaCompra} disabled={blocked}>+ Nueva compra</Button>
 
         </div>
 
