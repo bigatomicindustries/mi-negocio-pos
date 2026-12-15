@@ -81,6 +81,7 @@ try {
     const list = rows => send(offset>0?[]:rows);
     if(path==="/rest/v1/rpc/list_financial_incidents"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);const rows=q.p_status==="all"||(q.p_status==="resolved")===(incidentRow.incident_status==="resolved")?[incidentRow]:[];return send({rows,total:rows.length,amount:rows.length?incidentRow.amount:0,responsibles:[{id:actor,name:"QA admin"}]});}
     if(path==="/rest/v1/rpc/get_financial_incident_events")return send([...incidentEvents].reverse());
+    if(path==="/rest/v1/rpc/regularize_closed_web_sale"){const q=req.postDataJSON();assert.equal(q.p_operation,incidentRow.operation_id);assert.equal(q.p_revision,incidentRow.revision);assert.equal(q.p_reference,"QA-PAID-123");assert.equal(q.p_paid_delivered,true);incidentRow={...incidentRow,revision:1,incident_status:"resolved",resolution:"regularized",resolved_at:"2026-12-15T12:00:00Z",sale_number:"QA-REGULARIZED",allowed_resolutions:[]};return send({revision:1,status:"resolved",number:"QA-REGULARIZED"});}
     if(path==="/rest/v1/rpc/update_financial_incident"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);assert.equal(q.p_operation,incidentRow.operation_id);assert.equal(q.p_revision,incidentRow.revision);assert.ok(q.p_reason.length>=10&&q.p_evidence.length>=10);assert.ok(["assign","refunded"].includes(q.p_action));if(q.p_action==="assign")assert.equal(q.p_responsible,actor);const resolved=q.p_action==="refunded";incidentRow={...incidentRow,revision:incidentRow.revision+1,incident_status:resolved?"resolved":"review",responsible_id:actor,responsible:"QA admin",resolution:resolved?"refunded":null,resolved_at:resolved?"2026-12-14T12:00:00Z":null,allowed_resolutions:resolved?[]:["unpaid","refunded"]};incidentEvents.push({revision:incidentRow.revision,actor,actor_name:"QA admin",responsible_id:actor,action:q.p_action,reason:q.p_reason,evidence:q.p_evidence,created_at:"2026-12-14T12:00:00Z"});return send({revision:incidentRow.revision,status:incidentRow.incident_status});}
     if(path==="/rest/v1/rpc/get_manual_payment_policy") return send(manualPolicyFixture?{require_reference:true,approval_threshold:10}:{require_reference:false,approval_threshold:null});
     if(path==="/rest/v1/rpc/request_manual_payment_approval"){manualApprovalAttempts.push(req.postDataJSON().p_args);return send({status:manualPolicyFixture?"pending":"not_required"});}
@@ -486,6 +487,22 @@ try {
   await center.getByRole("button",{name:"Gestionar incidencia y bitácora"}).click();
   await center.getByText("Evidencia: Comprobante de devolución QA",{exact:true}).waitFor();
   assert.equal(incidentEvents.length,2);assert.equal(saleAttempts.length,0);
+  incidentRow={...incidentRow,incident_status:"open",revision:0,resolution:null,resolved_at:null,allowed_resolutions:["regularized"]};
+  await center.getByRole("combobox").first().selectOption("open");
+  await center.getByRole("button",{name:"Gestionar incidencia y bitácora"}).click();
+  await center.getByLabel("Acción permitida").selectOption("regularized");
+  await center.getByLabel("Motivo",{exact:true}).fill("Pago original y entrega verificados");
+  await center.getByLabel(/Evidencia/).fill("Comprobante original QA");
+  await center.getByRole("checkbox").check();
+  const regularize=center.getByRole("button",{name:"Regularizar venta sin nuevo cobro"});
+  assert.ok(await regularize.isDisabled());
+  await center.getByLabel("Referencia única del pago").fill("QA-PAID-123");
+  assert.ok(await regularize.isDisabled());await center.getByRole("checkbox").check();await regularize.click();
+  await center.getByText("No hay incidencias en este estado.").waitFor();
+  await center.getByRole("combobox").selectOption("resolved");
+  await center.getByText(/Venta: QA-REGULARIZED/).waitFor();
+  assert.equal(saleAttempts.length,0);
+  console.log("PASS AF-03: explicit payment and delivery evidence, unique reference, no new checkout, resolved incident");
   await incidents.close();
   console.log("PASS AF-006: incident center, assignee, evidence, allowed resolution and audit");
 

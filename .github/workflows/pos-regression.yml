@@ -109,6 +109,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f sql/test/manual_payment_reconciliation.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_005_manual_payment_policy.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_006_financial_incidents.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/af_03_closed_sale_regularization.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/income_statement.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/aud_002_refund_rounding.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/ud_003_return_quote.sql
