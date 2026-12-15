@@ -154,13 +154,13 @@ async function recoverPurchase(key:string,branchId:string,signal?:AbortSignal){
 }
 useEffect(()=>{
  if(!pendingKey||!scopeKey||!branchId||pendingBusy)return;
- const key=pendingKey,scope=viewScope;
+ const key=pendingKey,scope=viewScope,checkedBranch=branchId;
  let live=true,request:AbortController|null=null;
  async function sync(){
   if(operationInFlight.current)return;
   request?.abort();const controller=new AbortController();request=controller;
   const current=()=>live&&!controller.signal.aborted&&viewScopeRef.current===scope&&!operationInFlight.current;
-  try{const {operation,server}=await recoverPurchase(key,branchId,controller.signal);
+  try{const {operation,server}=await recoverPurchase(key,checkedBranch,controller.signal);
    if(!current())return;
    setPendingCheckedScope(scope);
    setPendingState({key,operation,server,error:""});
