@@ -1,0 +1,73 @@
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const { createServer } = require("node:http");
+const fs = require("node:fs");
+const { tmpdir } = require("node:os");
+const path = require("node:path");
+
+(async()=>{
+  const profile=fs.mkdtempSync(path.join(tmpdir(),"offline-qa-"));
+  const server=createServer((req,res)=>{
+    if(!/^\/(ventas-sw\.js|offline-terminal\/[a-z.-]+)$/.test(req.url))return res.writeHead(404).end();
+    const file=path.join(__dirname,"../public",req.url);
+    if(!fs.existsSync(file))return res.writeHead(404).end();
+    res.setHeader("Content-Type",file.endsWith(".html")?"text/html":file.endsWith(".svg")?"image/svg+xml":file.endsWith(".webmanifest")?"application/manifest+json":"text/javascript");
+    res.end(fs.readFileSync(file));
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  const origin="http://127.0.0.1:"+server.address().port;
+  let context;
+  const launch=async()=>{
+    context=await chromium.launchPersistentContext(profile,{executablePath:process.env.CHROMIUM_BIN,headless:true});
+    const page=context.pages()[0];
+    page.setDefaultTimeout(8000);
+    page.on("pageerror",e=>console.error(e.message));
+    return page;
+  };
+  const unlock=async page=>{
+    await page.fill("#pass","synthetic-only-pass");
+    await page.click("#unlock");
+    await page.waitForSelector("#workspace");
+  };
+  try{
+    let page=await launch();
+    await page.goto(origin+"/offline-terminal/index.html");
+    await page.waitForFunction(()=>document.querySelector("#cache").textContent.includes("Puedes desconectar"));
+    await page.evaluate(async()=>{
+      const m=await import("/offline-terminal/core.mjs");
+      const id=()=>crypto.randomUUID();
+      const scope={environment:"dev",userId:id(),businessId:id(),branchId:id(),cashId:id(),lease:id(),cashierName:"QA",businessName:"QA",branchName:"QA"};
+      const state=m.makeSnapshot(scope,[{id:id(),name:"Producto QA",barcode:"234",stock:2,price:1500}]);
+      state.protocol=2;
+      await m.createVault(state,"synthetic-only-pass");
+    });
+    await context.setOffline(true);
+    await page.reload();
+    await unlock(page);
+    await page.fill("#search","234");
+    await page.click("#products button");
+    await page.fill("#paid","20");
+    await page.click("#charge");
+    await page.waitForSelector("#sales button");
+    assert.match(await page.textContent("#status"),/5\.00/);
+    await context.close();
+    page=await launch();
+    await context.setOffline(true);
+    await page.goto(origin+"/ventas");
+    await unlock(page);
+    assert.match(await page.textContent("#sales"),/15\.00/);
+    const result=await page.evaluate(async()=>{
+      const m=await import("/offline-terminal/core.mjs");
+      const pass="synthetic-only-pass";
+      const a=await m.unlockVault(pass), b=await m.unlockVault(pass);
+      const backup=await m.readBackup(await m.encryptedBackup(),pass);
+      await m.saveVault(a,{...a.state,stopped:true});
+      let rejected=false;
+      try{await m.saveVault(b,b.state)}catch{rejected=true}
+      const c=await m.unlockVault(pass);
+      return [backup.restored,backup.stopped,c.state.sales.length,c.state.sales[0].cash.net,c.state.catalog[0].stock,rejected,c.state.stopped];
+    });
+    assert.deepEqual(result,[true,true,1,1500,1,true,true]);
+    console.log("PASS offline reload, cash, cold /ventas, encrypted backup, stale writer");
+  }finally{await context?.close();server.close();fs.rmSync(profile,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1});

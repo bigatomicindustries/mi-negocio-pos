@@ -91,6 +91,13 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214223200_af_005_verified_point_exemption.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214224000_af_006_financial_incidents.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215030000_pos_audit_integrity_13.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215180000_offline_pos.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215193000_offline_journal.sql
+      - name: Offline SQL (synthetic, rolled back)
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -f tests/offline-integration-dev.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/offline-journal.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/offline-stress.sql
       - name: Real SQL integration tests (final migrated schema)
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_mobile_compatibility.sql
@@ -137,6 +144,8 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/pos-browser" --no-save --package-lock=false playwright@1.58.2
           "$RUNNER_TEMP/pos-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Offline reload and persistent browser restart
+        run: NODE_PATH="$RUNNER_TEMP/pos-browser/node_modules" node tests/offline-browser.cjs
       - name: Run real UI with synthetic API
         run: |
           npm run dev -- --hostname 127.0.0.1 --port 3100 > "$RUNNER_TEMP/pos-next.log" 2>&1 &
