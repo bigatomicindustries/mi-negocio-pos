@@ -51,9 +51,13 @@ const path = require("node:path");
     await page.waitForSelector("#sales button");
     assert.match(await page.textContent("#status"),/5\.00/);
     await context.close();
+    // A restarted worker may have its own network context. Cut the origin too.
+    await new Promise(resolve=>server.close(resolve));
     page=await launch();
     await context.setOffline(true);
-    await page.goto(origin+"/ventas");
+    const response=await page.goto(origin+"/ventas");
+    assert.ok(response.fromServiceWorker() && response.ok(), "cold start HTTP "+response.status());
+    await page.waitForFunction(()=>document.querySelector("#cache").textContent.includes("Puedes desconectar"));
     await unlock(page);
     assert.match(await page.textContent("#sales"),/15\.00/);
     const result=await page.evaluate(async()=>{

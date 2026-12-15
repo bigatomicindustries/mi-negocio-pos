@@ -92,6 +92,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214224000_af_006_financial_incidents.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215030000_pos_audit_integrity_13.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215180000_offline_pos.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f sql/test/offline_writer_prerequisite.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215193000_offline_journal.sql
       - name: Offline SQL (synthetic, rolled back)
         run: |
