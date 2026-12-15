@@ -86,6 +86,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214215000_ud_003_sale_return_quote.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214215500_aud_004_financial_recovery.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214220000_af_001_purchase_quote.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214223000_af_005_manual_payment_policy.sql
       - name: Real SQL integration tests (final migrated schema)
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_mobile_compatibility.sql
