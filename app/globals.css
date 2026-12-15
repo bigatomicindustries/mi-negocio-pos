@@ -670,3 +670,96 @@ html:has(#comparador-planes[open]) {
   --ui-info-bg: var(--pos-info-surface);
 }
 html:has(dialog[open][aria-modal="true"]) { overflow: hidden; }
+
+/* Mobile workspace refinement: preserve desktop and shared business logic. */
+.pos-mobile-branch-name { display: none; }
+@media screen and (max-width: 767px) {
+  :root {
+    --pos-mobile-nav-height: 3.75rem;
+    --navbar-height: calc(3.25rem + env(safe-area-inset-top, 0px));
+    scroll-padding-top: calc(var(--navbar-height) + .5rem);
+  }
+  :root body .pos-topbar {
+    min-height: var(--navbar-height);
+    padding-top: calc(.35rem + env(safe-area-inset-top, 0px));
+    padding-bottom: .35rem;
+    padding-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));
+    color: var(--foreground);
+    background: var(--pos-shell, var(--ui-surface));
+  }
+  /* A single menu launcher on phones; tablet and desktop retain their controls. */
+  :root body .pos-topbar .pos-mobile-toggle { display: none; }
+  .pos-topbar .pos-topbar-name { display: flex; flex-direction: column; justify-content: center; gap: .1rem; min-height: 40px; }
+  .pos-topbar .pos-business-name { font-weight: 650; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; }
+  .pos-topbar .pos-mobile-branch-name { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ui-muted); font-size: .75rem; line-height: 1.25; }
+  :root body:has(.pos-topbar) { padding-bottom: calc(var(--pos-mobile-nav-space) + .5rem); }
+  :root body:has(.pos-mobile-cart) { padding-bottom: calc(var(--pos-mobile-nav-space) + 6rem); }
+  :root body .pos-top-links { gap: .25rem; min-height: var(--pos-mobile-nav-space); }
+  :root body .pos-top-links .pos-top-link { min-height: 48px; gap: .2rem; font-size: .72rem; font-weight: 500; color: var(--ui-muted); background: transparent; box-shadow: none; }
+  :root body .pos-top-links .pos-top-link[aria-current],
+  :root body .pos-top-links .pos-mobile-more[aria-expanded="true"],
+  :root[data-theme="dark"] body .pos-top-links .pos-top-link[aria-current],
+  :root[data-theme="dark"] body .pos-top-links .pos-mobile-more[aria-expanded="true"] {
+    color: var(--ui-success); background: var(--ui-success-bg); border-color: transparent;
+  }
+  :root body .pos-top-links .pos-top-link[aria-current] { font-weight: 650; }
+  :root body .pos-sidebar {
+    inset: auto 0 0; width: 100%; height: min(88dvh, 44rem);
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - .5rem);
+    transform: translateY(100%); border-right: 0; border-top: 1px solid var(--pos-border, #354257);
+    border-radius: 1.25rem 1.25rem 0 0; box-shadow: 0 -12px 36px rgb(0 0 0 / .18);
+    padding: .5rem max(1rem, env(safe-area-inset-right, 0px)) max(.75rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  }
+  :root body .pos-sidebar[data-mobile-open="true"] { transform: translateY(0); }
+  .pos-sidebar::before { content: ""; flex: none; align-self: center; width: 2rem; height: .25rem; margin: .1rem 0 .5rem; border-radius: 999px; background: var(--pos-muted, #94a3b8); opacity: .55; }
+  .pos-sidebar .pos-brand-row { margin-bottom: .4rem; }
+  .pos-sidebar .pos-side-scroll { scrollbar-width: thin; }
+  .pos-sidebar .pos-account { flex: none; }
+  :root body main.pos-home, :root body main.crm-workspace, :root body main.budget {
+    padding-inline: max(.875rem, env(safe-area-inset-left, 0px)) max(.875rem, env(safe-area-inset-right, 0px));
+    padding-block: .875rem;
+  }
+  :root body .pos-home > div > header { gap: .5rem; }
+  :root body .pos-home .pos-scope-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; gap: .4rem; }
+  :root body .pos-home .pos-scope-controls button { padding: .4rem .5rem; font-size: .8rem; line-height: 1.25; min-height: 44px; overflow-wrap: anywhere; }
+  :root body .pos-home > div > header > div:last-child { align-items: stretch; }
+  :root body .pos-home .pos-seller-cta { min-height: 56px; padding: .65rem .75rem; font-size: 1.125rem; border-radius: .875rem; box-shadow: none; }
+  :root body .pos-home .pos-seller-cta svg { width: 1.375rem; height: 1.375rem; }
+  :root body .pos-home .pos-cash-card { padding: .75rem; }
+  .pos-home .pos-cash-card > a { padding-inline: .75rem; }
+  .pos-home .pos-cash-details { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: .4rem; }
+  .pos-home .pos-cash-expected { grid-column: 1 / -1; padding-block: .45rem .55rem; border-bottom: 1px solid var(--ui-border); display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem .6rem; }
+  .pos-home .pos-cash-expected strong { font-size: 1.125rem; letter-spacing: -.025em; }
+  :root body .pos-home .pos-quick-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  :root body .pos-home .pos-quick-links a { min-height: 54px; padding: .55rem .6rem; gap: .4rem; }
+  .pos-home .pos-quick-links a .pos-icon-box { width: 1.65rem; height: 1.65rem; }
+  .pos-home .pos-quick-links a strong { font-size: .8rem; line-height: 1.25; overflow-wrap: anywhere; }
+  .pos-home .pos-quick-links a > span:last-child { display: none; }
+  :root body .crm-workspace .crm-tabs { border-radius: .75rem; background: var(--ui-surface); border: 1px solid var(--ui-border); padding: .2rem; gap: .15rem; scrollbar-width: thin; }
+  :root body .crm-workspace .crm-tab { border-radius: .5rem; border-bottom: 0; padding-inline: .65rem; }
+  :root body .crm-workspace .crm-tab[aria-current="page"] { background: var(--ui-success-bg); color: var(--ui-success); }
+  :root body .crm-workspace .crm-mobile-create { width: 100%; min-height: 44px; }
+  :root body main .crm-summary-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+  :root body main .crm-summary-metrics > [data-crm-metric="pipeline"] { grid-column: 1 / -1; background: var(--ui-success-bg); border-color: var(--ui-border); }
+  :root body main .crm-summary-metrics > [data-crm-metric="pipeline"] .text-2xl { font-size: clamp(1.6rem, 6vw, 2rem); color: var(--ui-success); }
+  :root body main .crm-summary-metrics > a > p:last-child { margin-top: .2rem; line-height: 1.3; }
+  :root body main .crm-summary-metrics > a:last-child { grid-column: 1 / -1; }
+  :root body .budget .dashboard-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+  :root body .budget .dashboard-heading h2 { margin: 0; }
+  :root body .budget .dashboard-heading .movement-launch { width: auto; flex: 0 1 auto; }
+  :root body .budget .dashboard-heading .movement-trigger { width: auto; min-height: 44px; font-size: .8rem; padding: .5rem .65rem; }
+  :root body .budget .budget-home > .period-controls { gap: .4rem; padding: .5rem; }
+  :root body .budget .budget-home > .period-controls .choices { gap: .25rem; }
+  :root body .budget .budget-home .reference-parts { width: 100%; gap: .35rem; align-items: center; }
+  :root body .budget .budget-home .reference-parts label { flex: 1 1 0; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: .25rem; font-size: .72rem; }
+  :root body .budget .budget-home .reference-parts select { width: 100%; min-height: 44px; padding-inline: .25rem; }
+  :root body .budget .budget-hero { padding: 1rem; gap: .55rem; }
+  .budget .budget-hero-side strong[data-negative="true"] { color: #fecaca; }
+}
+@media screen and (min-width: 390px) and (max-width: 767px) {
+  :root body main .crm-summary-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  :root body main .crm-summary-metrics > a:last-child { grid-column: auto; }
+}
+@media screen and (max-width: 360px) {
+  :root body .budget .budget-home .reference-parts label { display: grid; }
+}
