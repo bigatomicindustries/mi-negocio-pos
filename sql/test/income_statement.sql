@@ -51,20 +51,49 @@ begin
  assert (report->'summary'->>'net')::numeric=15;
 
  declare mv uuid; entry uuid:=gen_random_uuid(); rs jsonb; session uuid;
+ posting record; request jsonb; prepared jsonb; confirmed jsonb; duplicate_id uuid:=gen_random_uuid();
  begin
  reset role;
  select cash_session_id into session from public.sales where id=sid;
  set local role authenticated;
  mv:=(public.register_cash_movement(session,'expense',2,'QA rent',null)).id;
  perform public.register_cash_movement(session,'expense',1,'QA unrelated outflow',null);
- perform public.register_result_entry(entry,br,d,'rent',2,'QA rent',null,mv);
- perform public.register_result_entry(entry,br,d,'rent',2,'QA rent',null,mv);
- begin perform public.register_result_entry(gen_random_uuid(),br,d,'rent',2,'duplicate',null,mv);raise exception 'duplicate cash accepted' using errcode='XX000';exception when raise_exception then null;end;
- perform public.register_result_entry(gen_random_uuid(),br,d,'external_fee',1,'Point fee',null,null);
- perform public.register_result_entry(gen_random_uuid(),br,d,'financial_expense',0.5,'Interest',null,null);
- perform public.register_result_entry(gen_random_uuid(),br,d,'income_tax',1,'ISR',null,null);
- perform public.register_result_entry(gen_random_uuid(),br,d,'sales_tax',1,'Embedded sales tax',null,null);
- perform public.register_result_entry(gen_random_uuid(),br,d,'other_income',0.5,'Other income',null,null);
+ -- AF-002: exercise the final authenticated contract, not the revoked implementation.
+ assert not has_function_privilege('authenticated','public.register_result_entry(uuid,uuid,date,text,numeric,text,text,uuid)','EXECUTE');
+ assert not has_function_privilege('anon','public.register_result_entry(uuid,uuid,date,text,numeric,text,text,uuid)','EXECUTE');
+ begin
+  perform public.register_result_entry(gen_random_uuid(),br,d,'rent',2,'QA direct forbidden',null,mv);
+  raise exception 'direct admin registration unexpectedly accepted' using errcode='XX000';
+ exception when insufficient_privilege then null; end;
+ for posting in select * from (values
+  (entry,'rent',2::numeric,'QA rent',mv),
+  (gen_random_uuid(),'external_fee',1::numeric,'Point fee',null::uuid),
+  (gen_random_uuid(),'financial_expense',0.5::numeric,'Interest',null::uuid),
+  (gen_random_uuid(),'income_tax',1::numeric,'ISR',null::uuid),
+  (gen_random_uuid(),'sales_tax',1::numeric,'Embedded sales tax',null::uuid),
+  (gen_random_uuid(),'other_income',0.5::numeric,'Other income',null::uuid)
+ ) as entries(id,category,amount,concept,cash_id) loop
+  request:=jsonb_build_object('p_id',posting.id,'p_branch',br,'p_date',d,'p_category',posting.category,'p_amount',posting.amount,'p_concept',posting.concept,'p_reference',null,'p_cash',posting.cash_id);
+  prepared:=public.prepare_pos_operation('result_entry',br,null,posting.id,request);
+  assert prepared->>'status'='pending' and prepared->'args'=request,prepared::text;
+  assert public.prepare_pos_operation('result_entry',br,null,posting.id,request)=prepared;
+  assert public.get_pending_pos_operation('result_entry',br,null)=prepared;
+  confirmed:=public.confirm_pos_operation(br,posting.id);
+  assert confirmed->>'status'='committed' and (confirmed->'response'->>'amount')::numeric=posting.amount,confirmed::text;
+  assert public.confirm_pos_operation(br,posting.id)=confirmed;
+  assert public.ack_pos_operation(br,posting.id);
+  assert public.get_pending_pos_operation('result_entry',br,null) is null;
+ end loop;
+ request:=jsonb_build_object('p_id',duplicate_id,'p_branch',br,'p_date',d,'p_category','rent','p_amount',2,'p_concept','duplicate','p_reference',null,'p_cash',mv);
+ assert public.prepare_pos_operation('result_entry',br,null,duplicate_id,request)->>'status'='pending';
+ confirmed:=public.confirm_pos_operation(br,duplicate_id);
+ assert confirmed->>'status'='rejected' and confirmed->>'message' like '%ya está clasificado%',confirmed::text;
+ assert public.confirm_pos_operation(br,duplicate_id)=confirmed;
+ assert public.ack_pos_operation(br,duplicate_id);
+ reset role;
+ assert (select count(*) from pos_internal.result_entries where business_id=b)=6;
+ assert (select count(*) from pos_internal.result_entries where cash_movement_id=mv)=1;
+ set local role authenticated;
  rs:=public.get_pos_reports(d,d,br)->'income_statement';
  assert (rs->>'gross')::numeric=9 and (rs->>'operating')::numeric=5.5 and (rs->>'net')::numeric=4.5,rs::text;
  assert (rs->>'manual_bank_fees')::numeric=0.5 and (rs->>'unclassified_cash')::integer=1,rs::text;
@@ -74,7 +103,8 @@ begin
  assert jsonb_array_length(public.list_result_entries(br,d,d,0)->'cash')=2;
  perform set_config('request.jwt.claim.sub',cashier::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
- begin perform public.register_result_entry(gen_random_uuid(),br,d,'rent',1,'blocked',null,null);raise exception 'cashier register' using errcode='XX000';exception when insufficient_privilege then null;end;
+ request:=jsonb_build_object('p_id',gen_random_uuid(),'p_branch',br,'p_date',d,'p_category','rent','p_amount',1,'p_concept','blocked','p_reference',null,'p_cash',null);
+ begin perform public.prepare_pos_operation('result_entry',br,null,(request->>'p_id')::uuid,request);raise exception 'cashier prepare accepted' using errcode='XX000';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub',foreign_user::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',foreign_user,'role','authenticated')::text,true);
  begin perform public.list_result_entries(br,d,d,0);raise exception 'foreign read' using errcode='XX000';exception when insufficient_privilege then null;end;
@@ -85,5 +115,5 @@ begin
  end;
  end;
 end $qa$;
-select 'PASS POS-009 gross/operating/net, classified cash, commissions, void, scope' as result;
+select 'PASS POS-009 / AF-002: final recoverable contract, direct denial, replay, classified cash, gross/operating/net, commissions, void, scope' as result;
 rollback;
