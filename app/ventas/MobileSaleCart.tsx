@@ -145,10 +145,10 @@ export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadK
         </Button>
 
         {cart.length > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
-          <button type="button" aria-label="Poner venta en espera" onClick={parkDraft} disabled={parkDisabled}
-            className="min-h-11 flex-1 text-sm font-medium text-(--ui-success) hover:underline focus-visible:outline-2 disabled:opacity-40">
-            Poner en espera
-          </button>
+          <Button tone="secondary" aria-label="Poner venta en espera" title="Poner venta en espera" onClick={parkDraft} disabled={parkDisabled}
+            className="size-11 shrink-0 p-0! focus-visible:outline-2">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          </Button>
           <button type="button" onClick={() => { vaciarCarrito(); setMostrarCarritoMovil(false); }}
             className="min-h-11 flex-1 text-sm font-medium text-red-600">
             Vaciar carrito
