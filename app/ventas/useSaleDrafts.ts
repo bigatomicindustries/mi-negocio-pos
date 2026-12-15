@@ -54,7 +54,7 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
  function setManualKind(kind:"percent"|"fixed"){edit(b=>b.active?updateSaleDraft(b,b.active.cart,kind,b.active.manualValue,b.active.id,Date.now()):b);}
  function setManualValue(value:string){edit(b=>b.active?updateSaleDraft(b,b.active.cart,b.active.manualKind,value,b.active.id,Date.now()):b);}
  function assertCurrent(id:string){
-  if(!snapshot.current||snapshot.current.book.active?.id!==id||window.localStorage.getItem(key)!==snapshot.current.raw)throw new Error("El borrador cambió. Actualiza antes de cobrar.");
+  if(!snapshot.current||snapshot.current.book.active?.id!==id||book.active?.id!==id||JSON.stringify(book.active)!==JSON.stringify(snapshot.current.book.active)||window.localStorage.getItem(key)!==snapshot.current.raw)throw new Error("El borrador cambió. Actualiza antes de cobrar.");
  }
  function consume(id:string){
   // Can finish after unmount, but only the exact draft owned by this intent.

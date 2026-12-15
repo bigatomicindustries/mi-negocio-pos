@@ -413,7 +413,10 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
     // recovery resumes this exact intent, never a new sale.
     const operationId=operation.args.p_client_operation_id;
     const serverOwn=(await listRecoverableSales(branchId)).some(r=>r.own&&r.operation_id===operationId);
-    if(!serverOwn&&!readPendingSale(window.localStorage,key))savePendingSale(window.localStorage,key,operation);
+    if(!serverOwn&&!readPendingSale(window.localStorage,key)){
+      if(!retry){drafts.assertCurrent(operationId);if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===operationId)throw new Error("Recupera primero el enlace de pago de esta venta.");}
+      savePendingSale(window.localStorage,key,operation);
+    }
     drafts.consume(operationId);
     setPendingSale(operation);
     setMostrarPago(false);

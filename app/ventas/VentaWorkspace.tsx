@@ -143,7 +143,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         draftId={activeDraft?.id??""}
         assertDraftCurrent={assertDraftCurrent}
         onLinkIntent={claimLinkDraft}
-        onLinkCreated={()=>{cerrarCobro();window.dispatchEvent(new Event("checkout-recovery"));}}
+        onLinkCreated={()=>{window.dispatchEvent(new Event("checkout-recovery"));}}
         pointTerminal={pointTerminal}
         puedeAdministrar={puedeAdministrar}
         procesandoCobro={procesandoCobro}

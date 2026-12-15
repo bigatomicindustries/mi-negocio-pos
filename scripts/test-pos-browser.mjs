@@ -529,6 +529,32 @@ try {
   await salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
   await salePage.getByRole("heading",{name:"Ventas en espera (0)"}).waitFor();
   console.log("PASS AF-004: quick-sale close, waiting sale, reload, restore and explicit clear");
+  // A different branch must never open the first cashier's draft.
+  fixtureTier="business-v1";transferFixture=true;
+  const draftPage=await context.newPage();await draftPage.setViewportSize({width:1280,height:900});
+  await draftPage.addInitScript(({business,branch})=>localStorage.setItem("active-branch:"+business,branch),{business,branch});
+  await draftPage.goto(base+"/ventas");
+  await draftPage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await draftPage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  const draftSelector=draftPage.getByRole("combobox",{name:"Sucursal activa"});
+  await draftSelector.selectOption(secondBranch);
+  await draftPage.getByText("Tu carrito está vacío",{exact:true}).waitFor();
+  await draftPage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await draftPage.getByRole("button",{name:"Poner venta en espera"}).click();
+  await draftPage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  await draftSelector.selectOption(branch);
+  await draftPage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  await draftPage.getByRole("heading",{name:"Ventas en espera (0)"}).waitFor();
+  await draftPage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
+  await draftSelector.selectOption(secondBranch);
+  await draftPage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  draftPage.once("dialog",dialog=>dialog.accept());
+  await draftPage.getByRole("button",{name:/Eliminar venta en espera/}).click();
+  await draftPage.getByRole("heading",{name:"Ventas en espera (0)"}).waitFor();
+  await draftSelector.selectOption(branch);
+  await draftPage.close();fixtureTier="basic-v1";transferFixture=false;
+  console.log("PASS AF-004: active and waiting carts isolated across actual branch changes");
+
   const pagination=salePage.getByRole("navigation",{name:"Paginación del catálogo"});
   await pagination.getByRole("button",{name:"Siguiente"}).click();
   await salePage.getByText("6 productos en esta página",{exact:true}).waitFor();

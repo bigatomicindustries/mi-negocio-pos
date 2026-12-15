@@ -6,6 +6,7 @@ import { checkoutPhone } from "@/lib/checkoutShare";
 import { checkoutAction } from "../enlaces-de-pago/CheckoutCard";
 import { useAuth } from "@/context/AuthContext";
 import { checkoutIntentKey,readCheckoutIntent,saveCheckoutIntent } from "@/lib/pendingCheckoutIntent";
+import {readPendingSale} from "@/lib/pendingWebSale";
 import { runProtectedOperation } from "@/lib/pos-operation-lock";
 type Props = {
   branch: string;
@@ -67,10 +68,13 @@ export default function CheckoutPanel(p: Props) {
     p.onBusyChange?.(true);
     setError("");
     try {
-      await runProtectedOperation(navigator.locks,key,"new",async()=>{
+      // Share the sale handoff lock across cash/Point and payment-link creation.
+      const saleKey="pos:web-sale:v1:"+[negocio?.id,perfil?.id,p.branch].join(":");
+      await runProtectedOperation(navigator.locks,saleKey,"new",()=>runProtectedOperation(navigator.locks,key,"new",async()=>{
         if(readCheckoutIntent(window.localStorage,key))throw new Error("Recupera primero la intención pendiente.");
         const {data,error}=await supabase.rpc("list_checkout_creation_recovery",{p_branch:p.branch});
         if(error||!Array.isArray(data)||data.length)throw new Error("Recupera primero la solicitud pendiente.");
+        if(readPendingSale(window.localStorage,saleKey))throw new Error("Recupera primero la venta pendiente.");
         p.assertDraftCurrent(p.draftId);
         const intent={operation:p.draftId,branch:p.branch,items:p.items,kind:p.kind,value:p.value,total:p.total,customer,phone:checkoutPhone(phone,country),concept:p.concept};
         saveCheckoutIntent(window.localStorage,key,intent);
@@ -81,7 +85,7 @@ export default function CheckoutPanel(p: Props) {
         if(typeof result.id!=="string")throw new Error("Respuesta sin referencia.");
         if(result.recovery)throw new Error("Existe otra solicitud sin confirmar. Recupérala antes de continuar.");
         p.onCreated(result.id);
-      },true);
+      },true),true);
     } catch (e) {
       setError(
         e instanceof Error ? e.message : "No se pudo generar el enlace.",
