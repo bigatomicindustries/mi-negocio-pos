@@ -95,6 +95,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215224915_af_03_disambiguate_regularization.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215224937_af_03_regularization_variable_names.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215225024_af_03_cash_overage_reclassification.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215225320_af_03_reconcile_alias.sql
       - name: Real SQL integration tests (final migrated schema)
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_mobile_compatibility.sql

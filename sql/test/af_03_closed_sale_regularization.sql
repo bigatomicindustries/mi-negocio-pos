@@ -67,6 +67,9 @@ begin
  assert (select original_cash_session_id from pos_internal.closed_sale_regularizations where sale_id=(result->>'sale_id')::uuid)=original;
  assert not has_table_privilege('authenticated','pos_internal.closed_sale_regularizations','insert');
  set local role authenticated;
+ assert public.reconcile_manual_payment((result->>'sale_id')::uuid,'card',0,'reconciled','QA-001','Comprobante bancario verificado',0,15,(now() at time zone 'America/Mexico_City')::date,'QA conciliación')->>'status'='reconciled';
+ reset role;
+ set local role authenticated;
  args2:=jsonb_set(jsonb_set(args,'{p_client_operation_id}',to_jsonb(op2)),'{p_payment_method}','"cash"');
  assert public.prepare_recoverable_web_sale(args2)->>'status'='pending';
  begin perform public.regularize_closed_web_sale(br,op2,0,'QA-CASH','Pago y entrega verificados','Sobrante de caja verificado',true);raise exception 'open shift accepted' using errcode='XX000';exception when insufficient_privilege then null;end;
