@@ -532,7 +532,7 @@ try {
   // A different branch must never open the first cashier's draft.
   fixtureTier="business-v1";transferFixture=true;
   const draftPage=await context.newPage();await draftPage.setViewportSize({width:1280,height:900});
-  await draftPage.addInitScript(({business,branch})=>localStorage.setItem("active-branch:"+business,branch),{business,branch});
+  await draftPage.addInitScript(({business,branch})=>{localStorage.setItem("active-branch:"+business,branch);localStorage.setItem("mybusiness.pos.sidebar","expanded");},{business,branch});
   await draftPage.goto(base+"/ventas");
   await draftPage.getByRole("button",{name:"Agregar",exact:true}).first().click();
   await draftPage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
@@ -943,7 +943,7 @@ try {
   // AF-003: real route, same mounted controller, deliberately out-of-order responses.
   fixtureTier="business-v1";transferFixture=true;branchPurchaseFixture=true;
   const switchPage=await context.newPage();
-  await switchPage.addInitScript(({business,branch})=>localStorage.setItem("active-branch:"+business,branch),{business,branch});
+  await switchPage.addInitScript(({business,branch})=>{localStorage.setItem("active-branch:"+business,branch);localStorage.setItem("mybusiness.pos.sidebar","expanded");},{business,branch});
   function holdRead(id){heldBranch=id;return new Promise(resolve=>{onHeldBranchRead=resolve;});}
   let started=holdRead(branch);
   await switchPage.goto(base+"/compras");
