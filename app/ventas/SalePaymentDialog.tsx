@@ -7,7 +7,7 @@ import PointSandbox from "../integraciones/PointSandbox";
 import PointQaSale from "./PointQaSale";
 import CheckoutPanel from "./CheckoutPanel";
 import {paymentMethods,paymentLabels,parseMixedPayments} from "@/lib/mixedPayments";
-import {manualMethods,manualMeta,manualLabels,type ManualPaymentMeta} from "@/lib/manualPayments";
+import {manualMethods,manualMeta,manualLabels,manualPaymentAmount,parseManualPolicy,type ManualPaymentPolicy,type ManualPaymentMeta} from "@/lib/manualPayments";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import type { SalesController } from "./useSalesController";
@@ -19,10 +19,21 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   const [mixed,setMixed]=useState({cash:"",card:"",transfer:""});
   const [mixedConfirmed,setMixedConfirmed]=useState(false);
   const [paymentMeta,setPaymentMeta]=useState<ManualPaymentMeta>({});
+  const [policy,setPolicy]=useState<ManualPaymentPolicy|null>(null),[policyError,setPolicyError]=useState(""),[policyRetry,setPolicyRetry]=useState(0);
+  useEffect(()=>{
+    if(!mostrarPago)return;
+    let live=true;setPolicy(null);setPolicyError("");
+    void (async()=>{try{const {data,error}=await supabase.rpc("get_manual_payment_policy");if(error)throw error;const next=parseManualPolicy(data);if(live)setPolicy(next);}catch{if(live)setPolicyError("No se pudo verificar la política de pagos manuales.");}})();
+    return()=>{live=false;};
+  },[mostrarPago,branchId,policyRetry]);
   useEffect(()=>{if(!mostrarPago)setPaymentMeta({});},[mostrarPago]);
   useEffect(()=>{if(!mostrarPago){setMixed({cash:"",card:"",transfer:""});setMixedConfirmed(false);}},[mostrarPago]);
   useEffect(()=>{setMixedConfirmed(false);},[total,metodoPago]);
   const mixedParts=parseMixedPayments(mixed,total,!!paymentSettings?.transfer_enabled);
+  const methods=manualMethods(metodoPago,mixedParts);
+  const manualAmount=manualPaymentAmount(metodoPago,total,mixedParts);
+  const needsApproval=!!policy?.approval_threshold&&manualAmount>=policy.approval_threshold;
+  const manualBlocked=methods.length>0&&(!policy||(policy.require_reference&&methods.some(m=>!paymentMeta[m]?.reference.trim())));
   const mixedSum=Object.values(mixed).reduce((sum,v)=>sum+Math.round((Number(v)||0)*100),0)/100;
   const [qaAvailable,setQaAvailable]=useState(false);
   const [qaCheckout,setQaCheckout]=useState<{amount:string;concept:string}|null>(null);
@@ -328,10 +339,12 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
 )}
 
       {manualMethods(metodoPago,mixedParts).length>0&&<section className="mt-4 space-y-3 rounded-xl border border-slate-200 p-3">
-        <p className="font-semibold">Datos de pago manual</p>
+        <p className="font-semibold text-amber-900">Pago manual · pendiente de conciliación bancaria</p>
+        {!policy&&<p role="status">{policyError||"Consultando política de pagos…"} {policyError&&<button type="button" className="underline" onClick={()=>setPolicyRetry(n=>n+1)}>Reintentar</button>}</p>}
+        {needsApproval&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-amber-900">Se requiere autorización de otro administrador o gerente para {formatoDinero(manualAmount)}. Solicita la autorización y vuelve a pulsar confirmar después de su aprobación.</p>}
         <p className="text-xs text-(--ui-muted)">La venta se registra ahora; el depósito bancario queda pendiente de conciliación. No incluyas números completos de tarjeta, CVV ni datos bancarios sensibles.</p>
         {manualMethods(metodoPago,mixedParts).map(m=><div key={m} className="space-y-2">
-          <label className="block text-sm">Referencia {manualLabels[m]} (opcional al vender)<input maxLength={160} value={paymentMeta[m]?.reference??""} onChange={e=>setPaymentMeta(v=>({...v,[m]:{reference:e.target.value,evidence:v[m]?.evidence??""}}))} className="mt-1 w-full rounded border p-2" placeholder="Autorización, folio o clave de rastreo"/></label>
+          <label className="block text-sm">Referencia {manualLabels[m]} ({policy?.require_reference?"obligatoria":"opcional al vender"})<input required={policy?.require_reference} maxLength={160} value={paymentMeta[m]?.reference??""} onChange={e=>setPaymentMeta(v=>({...v,[m]:{reference:e.target.value,evidence:v[m]?.evidence??""}}))} className="mt-1 w-full rounded border p-2" placeholder="Autorización, folio o clave de rastreo"/></label>
           <label className="block text-sm">Evidencia {manualLabels[m]} (opcional)<textarea maxLength={500} value={paymentMeta[m]?.evidence??""} onChange={e=>setPaymentMeta(v=>({...v,[m]:{reference:v[m]?.reference??"",evidence:e.target.value}}))} className="mt-1 w-full rounded border p-2" placeholder="Folio o ubicación del comprobante / nota de evidencia"/></label>
         </div>)}
       </section>}
@@ -351,7 +364,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   onClick={async () => {
     await cobrarVenta(false,metodoPago==='mixed'?mixedParts??undefined:undefined,manualMeta(metodoPago,mixedParts,paymentMeta));
   }}
-  disabled={invalidQuantity || !pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0)) || (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed))}
+  disabled={invalidQuantity || manualBlocked || !pendingReady || !!pendingSale || !quoteReady || procesandoCobro || (metodoPago === "cash" && (efectivoInsuficiente || efectivo <= 0)) || (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed))}
   className="mt-6 min-h-14 w-full"
 >
   {procesandoCobro ? "Procesando cobro…" : metodoPago === "cash"

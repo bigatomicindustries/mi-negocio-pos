@@ -16,3 +16,13 @@ export function manualMeta(method:string,parts:{card?:number;transfer?:number}|n
  }
  return result;
 }
+
+export type ManualPaymentPolicy={require_reference:boolean;approval_threshold:number|null};
+export function manualPaymentAmount(method:string,total:number,parts?:{card?:number;transfer?:number}|null){
+ return method==="card"||method==="transfer"?total:method==="mixed"?(Math.round(Number(parts?.card??0)*100)+Math.round(Number(parts?.transfer??0)*100))/100:0;
+}
+export function parseManualPolicy(data:unknown):ManualPaymentPolicy{
+ const p=data as ManualPaymentPolicy;
+ if(!p||typeof p.require_reference!=="boolean"||(p.approval_threshold!==null&&(!Number.isFinite(p.approval_threshold)||p.approval_threshold<=0)))throw new Error("Política de pagos inválida");
+ return p;
+}

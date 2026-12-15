@@ -1,6 +1,7 @@
 "use client";
 
 import CheckoutSettings from "./CheckoutSettings";
+import ManualPaymentPolicySettings from "./ManualPaymentPolicySettings";
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 
 import { useEffect, useRef, useState } from "react";
@@ -186,6 +187,7 @@ export default function PaymentSettings({ modal = false, onClose }: { modal?: bo
       loadFailed ? <button type="button" className="rounded-xl border border-slate-200 px-4 py-2 font-semibold" onClick={() => setRetry(value => value + 1)}>Reintentar</button> :
       ready ? <fieldset disabled={guardando} className="min-w-0 border-0 p-0">
           <CheckoutSettings key={negocio.id} admin={perfil?.role==="admin"}/>
+          {perfil?.role==="admin"&&<ManualPaymentPolicySettings key={negocio.id}/> }
           <div className="border-b border-slate-100 pb-5">
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
               <div>

@@ -24,6 +24,7 @@ export default function CompletedSaleDialog({ negocio, procesandoCobro, ventaCom
         </p>
       </div>
 
+      {ventaCompletada.manual_payment_pending&&<p role="status" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">Pago manual registrado · pendiente de conciliación bancaria. El abono no está verificado automáticamente.</p>}
       {/* PRODUCTOS */}
       <div className="mt-6 border-y border-slate-200 py-4">
         <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">

@@ -74,6 +74,9 @@ try {
     if(path==="/auth/v1/user") return send(user);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
     const list = rows => send(offset>0?[]:rows);
+    if(path==="/rest/v1/rpc/get_manual_payment_policy") return send({require_reference:false,approval_threshold:null});
+    if(path==="/rest/v1/rpc/request_manual_payment_approval") return send({status:"not_required"});
+    if(path==="/rest/v1/rpc/list_manual_payment_approvals") return send([]);
     if(path==="/rest/v1/rpc/checkout_point_terminal") return send(null);
     if(path==="/rest/v1/rpc/list_checkout_creation_recovery") return send([]);
     if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:fixtureRole,active:true,business_id:business});
