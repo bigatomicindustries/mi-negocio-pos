@@ -232,6 +232,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
                   <ActionIcon name="banknote"/>{cashOpen ? "Caja abierta" : cashClosed ? "Caja cerrada" : "Estado no disponible"}
                 </p>
                 <p className="mt-1 text-sm text-(--ui-muted)">{sucursalActiva?.name ?? "Sin sucursal activa"}</p>
+                {perfil?.role==="admin" && puedeOperar && <Link href="/contingencia" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-(--ui-success) hover:underline">Mi Negocio Offline →</Link>}
               </div>
               <Link href="/caja" className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 font-semibold hover:bg-(--ui-panel)">
                 {cashClosed ? "Abrir caja" : cashOpen ? "Ver caja" : "Consultar caja"}

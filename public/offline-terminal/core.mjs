@@ -1,6 +1,6 @@
 // Shared offline terminal model. All amounts in integer MXN cents, pieces only.
 export const MAX_LEASE_MS=8*60*60*1000;
-export const DB_NAME="mi-negocio-contingencia-v1";
+export const DB_NAME="mi-negocio-offline-v3";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function cents(value){
   const n=Number(value), c=Math.round(n*100);
@@ -8,7 +8,7 @@ export function cents(value){
   return c;
 }
 export function validateScope(s){
-  if(!s||![s.userId,s.businessId,s.branchId,s.cashId].every(v=>uuid.test(v))||s.environment!=="dev")throw Error("Ámbito de pruebas inválido");
+  if(!s||![s.userId,s.businessId,s.branchId,s.cashId].every(v=>uuid.test(v))||!["prod","dev"].includes(s.environment)|| (s.environment==="prod"&&!uuid.test(s.lease)))throw Error("Ámbito de pruebas inválido");
 }
 export function makeSnapshot(scope,products,now=Date.now()){
   validateScope(scope);
@@ -20,10 +20,10 @@ export function makeSnapshot(scope,products,now=Date.now()){
   });
   return {version:1,scope,preparedAt:now,expiresAt:now+MAX_LEASE_MS,catalog,sales:[]};
 }
-export function pending(s){return s.sales.filter(x=>x.status!=="synced")}
+export function pending(s){return s.sales.filter(x=>!["synced","refunded"].includes(x.status))}
 export function recordCash(s,items,paid,now=Date.now(),id=globalThis.crypto.randomUUID()){
   validateScope(s.scope);
-  if(now<s.preparedAt||now>=s.expiresAt)throw Error("Autorización local vencida. Reconecta.");
+  if(s.stopped||s.finished||now<s.preparedAt||now>=s.expiresAt)throw Error("Autorización local vencida. Reconecta.");
   if(!uuid.test(id)||s.sales.some(x=>x.id===id))throw Error("Identificador repetido");
   if(!Number.isSafeInteger(paid)||paid<0||!Array.isArray(items)||!items.length||items.length>500)throw Error("Venta inválida");
   const next=structuredClone(s);const seen=new Set();let total=0;
@@ -117,11 +117,11 @@ async function derive(pass,salt){
 }
 async function encrypt(state,key,salt,revision){
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const payload=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:encoder.encode("mi-negocio-contingencia-v1:"+revision)},key,encoder.encode(JSON.stringify(state)));
+  const payload=await crypto.subtle.encrypt({name:"AES-GCM",iv,additionalData:encoder.encode("mi-negocio-offline-v3:"+revision)},key,encoder.encode(JSON.stringify(state)));
   return {salt,iv,payload,revision};
 }
 async function decrypt(record,key){
-  return JSON.parse(decoder.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:record.iv,additionalData:encoder.encode("mi-negocio-contingencia-v1:"+record.revision)},key,record.payload)));
+  return JSON.parse(decoder.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:record.iv,additionalData:encoder.encode("mi-negocio-offline-v3:"+record.revision)},key,record.payload)));
 }
 export async function hasVault(){return !!(await readRecord())}
 export async function createVault(state,pass){
@@ -142,12 +142,13 @@ export async function saveVault(handle,state){
 }
 export async function refreshVault(handle){
   const record=await readRecord();if(!record)throw Error("Registro local no disponible");
+  if(record.salt.toString()!==handle.salt.toString())throw Error("Vuelve a desbloquear la terminal");
   if(record.revision!==handle.revision){handle.state=await decrypt(record,handle.key);handle.revision=record.revision}
   return handle.state;
 }
 export async function exclusive(fn){
   if(!navigator.locks)throw Error("Se requiere un navegador con Web Locks (Chrome o Edge reciente)");
-  return navigator.locks.request("mi-negocio-contingencia-v1",{mode:"exclusive"},fn);
+  return navigator.locks.request("mi-negocio-offline-v3",{mode:"exclusive"},fn);
 }
 export async function encryptedBackup(){
   const r=await readRecord();if(!r)throw Error("No hay registro");
@@ -159,9 +160,31 @@ export async function encryptedBackup(){
 // A cart belongs to the exact catalog and cash session presented to the cashier.
 export function assertCartCurrent(previous, current) {
   assertSameScope(previous.scope, current.scope);
-  if (previous.preparedAt !== current.preparedAt ||
+  if (previous.scope.lease!==current.scope.lease || current.stopped || previous.preparedAt !== current.preparedAt ||
       previous.expiresAt !== current.expiresAt ||
       JSON.stringify(previous.catalog) !== JSON.stringify(current.catalog)) {
     throw Error("El catálogo o las existencias cambiaron. Revisa la venta antes de cobrar.");
   }
+}
+
+export async function reconcileOne(state,id,send,action="sale"){
+  const sale=state.sales.find(v=>v.id===id);
+  if(!sale||!pending(state).includes(sale))return state;
+  const {createdAt,lines,total,paid}=sale;
+  const response=await send(action,state.scope.lease,{id,createdAt,lines,total,paid});
+  if(response?.status==="refunded")return withStatus(state,id,"refunded");
+  if(response?.status!=="synced"||!uuid.test(response.serverId))throw Error("Sin confirmación. Reintenta la misma venta.");
+  return withStatus(state,id,"synced",{serverId:response.serverId,serverNumber:response.serverNumber});
+}
+
+export async function readBackup(data,pass){
+  if(data?.version!==1||!Number.isSafeInteger(data.revision))throw Error("Respaldo no compatible");
+  const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const record={salt:bytes(data.salt),iv:bytes(data.iv),payload:bytes(data.payload),revision:data.revision};
+  const key=await derive(pass,record.salt);
+  const state=await decrypt(record,key);
+  validateScope(state.scope);
+  if(!uuid.test(state.scope.lease)||!Array.isArray(state.sales))throw Error("Respaldo inválido");
+  // Restored records may be reconciled, never used to sell more stock.
+  return {...state,stopped:true};
 }

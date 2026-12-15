@@ -41,3 +41,28 @@ test("impide cobrar una selección anterior tras cambios en otra pestaña", () =
   }
   assert.doesNotThrow(() => assertCartCurrent(base(), structuredClone(base())));
 });
+
+import {reconcileOne,pending} from "../public/offline-terminal/core.mjs";
+test("producción exige reserva y detiene ventas al finalizar",()=>{
+ const s=base();s.scope={...scope,environment:"prod"};
+ assert.throws(()=>record(s));s.scope.lease=ids[7];
+ assert.equal(record(s).sale.total,2500);
+ s.stopped=true;assert.throws(()=>record(s));
+});
+test("respuesta perdida y cancelación concurrente respetan el folio confirmado", async()=>{
+ const s=record().state;s.scope={...scope,environment:"prod",lease:ids[7]};
+ let first;
+ await assert.rejects(reconcileOne(s,ids[5],async(a,l,d)=>{first=d;throw Error("sin red")}));
+ const next=await reconcileOne(s,ids[5],async(a,l,d)=>{
+   assert.equal(a,"refund");assert.equal(l,ids[7]);assert.deepEqual(d,first);
+   return {status:"synced",serverId:ids[6]};
+ },"refund");
+ assert.equal(next.sales[0].status,"synced");assert.equal(pending(next).length,0);
+ assert.equal(pending(s).length,1);
+});
+test("cancelar conserva ticket y no permite enviarlo de nuevo",async()=>{
+ const s=record().state;
+ const next=await reconcileOne(s,ids[5],async()=>({status:"refunded"}),"refund");
+ assert.equal(next.sales[0].status,"refunded");
+ assert.equal(await reconcileOne(next,ids[5],()=>assert.fail()),next);
+});
