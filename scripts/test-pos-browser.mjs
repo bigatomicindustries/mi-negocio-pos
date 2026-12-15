@@ -25,6 +25,7 @@ let branchPurchaseFixture=false, heldBranch=null, releaseBranchRead=null, onHeld
 const branchBProduct='10000000-0000-4000-8000-000000000096';
 const branchAPurchase=makePurchase('10000000-0000-4000-8000-000000000097','QA-BRANCH-A');
 const branchBPurchase=makePurchase('10000000-0000-4000-8000-000000000098','QA-BRANCH-B');
+let manualPolicyFixture=false;const manualApprovalAttempts=[];
 const purchaseAttempts=[];const purchaseReceipts=new Map();const quickProductAttempts=[];
 const quickKg="10000000-0000-4000-8000-000000000093",quickPiece="10000000-0000-4000-8000-000000000094";
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
@@ -74,6 +75,9 @@ try {
     if(path==="/auth/v1/user") return send(user);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
     const list = rows => send(offset>0?[]:rows);
+    if(path==="/rest/v1/rpc/get_manual_payment_policy") return send(manualPolicyFixture?{require_reference:true,approval_threshold:10}:{require_reference:false,approval_threshold:null});
+    if(path==="/rest/v1/rpc/request_manual_payment_approval"){manualApprovalAttempts.push(req.postDataJSON().p_args);return send({status:manualPolicyFixture?"pending":"not_required"});}
+    if(path==="/rest/v1/rpc/list_manual_payment_approvals") return send([]);
     if(path==="/rest/v1/rpc/checkout_point_terminal") return send(null);
     if(path==="/rest/v1/rpc/list_checkout_creation_recovery") return send([]);
     if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:fixtureRole,active:true,business_id:business});
@@ -554,6 +558,8 @@ try {
   await draftSelector.selectOption(branch);
   await draftPage.close();fixtureTier="basic-v1";transferFixture=false;
   console.log("PASS AF-004: active and waiting carts isolated across actual branch changes");
+  // Subsequent single-branch assertions apply only to requests after the branch-switch exercise.
+  catalogRequests.length=0;
 
   const pagination=salePage.getByRole("navigation",{name:"Paginación del catálogo"});
   await pagination.getByRole("button",{name:"Siguiente"}).click();
@@ -667,6 +673,27 @@ try {
   assert.equal(postSaleRequests.filter(r=>!r.ids).length,0,"checkout must not reload the catalog");
   console.log("PASS: server-side catalog search, pagination and selective stock refresh");
   console.log("PASS: checkout through separated payment and completed ticket dialogs");
+  // AF-005: no sale or cart consumption while a manual payment needs approval.
+  manualPolicyFixture=true;
+  await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await payButton.click();
+  await payment.getByRole("button",{name:/Tarjeta Confirmación manual/}).click();
+  const refInput=payment.getByRole("textbox",{name:/Referencia Tarjeta/});
+  await payment.getByText(/Se requiere autorización de otro administrador/).waitFor();
+  const manualConfirm=payment.getByRole("button",{name:/Confirmar pago/});
+  assert.equal(await manualConfirm.isDisabled(),true);
+  await refInput.fill("QA-AUTH-005");
+  salePage.once("dialog",dialog=>dialog.accept());
+  await manualConfirm.click();
+  await manualConfirm.waitFor();
+  await salePage.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent?.includes("Confirmar pago")&&!b.disabled));
+  assert.equal(manualApprovalAttempts.at(-1).p_manual_payment_meta.card.reference,"QA-AUTH-005");
+  assert.equal(saleAttempts.length,1);
+  await payment.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  await salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
+  manualPolicyFixture=false;
+  console.log("PASS AF-005: mandatory reference, approval request and no sale before approval");
   // Lose the response after the server commits, then erase the browser backup.
   loseSaleResponse=true;
   await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();

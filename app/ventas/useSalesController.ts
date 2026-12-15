@@ -13,7 +13,7 @@ import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import {paymentLabels,type PaymentParts} from "@/lib/mixedPayments";
-import type {ManualPaymentMeta} from "@/lib/manualPayments";
+import {manualMethods,type ManualPaymentMeta} from "@/lib/manualPayments";
 
 import type { Product, CartItem, PaymentSettings } from "./types";
 import { findCatalogBarcode,loadAffectedProducts } from "./sales-inventory-service";
@@ -412,7 +412,21 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
     // If the browser closes here, hydration consumes only that draft and
     // recovery resumes this exact intent, never a new sale.
     const operationId=operation.args.p_client_operation_id;
+    const manual=!operation.args.p_point&&manualMethods(operation.args.p_payment_method,operation.args.p_payments).length>0;
     const serverOwn=(await listRecoverableSales(branchId)).some(r=>r.own&&r.operation_id===operationId);
+    // Manual authorization is checked before consuming the draft or saving a new
+    // payment intent. A pending approval is not a sale or a payment.
+    if(manual&&!serverOwn){
+      if(!retry)drafts.assertCurrent(operationId);
+      const {data,error}=await supabase.rpc("request_manual_payment_approval",{p_args:operation.args});
+      if(error)throw new Error(error.message);
+      if(data?.status==="pending"){alert("Autorización solicitada. Otro administrador o gerente debe aprobarla en Historial → Conciliación bancaria. Después vuelve a confirmar el mismo pago, sin cambiar sus datos.");return;}
+      if(!["not_required","approved"].includes(data?.status))throw new Error("No se pudo verificar la autorización.");
+      if(!retry){drafts.assertCurrent(operationId);if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===operationId)throw new Error("Recupera primero el enlace de pago de esta venta.");}
+      // Server guard validates current policy and consumes approval atomically.
+      // On response loss, the draft UUID lets the durable recovery claim it.
+      await prepareRecoverableSale(operation);
+    }
     if(!serverOwn&&!readPendingSale(window.localStorage,key)){
       if(!retry){drafts.assertCurrent(operationId);if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===operationId)throw new Error("Recupera primero el enlace de pago de esta venta.");}
       savePendingSale(window.localStorage,key,operation);
@@ -421,7 +435,7 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
     setPendingSale(operation);
     setMostrarPago(false);
     // For Point, only prepare if the server has not already accepted the UUID.
-    if(!retry||!operation.args.p_point||!serverOwn)await prepareRecoverableSale(operation);
+    if(!manual&&(!retry||!operation.args.p_point||!serverOwn))await prepareRecoverableSale(operation);
     try{if(!readPendingSale(window.localStorage,key))savePendingSale(window.localStorage,key,operation);}catch{/* durable server intent exists */}
 
     const result = await confirmRecoverableSale(operation);
@@ -468,6 +482,7 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
       change_due: Number(data.change_due),
       payment_method: data.payment_method,
       payment_parts: data.payment_parts,
+      manual_payment_pending: manual,
       subtotal: Number(data.subtotal),
       discount: Number(data.discount),
       promotions: data.promotions ?? [],

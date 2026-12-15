@@ -1,11 +1,12 @@
 "use client";
 import {useEffect,useState,useRef} from "react";
 import {supabase} from "@/lib/supabase";
+import ManualPaymentApprovals from "./ManualPaymentApprovals";
 import {manualLabels,settlementAmounts,type ManualMethod} from "@/lib/manualPayments";
 type Row={sale_id:string;number:string;created_at:string;method:ManualMethod;amount:number;status:"pending"|"review"|"reconciled";reference:string|null;evidence:string|null;fee:number|null;deposited:number|null;settled_on:string|null;note:string|null;revision:number;updated_at:string|null};
 const money=(n:number)=>new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n);
 const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-const labels={pending:"Pendiente",review:"En revisión",reconciled:"Conciliado"};
+const labels={pending:"Pendiente de conciliación",review:"En revisión · no conciliado",reconciled:"Conciliado"};
 function PaymentRow({row,onSaved}:{row:Row;onSaved:()=>void}){
  const [open,setOpen]=useState(false),[reference,setReference]=useState(row.reference??""),[evidence,setEvidence]=useState(row.evidence??""),[note,setNote]=useState(row.note??""),[fee,setFee]=useState("0"),[deposit,setDeposit]=useState(String(row.amount)),[date,setDate]=useState(today),[error,setError]=useState(""),[busy,setBusy]=useState(false);
  const sending=useRef(false);const amounts=settlementAmounts(Number(row.amount),fee,deposit);
@@ -19,9 +20,9 @@ function PaymentRow({row,onSaved}:{row:Row;onSaved:()=>void}){
   }catch(e){setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo confirmar. Actualiza la lista antes de reintentar.");}
   finally{sending.current=false;setBusy(false);}
  }
- return <article className="rounded-xl border border-slate-200 p-4 space-y-2">
+ return <article className={"rounded-xl border p-4 space-y-2 "+(row.status==="reconciled"?"border-slate-200":"border-amber-300 bg-amber-50/50")}>
  <div className="flex flex-wrap justify-between gap-2"><strong>{row.number} · {manualLabels[row.method]}</strong><strong>{money(Number(row.amount))}</strong></div>
- <p className="text-sm">{labels[row.status]} · {new Date(row.created_at).toLocaleDateString("es-MX",{timeZone:"America/Mexico_City"})}</p>
+ <p className={"text-sm font-semibold "+(row.status==="reconciled"?"text-emerald-700":"text-amber-900")}>{labels[row.status]} · {new Date(row.created_at).toLocaleDateString("es-MX",{timeZone:"America/Mexico_City"})}</p>
  {row.reference&&<p className="break-all text-sm">Referencia: {row.reference}</p>}
  {row.evidence&&<p className="break-words text-sm">Evidencia: {row.evidence}</p>}
  {row.note&&<p className="break-words text-sm">Nota: {row.note}</p>}
@@ -47,6 +48,7 @@ export default function ManualPaymentsPanel({branchId,saleId}:{branchId:string;s
  const current=result?.key===key?result:null;
  return <section aria-label="Conciliación bancaria manual" className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
  <h2 className="text-lg font-bold">Conciliación bancaria manual</h2>
+ {!saleId&&<ManualPaymentApprovals key={branchId} branchId={branchId}/> }
  <p className="text-sm text-slate-500">Tarjetas y transferencias registradas manualmente. Point y enlaces integrados se gestionan por separado. No representa un extracto bancario automático.</p>
  {!saleId&&<label className="text-sm">Estado <select value={status} onChange={e=>{setStatus(e.target.value);setOffset(0);}} className="rounded border p-2"><option value="pending">Pendientes</option><option value="review">En revisión</option><option value="reconciled">Conciliados</option><option value="all">Todos</option></select></label>}
  <button type="button" className="ml-2 rounded border px-3 py-2 text-sm" onClick={()=>setRevision(n=>n+1)}>Actualizar</button>
