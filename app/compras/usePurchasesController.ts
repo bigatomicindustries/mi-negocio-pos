@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {parsePurchaseQuantity,type PurchaseSaleUnit,isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
 import { runProtectedOperation } from "@/lib/pos-operation-lock";
@@ -21,6 +21,18 @@ const {
   sucursalActiva,
   cargandoSucursales,
 } = useAuth();
+  // A fresh identity on A → B → A prevents a late A response from being reused.
+  const branchId=sucursalActiva?.id;
+  const scopeKey=negocio?.id&&perfil?.id&&branchId&&!cargando&&!cargandoSucursales&&puedeAdministrar
+    ? JSON.stringify([negocio.id,perfil.id,branchId]):"";
+  const viewScope=useMemo(()=>({key:scopeKey}),[scopeKey]);
+  const viewScopeRef=useRef(viewScope);
+  viewScopeRef.current=viewScope;
+  const [dataScope,setDataScope]=useState<typeof viewScope|null>(null);
+  const [draftScope,setDraftScope]=useState<typeof viewScope|null>(null);
+  const [loadFailed,setLoadFailed]=useState(false);
+  const detailRequest=useRef<AbortController|null>(null);
+  const returnRequest=useRef<AbortController|null>(null);
   const [compras, setCompras] = useState<Compra[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -115,12 +127,15 @@ const [confirmation,setConfirmation]=useState("");
 const operationInFlight=useRef(false);
 const scopeRef=useRef(pendingKey);
 scopeRef.current=pendingKey;
-const pendingReady=!!pendingKey&&pendingState?.key===pendingKey&&!pendingState.error;
+const [pendingCheckedScope,setPendingCheckedScope]=useState<typeof viewScope|null>(null);
+const pendingReady=!!scopeKey&&pendingCheckedScope===viewScope&&!!pendingKey&&pendingState?.key===pendingKey&&!pendingState.error;
 const pending= pendingState?.key===pendingKey?pendingState.operation:null;
 const storageError=pendingState?.key===pendingKey?pendingState.error:"";
 const pendingStatus=pendingState?.key===pendingKey?pendingState.server?.status??"pending":"pending";
 const pendingMessage=pendingState?.key===pendingKey?pendingState.server?.message??"":"";
-const blocked=!pendingReady||!!pending||pendingBusy;
+const branchReady=!!scopeKey&&dataScope===viewScope&&draftScope===viewScope&&!loading&&!loadFailed;
+const branchViewReady=!!scopeKey&&dataScope===viewScope&&draftScope===viewScope;
+const blocked=!branchReady||!pendingReady||!!pending||pendingBusy||guardandoProveedor||guardandoProducto||cancelandoCompra;
 // Recover across browsers: the server journal is authoritative. Keep support
 // for a legacy local UUID so an upgrade never turns an uncertain purchase into
 // a new one.
@@ -129,33 +144,38 @@ function fromServer(row:DurableOperation):PendingPurchase {
  const branchName=row.branch_id===sucursalActiva?.id?sucursalActiva.name:row.branch_id;
  return {kind:row.kind==="purchase"?"purchase":"return",args:row.args,branchName} as PendingPurchase;
 }
-async function recoverPurchase(key:string,branchId:string){
- const server=await getDurableOperation("purchase",branchId);
+async function recoverPurchase(key:string,branchId:string,signal?:AbortSignal){
+ const server=await getDurableOperation("purchase",branchId,null,signal);
+ signal?.throwIfAborted();
  let local:PendingPurchase|null=null;
  try{local=readPendingPurchase(window.localStorage,key);}catch(e){if(!server)throw e;}
  if(server&&local&&server.operation_id!==local.args.p_client_operation_id)throw new Error("Existen dos referencias pendientes distintas. Revisa el historial antes de registrar otra compra.");
  return {server,operation:server?fromServer(server):local};
 }
 useEffect(()=>{
- if(!pendingKey||cargando||!puedeAdministrar||!sucursalActiva?.id)return;
- const key=pendingKey,branchId=sucursalActiva.id;
- let live=true;
+ if(!pendingKey||!scopeKey||!branchId||pendingBusy)return;
+ const key=pendingKey,scope=viewScope;
+ let live=true,request:AbortController|null=null;
  async function sync(){
   if(operationInFlight.current)return;
-  try{const {operation,server}=await recoverPurchase(key,branchId);
-   if(!live||operationInFlight.current)return;
+  request?.abort();const controller=new AbortController();request=controller;
+  const current=()=>live&&!controller.signal.aborted&&viewScopeRef.current===scope&&!operationInFlight.current;
+  try{const {operation,server}=await recoverPurchase(key,branchId,controller.signal);
+   if(!current())return;
+   setPendingCheckedScope(scope);
    setPendingState({key,operation,server,error:""});
    if(operation){setMostrarNuevaCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);setCompraSeleccionada(null);}
-  }catch(e){if(live&&!operationInFlight.current)setPendingState({key,operation:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo consultar compras pendientes."});}
+  }catch(e){if(current()){setPendingCheckedScope(scope);setPendingState({key,operation:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo consultar compras pendientes."});}}
  }
  const storage=(e:StorageEvent)=>{if(e.key===key||e.key===null)void sync();};
  void sync();window.addEventListener("storage",storage);window.addEventListener("focus",sync);
  const timer=window.setInterval(()=>{if(!document.hidden)void sync();},30000);
- return ()=>{live=false;window.clearInterval(timer);window.removeEventListener("storage",storage);window.removeEventListener("focus",sync);};
-},[pendingKey,cargando,puedeAdministrar,sucursalActiva?.id]);
+ return ()=>{live=false;request?.abort();window.clearInterval(timer);window.removeEventListener("storage",storage);window.removeEventListener("focus",sync);};
+},[pendingKey,scopeKey,viewScope,branchId,pendingBusy]);
 async function submitPurchaseOperation(candidate:PendingPurchase|null){
  if(!pendingKey||!pendingReady||!puedeAdministrar||!sucursalActiva?.id||operationInFlight.current)return;
  const key=pendingKey,branchId=sucursalActiva.id;
+ if(candidate&&(!branchReady||blocked||candidate.args.p_branch_id!==branchId))return;
  const retryId=candidate?undefined:pending?.args.p_client_operation_id;
  if(!candidate&&!retryId)return;
  operationInFlight.current=true;setPendingBusy(true);setGuardando(candidate?.kind==="purchase");setRegistrandoDevolucion(candidate?.kind==="return");setError("");setConfirmation("");
@@ -215,54 +235,54 @@ async function acknowledgePurchaseOperation(){
  finally{operationInFlight.current=false;setPendingBusy(false);}
 }
 
-useEffect(() => {
-  if (cargando || !puedeAdministrar) return;
-  if (cargandoSucursales) return;
+// Discard only unsubmitted branch-local state. The durable journal above is business-wide.
+useEffect(()=>{
+  setDraftScope(viewScope);
+  setMostrarNuevaCompra(false);setMostrarNuevoProducto(false);setMostrarNuevoProveedor(false);
+  setMostrarCancelarCompra(false);setMostrarDevolucion(false);setConfirmandoDevolucion(false);
+  setCompraSeleccionada(null);setItemsDetalle([]);setItemsDevolucion([]);
+  setItemsCompra([]);setBusqueda("");setNotas("");setProveedorId("");setPagarDesdeCaja(false);
+  setNotasDevolucion("");setReembolsoACaja(false);setErrorCancelacion("");
+  setNombreProveedor("");setTelefonoProveedor("");setEmailProveedor("");
+  setNombreNuevoProducto("");setCodigoNuevoProducto("");setCostoNuevoProducto("");setPrecioNuevoProducto("");
+  setUnidadNuevoProducto("piece");setCantidadNuevoProducto("1");
+  setCargandoDetalle(false);setCargandoDevolucion(false);setConfirmation("");
+  return ()=>{detailRequest.current?.abort();returnRequest.current?.abort();};
+},[viewScope]);
 
-  if (!sucursalActiva) {
-    setCompras([]);
-    setProductos([]);
-    setSesionCaja(null);
-    setLoading(false);
-    return;
+useEffect(()=>{
+  const controller=new AbortController();
+  const scope=viewScope;
+  const current=()=>!controller.signal.aborted&&viewScopeRef.current===scope;
+  setLoading(true);setLoadFailed(false);setError("");
+  if(!scopeKey||!branchId){
+    setCompras([]);setProductos([]);setProveedores([]);setSesionCaja(null);
+    setDataScope(scope);setLoading(false);
+    return ()=>controller.abort();
   }
-
-  const branchId = sucursalActiva.id;
-
-  async function cargarCompras() {
-    try {
-      setLoading(true);
-      setError("");
-
-      setCompras(await loadPurchases(branchId));
-      setProductos(await loadPurchaseProducts(branchId));
-      setProveedores(await loadSuppliers());
-      setSesionCaja(await loadPurchaseCash(branchId));
-
-    } catch (error: any) {
-      console.log("ERROR COMPLETO:", error);
-      console.log("MENSAJE:", error?.message);
-      console.log("CODIGO:", error?.code);
-      console.log("DETALLES:", error?.details);
-      console.log("HINT:", error?.hint);
-
-      setError(
-        error?.message ||
-          "No se pudieron cargar los datos."
-      );
-    } finally {
-      setLoading(false);
+  async function cargarCompras(){
+    try{
+      const [nextPurchases,nextProducts,nextSuppliers,nextCash]=await Promise.all([
+        loadPurchases(branchId!,controller.signal),
+        loadPurchaseProducts(branchId!,controller.signal),
+        loadSuppliers(controller.signal),
+        loadPurchaseCash(branchId!,controller.signal),
+      ]);
+      if(!current())return;
+      // Publish one complete snapshot; never mix branch data or partial responses.
+      setCompras(nextPurchases);setProductos(nextProducts);setProveedores(nextSuppliers);setSesionCaja(nextCash);
+      setDataScope(scope);setLoading(false);
+    }catch(e){
+      if(!current())return;
+      controller.abort();
+      setCompras([]);setProductos([]);setProveedores([]);setSesionCaja(null);
+      setDataScope(scope);setLoadFailed(true);setLoading(false);
+      setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar los datos.");
     }
   }
-
-  cargarCompras();
-}, [
-  cargando,
-  puedeAdministrar,
-  cargandoSucursales,
-  sucursalActiva?.id,
-  revisionCompras,
-]);
+  void cargarCompras();
+  return ()=>controller.abort();
+},[viewScope,scopeKey,branchId,revisionCompras]);
 
   const formatoDinero = (cantidad: number|null) => cantidad===null?"—":
     new Intl.NumberFormat("es-MX", {
@@ -294,18 +314,22 @@ useEffect(() => {
 
 async function abrirDevolucion() {
   if (blocked || !compraSeleccionada) return;
-
+  returnRequest.current?.abort();
+  const controller=new AbortController();returnRequest.current=controller;
+  const current=()=>!controller.signal.aborted&&viewScopeRef.current===viewScope;
   try {
     setCargandoDevolucion(true);
     setError("");
 
-    const preparados=await loadSupplierReturnItems(compraSeleccionada.id);
+    const preparados=await loadSupplierReturnItems(compraSeleccionada.id,controller.signal);
+    if(!current())return;
     setItemsDevolucion(preparados);
 setNotasDevolucion("");
 setReembolsoACaja(false);
 setConfirmandoDevolucion(false);
 setMostrarDevolucion(true);
   } catch (error: any) {
+    if(!current())return;
     console.error(
       "Error preparando devolución:",
       error
@@ -316,7 +340,7 @@ setMostrarDevolucion(true);
         "No se pudo preparar la devolución."
     );
   } finally {
-    setCargandoDevolucion(false);
+    if(current())setCargandoDevolucion(false);
   }
 }
 
@@ -340,14 +364,20 @@ async function registrarDevolucion() {
 }
 
 async function abrirCompra(compra: Compra) {
+  if(!branchReady||!compras.some(c=>c.id===compra.id))return;
+  detailRequest.current?.abort();returnRequest.current?.abort();
+  const controller=new AbortController();detailRequest.current=controller;
+  const current=()=>!controller.signal.aborted&&viewScopeRef.current===viewScope;
   try {
     setCompraSeleccionada(compra);
     setItemsDetalle([]);
     setCargandoDetalle(true);
     setError("");
 
-    setItemsDetalle(await loadPurchaseDetails(compra.id));
+    const next=await loadPurchaseDetails(compra.id,controller.signal);
+    if(current())setItemsDetalle(next);
   } catch (error: any) {
+    if(!current())return;
     console.error("Error cargando detalle de compra:", error);
 
     setError(
@@ -355,7 +385,7 @@ async function abrirCompra(compra: Compra) {
         "No se pudo cargar el detalle de la compra."
     );
   } finally {
-    setCargandoDetalle(false);
+    if(current())setCargandoDetalle(false);
   }
 }
 
@@ -374,6 +404,7 @@ function abrirNuevaCompra() {
 
 async function cancelarCompra() {
   if (blocked || !compraSeleccionada || cancelandoCompra) return;
+  const current=()=>viewScopeRef.current===viewScope;
 
   try {
     setCancelandoCompra(true);
@@ -389,6 +420,7 @@ async function cancelarCompra() {
 
     if (error) throw error;
 
+    if(!current()){setRevisionCompras(v=>v+1);return;}
     // Actualizamos el historial sin recargar la página
     setCompras((actuales) =>
       actuales.map((compra) =>
@@ -414,6 +446,7 @@ async function cancelarCompra() {
     setMostrarCancelarCompra(false);
     setRevisionCompras((actual) => actual + 1);
   } catch (error: any) {
+    if(!current())return;
     console.log("Error cancelando compra:", error);
 
     setErrorCancelacion(
@@ -426,6 +459,8 @@ async function cancelarCompra() {
 }
 
 async function crearProveedor() {
+  if(blocked||!mostrarNuevaCompra||!mostrarNuevoProveedor)return;
+  const current=()=>viewScopeRef.current===viewScope;
   const nombre = nombreProveedor.trim();
 
   if (!nombre) {
@@ -449,6 +484,7 @@ async function crearProveedor() {
 
     if (error) throw error;
 
+    if(!current()){setRevisionCompras(v=>v+1);return;}
     // Lo agregamos al catálogo sin recargar la página
     setProveedores((actuales) =>
       [...actuales, data].sort((a, b) =>
@@ -465,6 +501,7 @@ async function crearProveedor() {
     setMostrarNuevoProveedor(false);
 
   } catch (error: any) {
+    if(!current())return;
     console.log("Error creando proveedor:", error);
 
     setError(
@@ -478,6 +515,7 @@ async function crearProveedor() {
 
 async function crearProducto() {
   if (creandoProducto.current || blocked || !mostrarNuevaCompra) return;
+  const current=()=>viewScopeRef.current===viewScope;
   const cantidad = parsePurchaseQuantity(cantidadNuevoProducto,unidadNuevoProducto);
   if (cantidad===null) {
     setError("Verifica la cantidad a recibir según la unidad.");
@@ -529,6 +567,7 @@ const { data: resultadoProducto, error } = await supabase.rpc(
 );
 
 if (error) throw error;
+if(!current()){setRevisionCompras(v=>v+1);return;}
 
 // The RPC returns the persisted product and its unit. Do not send another
 // create request just because a second catalog read failed.
@@ -585,6 +624,7 @@ const productoCreado: Producto = {
     setMostrarNuevoProducto(false);
 
   } catch (error: any) {
+    if(!current())return;
     console.error("Error creando producto:", error);
 
     if (error?.code === "23505") {
@@ -615,6 +655,6 @@ async function registrarCompra() {
   }});
 }
 
-  return { puedeAdministrar, cargando, compras, loading, error, productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation, storageError, blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote };
+  return { puedeAdministrar, cargando, compras:branchViewReady?compras:[], loading:loading||dataScope!==viewScope||cargandoSucursales, error:branchViewReady?error:"", productos, branchViewReady, branchReady, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation:branchViewReady?confirmation:"", storageError:pendingCheckedScope===viewScope?storageError:"", blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote };
 }
 export type PurchasesController = ReturnType<typeof usePurchasesController>;
