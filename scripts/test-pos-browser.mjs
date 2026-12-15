@@ -631,7 +631,7 @@ try {
   assert.equal(await launcher.getByText("Nueva venta",{exact:true}).isVisible(),true);
   assert.equal(await launcher.locator(".pos-sale-cta-plus").count(),0);
   assert.equal(await launcher.evaluate(el=>getComputedStyle(el).fontSize),"24px");
-  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().height>=76&&el.getBoundingClientRect().height<90));
+  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().height>=92&&el.getBoundingClientRect().height<=108));
   await launcher.click();
   await salePage.waitForURL("**/ventas");
   assert.equal(await quickSale.count(),0);
@@ -844,7 +844,7 @@ try {
   assert.equal(recoveryJournal.get(recoveryId).ack,true);
   assert.equal(await salePage.evaluate(id=>Object.keys(localStorage).filter(k=>k.startsWith("pos:sale-drafts:")).some(k=>{const b=JSON.parse(localStorage.getItem(k));return b.active?.id===id||b.waiting.some(d=>d.id===id);}),recoveryId),false,"submitted draft must not reappear");
   console.log("PASS: lost sale response, cleared local storage, server UUID recovery and one commit");
-  await salePage.close();fixtureTier="basic-v1";transferFixture=false;
+  await salePage.close();
   // POS-007: exercise the real shared cart on both viewport sizes. No payment is submitted.
   kgFixture=true;
   const kgPage=await context.newPage();await kgPage.setViewportSize({width:1280,height:900});
