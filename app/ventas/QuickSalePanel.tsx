@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "../components/ui";
 
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -52,7 +53,7 @@ export default function QuickSalePanel({ onClose, onSaleCommitted }: { onClose: 
   return createPortal(
     <div ref={panel} className="pos-quick-sale" role="dialog" aria-modal="true" aria-label="Registrar nueva venta" tabIndex={-1}>
       <div className="pos-quick-sale-scroll">
-        <Suspense fallback={<div className="pos-quick-sale-fallback"><div><h2>Nueva venta</h2><p role="status">Cargando productos…</p></div><button type="button" aria-label="Cerrar nueva venta" className="pos-quick-sale-close" onClick={onClose}>×</button></div>}>
+        <Suspense fallback={<div className="pos-quick-sale-fallback"><div className="flex-1"><h2>Nueva venta</h2><Skeleton label="Cargando productos" layout="cards"/></div><button type="button" aria-label="Cerrar nueva venta" className="pos-quick-sale-close" onClick={onClose}>×</button></div>}>
           <VentaWorkspace onRequestClose={onClose} onSaleCommitted={onSaleCommitted}/>
         </Suspense>
       </div>

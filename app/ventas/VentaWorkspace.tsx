@@ -1,4 +1,5 @@
 "use client";
+import { Notice, PageHeader } from "../components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { useSalesController,type SaleWorkspaceProps } from "./useSalesController";
 import PendingSaleDialog from "./PendingSaleDialog";
@@ -22,26 +23,16 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
   const pendingId=pendingSale?.args.p_client_operation_id;
   return (
     <>
-    <main className={"min-h-screen bg-slate-50 p-5 text-slate-900 md:p-10" + (onRequestClose ? " pos-quick-sale-main" : "")}>
+    <main className={"min-h-screen bg-background p-5 text-foreground md:p-6" + (onRequestClose ? " pos-quick-sale-main" : "")}>
       <div className="mx-auto max-w-7xl">
 
         {/* ENCABEZADO */}
 
-        {onRequestClose ? <div className="pos-quick-sale-heading">
-          <div>
-          <h1 className="text-3xl font-bold" id="pos-quick-sale-title">
-            Nueva venta
-          </h1>
-
-          <p className="mt-2 text-slate-500">
-            Selecciona los productos de esta venta
-          </p>
-          </div>
-          <button type="button" aria-label="Cerrar nueva venta" className="pos-quick-sale-close" onClick={requestClose} disabled={procesandoCobro || !!pendingSale}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-        </div> : <div>
-          <h1 className="text-3xl font-bold">Nueva venta</h1>
-          <p className="mt-2 text-slate-500">Selecciona los productos de esta venta</p>
-        </div>}
+        <div className={onRequestClose ? "relative pr-14 md:pr-0" : undefined}>
+        <PageHeader title="Nueva venta" description={<>Sucursal · <strong>{sucursalActiva?.name ?? "Sin sucursal activa"}</strong></>}>
+          {onRequestClose && <button type="button" aria-label="Cerrar nueva venta" className="pos-quick-sale-close absolute right-0 top-0 md:static" onClick={requestClose} disabled={procesandoCobro || !!pendingSale}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
+        </PageHeader>
+        </div>
 
         <CheckoutRecoveryPanel branch={sucursalActiva?.id??""} business={negocio?.name??""}/>
         {pendingStorageError && (
@@ -62,7 +53,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
 
         {/* CONTENIDO */}
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_420px]">
+        <div inert={procesandoCobro} className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)]">
 
           {/* ===================== */}
           {/* PRODUCTOS */}
@@ -113,6 +104,9 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         </div>
       </div>
     </main>
+      {procesandoCobro && (!mostrarPago || pendingSale) && <div className="fixed inset-x-3 top-3 z-[110] mx-auto max-w-lg">
+        <Notice tone="info">Confirmando la operación. Espera el resultado antes de volver a cobrar.</Notice>
+      </div>}
       <MobileSaleCart
         cart={cart}
         invalidQuantity={invalidQuantity}

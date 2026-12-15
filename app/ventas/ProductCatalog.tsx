@@ -1,4 +1,6 @@
 "use client";
+import { Button, EmptyState, Notice, Skeleton } from "../components/ui";
+import { useEffect, useId, useRef } from "react";
 import BarcodeCamera from "./BarcodeCamera";
 import {quantityError} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
@@ -6,21 +8,37 @@ import type { SalesController } from "./useSalesController";
 type Props = Pick<SalesController, "sucursalActiva" | "cameraOpen" | "setCameraOpen" | "scanStatus" | "setScanStatus" | "cart" | "loading" | "error" | "catalogWarning" | "catalogPage" | "catalogHasMore" | "previousCatalogPage" | "nextCatalogPage" | "retryCatalog" | "search" | "setSearch" | "productosFiltrados" | "procesarEscaneo" | "agregarProducto" | "formatoDinero">;
 
 export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, productosFiltrados, procesarEscaneo, agregarProducto, formatoDinero }: Props) {
+  const searchRef = useRef<HTMLInputElement>(null);
+  const hint = useId();
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.key !== "F2" || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open], [aria-modal="true"]:not(.pos-quick-sale)')) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, []);
+
   return (
-          <section>
+          <section className="min-w-0" aria-label="Catálogo">
 
             {/* BUSCADOR */}
 
-            <div className="flex items-center rounded-xl border border-slate-200 bg-white focus-within:border-green-500">
+            <div className="flex items-center rounded-xl border border-(--ui-stroke) bg-(--ui-surface) focus-within:border-(--ui-success)">
               <input
+                ref={searchRef} aria-keyshortcuts="F2" aria-describedby={hint}
                 type="text"
                 aria-label="Buscar por nombre o código de barras"
                 placeholder="Buscar por nombre o código de barras…"
                 maxLength={160}
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setScanStatus(""); }}
-                className="min-w-0 flex-1 rounded-xl bg-transparent px-4 py-3 outline-none"
+                className="min-w-0 flex-1 rounded-xl bg-transparent placeholder:text-(--ui-muted) px-4 py-3 outline-none"
               />
+              <span id={hint} className="mr-3 hidden rounded-md border border-(--ui-border) px-2 py-1 text-xs text-(--ui-muted) lg:block"><span className="sr-only">Buscar con </span>F2</span>
               <button
                 type="button"
                 aria-label="Escanear código de barras"
@@ -40,43 +58,30 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
 
             {/* ERROR */}
 
-            {error && (
-              <div className="mt-6 rounded-xl bg-red-50 p-4 text-red-700">
-                {error}
-                <button type="button" onClick={retryCatalog} className="ml-2 underline font-medium">Reintentar</button>
-              </div>
-            )}
-
-            {catalogWarning && <p role="status" className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{catalogWarning}</p>}
-
-            {/* CARGANDO */}
-
-            {loading && (
-              <p className="mt-8 text-slate-500">
-                Cargando productos...
-              </p>
-            )}
+            {error && <div className="mt-3"><Notice tone="error">{error}
+              <button type="button" onClick={retryCatalog} className="ml-2 font-semibold underline">Reintentar</button>
+            </Notice></div>}
+            {catalogWarning && <div className="mt-3"><Notice tone="warning">{catalogWarning}</Notice></div>}
+            {loading && <div className="mt-4"><Skeleton label="Cargando productos" layout="cards" count={6}/></div>}
 
             {!loading && !error && (
               <>
-                <div className="mb-4 mt-8 flex items-center justify-between">
+                <div className="mb-3 mt-4 flex flex-wrap gap-2 items-center justify-between">
                   <h2 className="text-lg font-bold">
                     Productos
                   </h2>
 
-                  <span className="text-sm text-slate-500">
+                  <span className="text-sm text-(--ui-muted)">
                     {productosFiltrados.length} productos en esta página
                   </span>
                 </div>
 
                 {productosFiltrados.length === 0 ? (
-                  <div className="rounded-2xl bg-white p-8 shadow-sm">
-                    <p className="text-slate-500">
-                      No se encontraron productos.
-                    </p>
-                  </div>
+                  <EmptyState title="No se encontraron productos.">
+                    {search && <Button tone="secondary" onClick={() => { setSearch(""); setScanStatus(""); searchRef.current?.focus(); }}>Limpiar búsqueda</Button>}
+                  </EmptyState>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
 
                     {productosFiltrados.map((product) => {
                       const cartItem = cart.find(
@@ -93,16 +98,16 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                       return (
                         <div
                           key={product.id}
-                          className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm"
+                          className="flex min-w-0 flex-col justify-between rounded-xl border border-(--ui-border) bg-(--ui-surface) p-4 focus-within:border-(--ui-action)"
                         >
                           <div className="flex items-start justify-between gap-4">
 
                             <div>
-                              <h3 className="font-bold">
+                              <h3 className="wrap-anywhere font-bold">
                                 {product.name}
                               </h3>
 
-<p className="mt-1 text-sm text-slate-500">
+<p className="mt-1 text-sm text-(--ui-muted)">
   Stock:{" "}
   {product.sale_unit === "kg"
     ? `${product.stock.toFixed(3)} kg`
@@ -115,13 +120,13 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
     {formatoDinero(Number(product.sale_price))}
   </p>
 
-  <p className="text-xs text-slate-400">
+  <p className="text-xs text-(--ui-muted)">
     {product.sale_unit === "kg" ? "por kg" : "por pieza"}
   </p>
 </div>
                           </div>
 
-                          <button
+                          <Button tone="secondary" aria-description={product.name}
                             onClick={() =>
                               agregarProducto(product)
                             }
@@ -129,7 +134,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                               product.stock <= 0 ||
                               sinStockDisponible || cantidadInvalida
                             }
-                            className="mt-5 w-full rounded-xl bg-slate-900 px-4 py-3 font-medium text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+                            className="mt-4 w-full"
                           >
                             {product.stock <= 0
                               ? "Sin existencias"
@@ -139,7 +144,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                               : cantidadEnCarrito > 0
                               ? `Agregar otro (${cantidadEnCarrito})`
                               : "Agregar"}
-                          </button>
+                          </Button>
                         </div>
                       );
                     })}
@@ -147,7 +152,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                 )}
                 {(catalogPage > 0 || catalogHasMore) && <nav aria-label="Paginación del catálogo" className="mt-5 flex items-center justify-between gap-2">
                   <button type="button" disabled={catalogPage === 0} onClick={previousCatalogPage} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-40">Anterior</button>
-                  <span className="text-sm text-slate-500">Página {catalogPage + 1}</span>
+                  <span className="text-sm text-(--ui-muted)">Página {catalogPage + 1}</span>
                   <button type="button" disabled={!catalogHasMore} onClick={nextCatalogPage} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium disabled:opacity-40">Siguiente</button>
                 </nav>}
               </>

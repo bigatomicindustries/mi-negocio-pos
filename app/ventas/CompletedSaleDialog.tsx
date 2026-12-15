@@ -1,4 +1,5 @@
 "use client";
+import { Modal } from "../components/ui/Modal";
 import { imprimirTicket } from "@/lib/imprimirTicket";
 import { ticketQuantity } from "@/lib/confirmedTicket";
 import type { ConfirmedTicketItem } from "@/lib/confirmedTicket";
@@ -6,25 +7,17 @@ import type { SalesController } from "./useSalesController";
 
 type Props = Pick<SalesController, "negocio" | "procesandoCobro" | "ventaCompletada" | "whatsappTransferencia" | "subtotal" | "total" | "discount" | "cerrarVentaCompletada" | "enviarTicketWhatsApp" | "formatoDinero">;
 
-export default function CompletedSaleDialog({ negocio, procesandoCobro, ventaCompletada, whatsappTransferencia, subtotal, total, discount, cerrarVentaCompletada, enviarTicketWhatsApp, formatoDinero }: Props) {
+export default function CompletedSaleDialog({ negocio, procesandoCobro, ventaCompletada, whatsappTransferencia, cerrarVentaCompletada, enviarTicketWhatsApp, formatoDinero }: Props) {
   return (
     <>
 {ventaCompletada && (
-  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-    onClick={event => { if (event.target === event.currentTarget) cerrarVentaCompletada(); }}>
-    <div role="dialog" aria-modal="true" aria-label="Venta completada"
-      className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md flex-col overflow-hidden rounded-3xl bg-white p-2 shadow-2xl">
-      <div className="min-h-0 overflow-y-auto overscroll-contain rounded-2xl p-4">
-
+  <Modal title="Venta completada" busy={procesandoCobro} onDismiss={cerrarVentaCompletada}>
       {/* ÉXITO */}
       <div className="text-center">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-green-100 text-2xl text-green-600">
           ✓
         </div>
 
-        <h2 className="mt-4 text-2xl font-bold text-slate-900">
-          Venta completada
-        </h2>
 
         <p className="mt-1 text-sm text-slate-500">
           {ventaCompletada.number}
@@ -153,9 +146,7 @@ export default function CompletedSaleDialog({ negocio, procesandoCobro, ventaCom
         </button>
       </div>
 
-      </div>
-    </div>
-  </div>
+  </Modal>
 )}
     </>
   );

@@ -37,8 +37,8 @@ export default function CheckoutRecoveryPanel({branch,business}:{branch:string;b
  const row=rows[0];
  if(!key||(!row&&!local&&!damaged&&!error))return null;
  return <section className="mt-4 space-y-3 rounded-xl border border-amber-300 bg-amber-50 p-4" aria-label="Recuperación de enlaces">
-  <p className="font-semibold">Enlace de pago pendiente de recuperar</p>
-  <p className="text-sm">No generes otro cobro para la misma compra. Recupera la referencia original.</p>
+  <p className="font-semibold">{row || local ? "Enlace de pago pendiente de recuperar" : "Verifica los enlaces de pago"}</p>
+  <p className="text-sm">No vuelvas a cobrar esta compra. Revisa el enlace original.</p>
   {error&&<p role="alert">{error}</p>}
   {damaged&&<p role="alert">Referencia local ilegible. Consulta Enlaces de pago; no se permitirá crear otro hasta resolverla.</p>}
   {row&&<><p className="text-sm">{row.concept} · {row.id}</p><button className="rounded border px-3 py-2" onClick={()=>setOpen(!open)}>{open?"Ocultar solicitud":"Recuperar solicitud"}</button>
