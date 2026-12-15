@@ -21,6 +21,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
 
   const [openRecoveryId,setOpenRecoveryId]=useState<string|null>(null);
   const pendingId=pendingSale?.args.p_client_operation_id;
+  const parkDisabled = !activeDraft || !draftReady || procesandoCobro || !!pendingSale || mostrarPago;
   return (
     <>
     <main className={"min-h-screen bg-background p-5 text-foreground md:p-6" + (onRequestClose ? " pos-quick-sale-main" : "")}>
@@ -86,19 +87,18 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         procesarEscaneo={procesarEscaneo}
         agregarProducto={agregarProducto}
         formatoDinero={formatoDinero}
-        afterSearch={
+        afterSearch={waitingDrafts.length > 0 && (
           <section aria-label="Borradores de venta" className="pos-waiting-sales mt-2 rounded-lg border border-(--ui-border) bg-(--ui-surface) px-3 py-1">
-            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0">
+            <div className="flex items-center py-2">
               <h2 className="flex min-w-0 items-center gap-1.5 text-sm! font-medium! text-(--ui-muted)">
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
                 Ventas en espera ({waitingDrafts.length})
               </h2>
-              <button type="button" aria-label="Poner venta en espera" disabled={!activeDraft||!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onClick={parkDraft} className="inline-flex min-h-11 items-center rounded-md px-1.5 text-xs font-medium text-(--ui-success) hover:underline focus-visible:outline-2 disabled:opacity-40 disabled:no-underline sm:text-sm">Poner en espera</button>
             </div>
-            {waitingDrafts.length>0 && <p className="pb-1 text-xs text-(--ui-muted)">Guardadas en este navegador, por sucursal y cajero.</p>}
+            <p className="pb-1 text-xs text-(--ui-muted)">Guardadas en este navegador, por sucursal y cajero.</p>
           {waitingDrafts.length>0&&<ul className="divide-y divide-(--ui-border) border-t border-(--ui-border)">{waitingDrafts.map(d=><li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="min-w-0"><p className="font-medium truncate">{d.cart.map(i=>i.name).join(", ")}</p><p className="text-xs text-(--ui-muted)">{d.cart.length} partida(s) · {new Date(d.updatedAt).toLocaleString("es-MX")}</p></div><div className="flex gap-2"><button type="button" disabled={!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onClick={()=>resumeDraft(d.id)} className="min-h-11 rounded border border-(--ui-border) px-3 py-2 text-sm font-semibold disabled:opacity-40">Recuperar venta</button><button type="button" aria-label={"Eliminar venta en espera "+d.id.slice(0,8)} disabled={!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onClick={()=>discardDraft(d.id)} className="min-h-11 rounded border border-(--ui-border) px-3 py-2 text-sm disabled:opacity-40">Eliminar</button></div></li>)}</ul>}
           </section>
-        }
+        )}
       />
           <DesktopSaleCart
         cart={cart}
@@ -114,6 +114,8 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         disminuirCantidad={disminuirCantidad}
         eliminarProducto={eliminarProducto}
         vaciarCarrito={vaciarCarrito}
+        parkDraft={parkDraft}
+        parkDisabled={parkDisabled}
         total={total}
         discount={discount}
         totalProductos={totalProductos}
@@ -142,6 +144,8 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         disminuirCantidad={disminuirCantidad}
         eliminarProducto={eliminarProducto}
         vaciarCarrito={vaciarCarrito}
+        parkDraft={parkDraft}
+        parkDisabled={parkDisabled}
         total={total}
         discount={discount}
         totalProductos={totalProductos}

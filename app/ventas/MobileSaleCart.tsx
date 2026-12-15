@@ -8,9 +8,9 @@ import CartQuantityInput from "./CartQuantityInput";
 import {quantityError,canIncrement,weightHint,quotedItem} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "cart" | "invalidQuantity" | "cambiarCantidadKg" | "mostrarCarritoMovil" | "setMostrarCarritoMovil" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "aumentarCantidad" | "disminuirCantidad" | "eliminarProducto" | "vaciarCarrito" | "total" | "discount" | "totalProductos" | "abrirCobro" | "formatoDinero">;
+type Props = Pick<SalesController, "cart" | "invalidQuantity" | "cambiarCantidadKg" | "mostrarCarritoMovil" | "setMostrarCarritoMovil" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "aumentarCantidad" | "disminuirCantidad" | "eliminarProducto" | "vaciarCarrito" | "total" | "discount" | "totalProductos" | "abrirCobro" | "formatoDinero" | "parkDraft"> & { parkDisabled: boolean };
 
-export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadKg, mostrarCarritoMovil, setMostrarCarritoMovil, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, total, discount, totalProductos, abrirCobro, formatoDinero }: Props) {
+export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadKg, mostrarCarritoMovil, setMostrarCarritoMovil, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, parkDraft, parkDisabled, total, discount, totalProductos, abrirCobro, formatoDinero }: Props) {
   useEffect(() => {
     if (!mostrarCarritoMovil) return;
     const wide = matchMedia("(min-width: 1024px)");
@@ -144,16 +144,16 @@ export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadK
           Cobrar {invalidQuantity?"—":formatoDinero(total)}
         </Button>
 
-        <button
-          type="button"
-          onClick={() => {
-  vaciarCarrito();
-  setMostrarCarritoMovil(false);
-}}
-          className="mt-3 w-full py-2 text-sm font-medium text-red-600"
-        >
-          Vaciar carrito
-        </button>
+        {cart.length > 0 && <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+          <button type="button" aria-label="Poner venta en espera" onClick={parkDraft} disabled={parkDisabled}
+            className="min-h-11 flex-1 text-sm font-medium text-(--ui-success) hover:underline focus-visible:outline-2 disabled:opacity-40">
+            Poner en espera
+          </button>
+          <button type="button" onClick={() => { vaciarCarrito(); setMostrarCarritoMovil(false); }}
+            className="min-h-11 flex-1 text-sm font-medium text-red-600">
+            Vaciar carrito
+          </button>
+        </div>}
       </div>
   </Modal>
 )}
