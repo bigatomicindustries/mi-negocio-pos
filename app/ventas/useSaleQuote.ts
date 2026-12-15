@@ -8,9 +8,7 @@ import { saleQuoteKey, scheduleSaleQuote, type SaleQuoteRequest } from "./sale-q
 
 type QuoteState = { key: string | null; generation: number; data: PromoQuote | null; error: string };
 
-export function useSaleQuote(cart: CartItem[], puedeAdministrar: boolean, sucursalActiva: ReturnType<typeof useAuth>["sucursalActiva"], invalidQuantity=false) {
-  const [manualKind, setManualKind] = useState<"percent" | "fixed">("percent");
-  const [manualValue, setManualValue] = useState("");
+export function useSaleQuote(cart: CartItem[], puedeAdministrar: boolean, sucursalActiva: ReturnType<typeof useAuth>["sucursalActiva"], invalidQuantity=false, manualKind:"percent"|"fixed"="percent", manualValue="") {
   const [quoteRetry, setQuoteRetry] = useState(0);
   const manualNumber = puedeAdministrar ? Number(manualValue) : 0;
   const manualInvalid = puedeAdministrar && manualValue !== "" &&
@@ -53,5 +51,5 @@ export function useSaleQuote(cart: CartItem[], puedeAdministrar: boolean, sucurs
       typeof e === "object" && e && "message" in e ? String(e.message) : "No se pudo verificar el precio"));
   }, [quoteKey, generation]);
 
-  return { manualKind, setManualKind, manualValue, setManualValue, quoteRetry, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue };
+  return { quoteRetry, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue };
 }
