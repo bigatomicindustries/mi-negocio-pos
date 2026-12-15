@@ -149,10 +149,14 @@ const [metodoPago, setMetodoPago] =
   useState<"cash" | "card" | "transfer" | "point" | "payment_link" | "mixed">("cash");
 
 const [pointTerminal, setPointTerminal] = useState<string | null>(null);
+const [pointTerminalStatus, setPointTerminalStatus] = useState<"loading"|"ready"|"error">("loading");
 useEffect(() => {
   let active = true;
-  if (sucursalActiva?.id) void supabase.rpc("checkout_point_terminal", { p_branch_id: sucursalActiva.id })
-    .then(({data}) => { if (active) setPointTerminal(data ?? null); });
+  setPointTerminalStatus("loading");
+  if (sucursalActiva?.id) void Promise.resolve(supabase.rpc("checkout_point_terminal", { p_branch_id: sucursalActiva.id }))
+    .then(({data,error}) => { if (active) { setPointTerminal(error ? null : data ?? null); setPointTerminalStatus(error ? "error" : "ready"); } })
+    .catch(() => { if(active){setPointTerminal(null);setPointTerminalStatus("error");} });
+  else {setPointTerminal(null);setPointTerminalStatus("ready");}
   return () => { active = false; };
 }, [sucursalActiva?.id, mostrarPago]);
 
@@ -680,6 +684,6 @@ ${formatoDinero(item.subtotal)}`;
     onRequestClose();
   }
 
-  return { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose, draftReady, draftBlocked, draftInventoryError, setDraftInventoryRetry, draftError:drafts.error, retryDrafts:drafts.reload, activeDraft, waitingDrafts:drafts.book.waiting, parkDraft, resumeDraft, discardDraft, assertDraftCurrent:drafts.assertCurrent, claimLinkDraft };
+  return { pointTerminal, pointTerminalStatus, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose, draftReady, draftBlocked, draftInventoryError, setDraftInventoryRetry, draftError:drafts.error, retryDrafts:drafts.reload, activeDraft, waitingDrafts:drafts.book.waiting, parkDraft, resumeDraft, discardDraft, assertDraftCurrent:drafts.assertCurrent, claimLinkDraft };
 }
 export type SalesController=ReturnType<typeof useSalesController>;
