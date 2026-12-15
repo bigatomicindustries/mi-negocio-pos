@@ -15,30 +15,25 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
 
               {/* HEADER CARRITO */}
 
-              <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-slate-100 p-6">
-
-                <div>
-                  <h2 className="text-xl font-bold">
-                    Carrito
-                  </h2>
-
-                  <p className="mt-1 text-sm text-(--ui-muted)">
-                    {totalProductos === 1
-                      ? "1 producto"
-                      : `${totalProductos} productos`}
-                  </p>
-                </div>
-
-                {cart.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-x-3">
+              <div className="flex items-center justify-between gap-3 border-b border-slate-100 p-6">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  {cart.length > 0 && (
                     <Button tone="secondary" aria-label="Poner venta en espera" title="Poner venta en espera" onClick={parkDraft} disabled={parkDisabled}
                       className="size-11 shrink-0 p-0! focus-visible:outline-2">
                       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                     </Button>
-                    <button type="button" onClick={vaciarCarrito} className="min-h-11 text-sm font-medium text-(--ui-error)">
-                      Vaciar
-                    </button>
+                  )}
+                  <div className="min-w-0">
+                    <h2 className="text-xl font-bold">Carrito</h2>
+                    <p className="mt-1 text-sm text-(--ui-muted)">
+                      {totalProductos === 1 ? "1 producto" : `${totalProductos} productos`}
+                    </p>
                   </div>
+                </div>
+                {cart.length > 0 && (
+                  <button type="button" onClick={vaciarCarrito} className="min-h-11 shrink-0 text-sm font-medium text-(--ui-error)">
+                    Vaciar
+                  </button>
                 )}
               </div>
 
