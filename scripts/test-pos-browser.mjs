@@ -62,6 +62,8 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
+  let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
+  const incidentEvents=[];
   let manualFixture=false; let cashEntries=0;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
@@ -75,6 +77,9 @@ try {
     if(path==="/auth/v1/user") return send(user);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
     const list = rows => send(offset>0?[]:rows);
+    if(path==="/rest/v1/rpc/list_financial_incidents"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);const rows=q.p_status==="all"||(q.p_status==="resolved")===(incidentRow.incident_status==="resolved")?[incidentRow]:[];return send({rows,total:rows.length,amount:rows.length?incidentRow.amount:0,responsibles:[{id:actor,name:"QA admin"}]});}
+    if(path==="/rest/v1/rpc/get_financial_incident_events")return send([...incidentEvents].reverse());
+    if(path==="/rest/v1/rpc/update_financial_incident"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);assert.equal(q.p_operation,incidentRow.operation_id);assert.equal(q.p_revision,incidentRow.revision);assert.ok(q.p_reason.length>=10&&q.p_evidence.length>=10);assert.ok(["assign","refunded"].includes(q.p_action));if(q.p_action==="assign")assert.equal(q.p_responsible,actor);const resolved=q.p_action==="refunded";incidentRow={...incidentRow,revision:incidentRow.revision+1,incident_status:resolved?"resolved":"review",responsible_id:actor,responsible:"QA admin",resolution:resolved?"refunded":null,resolved_at:resolved?"2026-12-14T12:00:00Z":null,allowed_resolutions:resolved?[]:["unpaid","refunded"]};incidentEvents.push({revision:incidentRow.revision,actor,actor_name:"QA admin",responsible_id:actor,action:q.p_action,reason:q.p_reason,evidence:q.p_evidence,created_at:"2026-12-14T12:00:00Z"});return send({revision:incidentRow.revision,status:incidentRow.incident_status});}
     if(path==="/rest/v1/rpc/get_manual_payment_policy") return send(manualPolicyFixture?{require_reference:true,approval_threshold:10}:{require_reference:false,approval_threshold:null});
     if(path==="/rest/v1/rpc/request_manual_payment_approval"){manualApprovalAttempts.push(req.postDataJSON().p_args);return send({status:manualPolicyFixture?"pending":"not_required"});}
     if(path==="/rest/v1/rpc/list_manual_payment_approvals") return send([]);
@@ -331,6 +336,36 @@ try {
   assert.deepEqual(hydrationErrors,[]);
   await navPage.close();
   console.log("PASS: persistent navigation, inert background, keyboard, focus and hydration");
+  // AF-006: synthetic closed-shift incident, assignment, documented resolution, audit.
+  const incidents=await context.newPage();await incidents.setViewportSize({width:1280,height:900});
+  await incidents.goto(base+"/historial");
+  await incidents.getByRole("button",{name:"Incidencias financieras",exact:true}).click();
+  const center=incidents.getByRole("region",{name:"Centro de incidencias financieras"});
+  await center.getByText("Caja cerrada",{exact:true}).waitFor();
+  await center.getByText(/Transferencia ·.*123.45/).waitFor();
+  await center.getByRole("button",{name:"Gestionar incidencia y bitácora"}).click();
+  await center.getByLabel("Responsable",{exact:true}).selectOption(actor);
+  await center.getByLabel("Motivo",{exact:true}).fill("Asignación para revisar depósito");
+  await center.getByLabel(/Evidencia/).fill("Folio de prueba documentado");
+  assert.equal(await center.getByRole("button",{name:"Guardar seguimiento"}).isDisabled(),true);
+  await center.getByRole("checkbox").check();
+  await center.getByRole("button",{name:"Guardar seguimiento"}).click();
+  await center.getByText(/Responsable: QA admin/).waitFor();
+  await center.getByRole("button",{name:"Gestionar incidencia y bitácora"}).click();
+  await center.getByLabel("Acción permitida").selectOption("refunded");
+  await center.getByLabel("Motivo",{exact:true}).fill("Devolución externa verificada");
+  await center.getByLabel(/Evidencia/).fill("Comprobante de devolución QA");
+  await center.getByRole("checkbox").check();
+  await center.getByRole("button",{name:"Cerrar incidencia"}).click();
+  await center.getByText("No hay incidencias en este estado.").waitFor();
+  await center.getByRole("combobox").selectOption("resolved");
+  await center.getByText(/Resolución: Devolución externa/).waitFor();
+  await center.getByRole("button",{name:"Gestionar incidencia y bitácora"}).click();
+  await center.getByText("Evidencia: Comprobante de devolución QA",{exact:true}).waitFor();
+  assert.equal(incidentEvents.length,2);assert.equal(saleAttempts.length,0);
+  await incidents.close();
+  console.log("PASS AF-006: incident center, assignee, evidence, allowed resolution and audit");
+
   // Assert actual settings and sidebar visibility for each tier and role.
   const accessPage=await context.newPage();
   await accessPage.setViewportSize({width:1280,height:900});
