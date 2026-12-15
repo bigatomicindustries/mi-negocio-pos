@@ -11,9 +11,13 @@ type Props = {
   busy?: boolean;
   alert?: boolean;
   dismissOutside?: boolean;
+  header?: ReactNode;
+  footer?: ReactNode;
+  scrollContent?: boolean;
+  onClose?: () => void;
 };
 
-export function Modal({ title, children, onDismiss, busy, alert, dismissOutside = true }: Props) {
+export function Modal({ title, children, onDismiss, busy, alert, dismissOutside = true, header, footer, scrollContent = false, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const outside = useRef(false);
   const id = useId();
@@ -23,7 +27,7 @@ export function Modal({ title, children, onDismiss, busy, alert, dismissOutside 
     return () => el.close();
   }, []);
 
-  return <dialog ref={ref} className={styles.dialog} aria-labelledby={id} aria-modal="true"
+  return <dialog ref={ref} className={`${styles.dialog} ${scrollContent ? styles.splitDialog : ""}`} aria-labelledby={id} aria-modal="true"
     role={alert ? "alertdialog" : "dialog"} aria-busy={busy}
     onCancel={e => { e.preventDefault(); if (!busy) onDismiss(); }}
     onPointerDown={e => { outside.current = e.target === e.currentTarget && e.button === 0; }}
@@ -31,10 +35,22 @@ export function Modal({ title, children, onDismiss, busy, alert, dismissOutside 
       if (!busy && dismissOutside && outside.current && e.target === e.currentTarget) onDismiss();
       outside.current = false;
     }}>
-    <div className="p-5">
+    {scrollContent ? <div className={styles.dialogLayout}>
+      <header className={styles.dialogHeader}>
+        <div className="flex items-center justify-between gap-2">
+          <h2 id={id}>{title}</h2>
+          {onClose && <button type="button" aria-label="Cerrar cobro" disabled={busy} onClick={onClose} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-(--ui-muted) hover:bg-(--ui-panel) disabled:opacity-40">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+          </button>}
+        </div>
+        {header}
+      </header>
+      <div className={styles.dialogBody} data-dialog-scroll="true">{children}</div>
+      {footer && <footer className={styles.dialogFooter}>{footer}</footer>}
+    </div> : <div className="p-5">
       <h2 id={id} className="mb-3">{title}</h2>
       {children}
-    </div>
+    </div>}
   </dialog>;
 }
 
