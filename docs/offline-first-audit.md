@@ -1,0 +1,20 @@
+# Auditoría inicial · 15 dic 2026
+
+Base 6579aa64. Líneas anteriores al cambio. Prioridad P0 = riesgo de pérdida o publicación insegura, P1 = bloqueo comercial, P2 = limitación operativa, P3 = mejora. SQL corresponde a supabase/migrations/20261215180000_offline_pos.sql.
+
+|Nivel|Archivo y líneas|Problema y riesgo|Corrección y dependencia|Aceptación|Estado inicial|
+|---|---|---|---|---|---|
+|P0 OFF-005|app/contingencia/page.jsx 66–89, SQL 61–91|UUID en memoria y liberación a ciegas ante fallo de apertura. Reserva huérfana o liberada|Persistir intención antes de RPC, repetir apertura y cierre por UUID, verificar resultado|Perder ambas respuestas y reabrir sin duplicar|Abierto|
+|P0 OFF-006|app/contingencia/page.jsx 109–125, SQL 88–91|Copia parcial puede liberar reservas|Manifiesto ordenado de eventos, copia solo para conciliar, intervención en emergencias|Omitir un UUID impide cierre|Abierto|
+|P0 OFF-002|SQL 94–126, public/offline-terminal/core.mjs 158–180|Reintento usa el UUID correcto, falta bloquear colisión con ruta web y correlacionar acuse|Compartir bloqueo de operación, comprobar identidad e importe en versión nueva|Resultado perdido, reintento, un solo movimiento|Parcial|
+|P0 DEV|app/contingencia/page.jsx 6–7, Vercel Preview|URL predeterminada compartida con producción|Variables específicas para la rama verificadas contra DEV|Verificar también build y servicios privilegiados|Parcial|
+|P1 OFF-001|public/offline-terminal/core.mjs 21–38, 95–145|Bóveda AES-GCM con CAS atómico, sin secuencia ni verificación de persistencia|Añadir secuencia, desglose y movimiento en el mismo registro, verificar storage|Abortar escritura y reabrir|Parcial|
+|P1 OFF-003|SQL 110–124|Precio actual invalida efectivo recibido|Cotizar desde precio reservado, mantener controles SQL|Cambiar precio después de abrir, validar detalle y caja|Abierto|
+|P1 OFF-004|SQL 8–41|Guardas para inventario y caja, una autorización por sucursal|Probar bloqueo y colisiones con móvil, compras y transferencias antes de multicaja|Ensayo concurrente sin sobreventa|Parcial|
+|P1 POS|app/ventas/useSalesController.ts 25–97, useSalesCatalog.ts 1–28, useSaleQuote.ts 42, sales-checkout-service.ts 4, sales-recovery-service.ts 17–45|Catálogo en memoria y cobro remoto. Riesgo de recaptura|Compartir terminal sin reenviar pagos inciertos. Conservar recuperación web|Arranque frío, mismo carrito y cajero|Abierto|
+|P1 permisos y caja|app/components/AuthGuard.tsx 24–49, context/AuthContext.tsx 88–214, app/caja/page.tsx 100–107|Sesión y caja remotas|Permisos firmados por dispositivo y caja delegada|Revocar, probar caducidad y arqueo|Abierto|
+|P2 caché|public/offline-terminal/sw.js 1–4, terminal.mjs 10–15|Activación forzada mezcla versiones|Esperar cierre de clientes y verificar caché|Actualizar con pendientes|Abierto|
+|P2 CI|.github/workflows/pos-regression.yml 93–94, tests/offline-integration-dev.sql 1–6|Migración ausente, prueba elige primera caja|Crear negocio sintético y ejecutar en PostgreSQL desechable|CI verde|Abierto|
+|P3 tickets|public/offline-terminal/terminal.mjs 24–28|Faltan terminal y operador|Ampliar reimpresión local|Distinguir folio y UUID|Abierto|
+
+No migrar lib/pendingWebSale.ts, lib/pos-durable-operation.ts ni lib/pos-operation-lock.ts a otra cola sin conciliar primero sus operaciones. El protocolo prepare/confirm/ack de web y los cobros externos permanecen independientes.
