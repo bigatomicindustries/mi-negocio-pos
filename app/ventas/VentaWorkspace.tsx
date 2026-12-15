@@ -1,5 +1,5 @@
 "use client";
-import { Notice, PageHeader } from "../components/ui";
+import { Button, Notice, PageHeader } from "../components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { useSalesController,type SaleWorkspaceProps } from "./useSalesController";
 import PendingSaleDialog from "./PendingSaleDialog";
@@ -237,10 +237,10 @@ function WaitingSalesPanel({ drafts, disabled, onResume, onDiscard }: {
               <p className="text-xs text-(--ui-muted)">{d.cart.length} {d.cart.length===1?"partida":"partidas"} · <time dateTime={new Date(d.updatedAt).toISOString()}>{waitingDate.format(new Date(d.updatedAt))}</time></p>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              <button type="button" aria-label="Recuperar venta" disabled={disabled} onClick={()=>onResume(d.id)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-(--ui-success-bg) px-3 text-sm font-semibold text-(--ui-success) hover:underline focus-visible:outline-2 disabled:opacity-40">
+              <Button tone="primary" aria-label="Recuperar venta" disabled={disabled} onClick={()=>onResume(d.id)}
+                className="shrink-0 whitespace-nowrap shadow-sm no-underline active:translate-y-px focus-visible:outline-2">
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M9 5l11 7-11 7z"/></svg>Recuperar
-              </button>
+              </Button>
               <button type="button" title="Eliminar venta en espera" aria-label={"Eliminar venta en espera "+d.id.slice(0,8)} disabled={disabled} onClick={()=>onDiscard(d.id)}
                 className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-(--ui-muted) hover:bg-(--ui-error-bg) hover:text-(--ui-error) focus-visible:outline-2 disabled:opacity-40">
                 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>
