@@ -2,7 +2,7 @@ import { fetchAllPages } from "@/lib/pagination";
 import { supabase } from "@/lib/supabase";
 import type { Producto, ItemDevolucion } from "./types";
 
-export async function loadPurchases(branchId: string) {
+export async function loadPurchases(branchId: string, signal: AbortSignal) {
       const { data: comprasData, error: comprasError } =
         await fetchAllPages((from, to) => supabase
           .from("purchases")
@@ -19,13 +19,13 @@ export async function loadPurchases(branchId: string) {
             `
           )
           .eq("branch_id", branchId)
-          .order("created_at", { ascending: false }).order("id").range(from, to));
+          .order("created_at", { ascending: false }).order("id").range(from, to).abortSignal(signal));
 
       if (comprasError) throw comprasError;
   return comprasData ?? [];
 }
 
-export async function loadPurchaseProducts(branchId: string): Promise<Producto[]> {
+export async function loadPurchaseProducts(branchId: string, signal: AbortSignal): Promise<Producto[]> {
       const {
         data: inventarioData,
         error: productosError,
@@ -41,14 +41,14 @@ export async function loadPurchaseProducts(branchId: string): Promise<Producto[]
             sale_unit
           )
         `)
-        .eq("branch_id", branchId).order("product_id").range(from, to));
+        .eq("branch_id", branchId).order("product_id").range(from, to).abortSignal(signal));
 
       if (productosError) throw productosError;
 
       const {
         data: costosData,
         error: costosError,
-      } = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to));
+      } = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to).abortSignal(signal));
 
       if (costosError) throw costosError;
 
@@ -82,20 +82,20 @@ export async function loadPurchaseProducts(branchId: string): Promise<Producto[]
   return productosConCosto;
 }
 
-export async function loadSuppliers() {
+export async function loadSuppliers(signal: AbortSignal) {
       const {
         data: proveedoresData,
         error: proveedoresError,
       } = await fetchAllPages((from, to) => supabase
         .from("suppliers")
         .select("id, name, phone, email, notes")
-        .order("name").order("id").range(from, to));
+        .order("name").order("id").range(from, to).abortSignal(signal));
 
       if (proveedoresError) throw proveedoresError;
   return proveedoresData ?? [];
 }
 
-export async function loadPurchaseCash(branchId: string) {
+export async function loadPurchaseCash(branchId: string, signal: AbortSignal) {
       const {
         data: sesionCajaData,
         error: sesionCajaError,
@@ -108,13 +108,13 @@ export async function loadPurchaseCash(branchId: string) {
         .eq("branch_id", branchId)
         .order("opened_at", { ascending: false })
         .limit(1)
-        .maybeSingle();
+        .abortSignal(signal).maybeSingle();
 
       if (sesionCajaError) throw sesionCajaError;
   return sesionCajaData ?? null;
 }
 
-export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemDevolucion[]> {
+export async function loadSupplierReturnItems(purchaseId: string, signal: AbortSignal): Promise<ItemDevolucion[]> {
     // Items originales de esta compra
     const { data: itemsOriginales, error: itemsError } =
       await fetchAllPages((from, to) => supabase
@@ -125,7 +125,7 @@ export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemD
         .eq(
           "purchase_id",
           purchaseId
-        ).order("id").range(from, to));
+        ).order("id").range(from, to).abortSignal(signal));
 
     if (itemsError) throw itemsError;
 
@@ -137,7 +137,7 @@ export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemD
         .eq(
           "purchase_id",
           purchaseId
-        ).order("id").range(from, to));
+        ).order("id").range(from, to).abortSignal(signal));
 
     if (devolucionesError) throw devolucionesError;
 
@@ -155,7 +155,7 @@ export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemD
           .from("purchase_return_items")
           .select("purchase_item_id, quantity")
           .in("purchase_return_id", idsDevoluciones.slice(i, i + 100))
-          .order("id").range(from, to));
+          .order("id").range(from, to).abortSignal(signal));
         if (error) throw error;
         itemsYaDevueltos.push(...(data ?? []));
       }
@@ -193,7 +193,7 @@ export async function loadSupplierReturnItems(purchaseId: string): Promise<ItemD
   return preparados;
 }
 
-export async function loadPurchaseDetails(purchaseId: string) {
+export async function loadPurchaseDetails(purchaseId: string, signal: AbortSignal) {
     const { data, error } = await fetchAllPages((from, to) => supabase
       .from("purchase_items")
       .select(
@@ -208,7 +208,7 @@ export async function loadPurchaseDetails(purchaseId: string) {
         `
       )
       .eq("purchase_id", purchaseId)
-      .order("created_at", { ascending: true }).order("id").range(from, to));
+      .order("created_at", { ascending: true }).order("id").range(from, to).abortSignal(signal));
 
     if (error) throw error;
   return data ?? [];

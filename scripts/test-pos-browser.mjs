@@ -21,6 +21,10 @@ const session = { access_token: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."+claims+"
 const makePurchase = (id, number) => ({id,number,supplier_id:null,subtotal:10,total:10,status:"completed",notes:null,created_at:"2026-01-01T12:00:00Z"});
 const purchases = [makePurchase("10000000-0000-4000-8000-000000000005","QA-CANCEL"),makePurchase("10000000-0000-4000-8000-000000000006","QA-CLOSED")];
 const cancellations = [];
+let branchPurchaseFixture=false, heldBranch=null, releaseBranchRead=null, onHeldBranchRead=null;
+const branchBProduct='10000000-0000-4000-8000-000000000096';
+const branchAPurchase=makePurchase('10000000-0000-4000-8000-000000000097','QA-BRANCH-A');
+const branchBPurchase=makePurchase('10000000-0000-4000-8000-000000000098','QA-BRANCH-B');
 const purchaseAttempts=[];const purchaseReceipts=new Map();const quickProductAttempts=[];
 const quickKg="10000000-0000-4000-8000-000000000093",quickPiece="10000000-0000-4000-8000-000000000094";
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
@@ -93,7 +97,17 @@ try {
     if(path==="/rest/v1/rpc/crm_indicadores_negocio") return send({counts:{},amounts:{},agenda:{counts:{},rows:[]}});
     if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
-    if(path==="/rest/v1/purchases") return list(purchases);
+    if(path==="/rest/v1/purchases"){
+      if(branchPurchaseFixture){
+        const id=url.searchParams.get("branch_id")?.slice(3);
+        if(offset===0&&heldBranch===id){
+          heldBranch=null;
+          await new Promise(resolve=>{releaseBranchRead=resolve;onHeldBranchRead?.();});
+        }
+        return list([id===secondBranch?branchBPurchase:branchAPurchase]).catch(()=>{}); // aborted request is expected
+      }
+      return list(purchases);
+    }
     if (manualFixture && ["/rest/v1/rpc/create_product","/rest/v1/rpc/update_product"].includes(path)) {
       const a = req.postDataJSON();
       productWrites.push(a);
@@ -115,6 +129,8 @@ try {
       return send({product_id:a.p_sale_unit==="kg"?quickKg:quickPiece,branch_id:a.p_branch_id,name:a.p_name,barcode:a.p_barcode,cost_price:a.p_cost_price,sale_price:a.p_sale_price,sale_unit:a.p_sale_unit,stock:0,minimum_stock:0});
     }
     if(path==="/rest/v1/branch_inventory") {
+      if(branchPurchaseFixture&&url.searchParams.get("branch_id")==="eq."+secondBranch)
+        return list([{stock:7,product:{id:branchBProduct,name:"QA product B",barcode:null,sale_price:20,sale_unit:"piece"}}]);
       const row={stock:transferFixture?transferStock:saleStock,minimum_stock:0,product:{id:product,name:"QA product",barcode:null,sale_price:15,sale_unit:"piece"}};
       if(url.searchParams.get("select")?.includes("minimum_stock") && url.searchParams.get("select")?.includes("sale_unit")){
         const ids=url.searchParams.get("product_id");
@@ -240,7 +256,7 @@ try {
     if(path==="/rest/v1/rpc/create_sale_return"){
       const q=req.postDataJSON();returnAttempts.push(q);returnedQuantity=1;return send({total:15});
     }
-    if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5}]);
+    if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5},...(branchPurchaseFixture?[{id:branchBProduct,cost_price:8}]:[])]);
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows);
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_summary")return send({count:3,pieces:inventoryRows.reduce((s,p)=>s+p.stock,0),kg:0,value:65,low_stock:inventoryRows.filter(p=>p.stock<=p.minimum_stock).length});
     if(cashRecoveryFixture&&path==="/rest/v1/cash_sessions"){const exact=url.searchParams.get("id");return send(exact?recoveryCash:recoveryCash?.status==="open"?recoveryCash:null);}
@@ -264,6 +280,7 @@ try {
     if(manualFixture&&path==="/rest/v1/rpc/list_result_entries")return send({rows:financialRows,cash:[],has_more:false,cash_more:false});
     if(path==="/rest/v1/rpc/register_result_entry")throw new Error("AUD-004: direct financial write must not be used");
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({income_statement:{sales_pos:100,sales_tax:10,revenue:90,cost:30,gross:60,operating_expenses:12,manual_bank_fees:2,external_fees:1,inventory_losses:0,cash_shortages:0,cash_overages:0,operating:45,financial_expenses:3,other_income:2,before_tax:44,income_tax:5,net:39,categories:{rent:12},unclassified_cash:0,unclassified_cash_amount:0,pending_manual_payments:0,estimated:true},summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
+    if(branchPurchaseFixture&&path==="/rest/v1/cash_sessions")return send(url.searchParams.get("branch_id")==="eq."+branch?{id:manualCashId,status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}:null);
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
       return list([{id:"10000000-0000-4000-8000-000000000007",purchase_id:url.searchParams.get("purchase_id")?.slice(3),product_id:product,name:"QA product",quantity:2,unit_cost:5,subtotal:10}]);
@@ -888,6 +905,51 @@ try {
   console.log("PASS: POS-006 quick creation, both units, decimal kg and integer pieces");
   await pendingPurchase.waitFor({state:"hidden"});
   console.log("PASS: lost purchase response, erased browser storage, same UUID and no Web Locks");
+  // AF-003: real route, same mounted controller, deliberately out-of-order responses.
+  fixtureTier="business-v1";transferFixture=true;branchPurchaseFixture=true;
+  const switchPage=await context.newPage();
+  await switchPage.addInitScript(({business,branch})=>localStorage.setItem("active-branch:"+business,branch),{business,branch});
+  function holdRead(id){heldBranch=id;return new Promise(resolve=>{onHeldBranchRead=resolve;});}
+  let started=holdRead(branch);
+  await switchPage.goto(base+"/compras");
+  await started;
+  const selector=switchPage.getByRole("combobox",{name:"Sucursal activa"});
+  const newPurchase=switchPage.getByRole("button",{name:"+ Nueva compra",exact:true});
+  await selector.waitFor();
+  assert.equal(await newPurchase.isDisabled(),true);
+  await selector.selectOption(secondBranch);
+  await switchPage.getByRole("button",{name:/QA-BRANCH-B/}).waitFor();
+  releaseBranchRead(); // A's old response arrives after B is already visible.
+  await switchPage.waitForTimeout(250);
+  assert.equal(await switchPage.getByRole("button",{name:/QA-BRANCH-A/}).count(),0);
+  await selector.selectOption(branch);
+  await switchPage.getByRole("button",{name:/QA-BRANCH-A/}).waitFor();
+  await newPurchase.click();
+  await switchPage.getByPlaceholder("Nombre o código de barras").fill("QA product");
+  await switchPage.getByRole("button",{name:/QA product.*Stock actual/s}).click();
+  await switchPage.locator("textarea").fill("BORRADOR SUCURSAL A");
+  await switchPage.getByRole("radio",{name:/Efectivo de caja/}).check();
+  started=holdRead(secondBranch);
+  // Dispatch the real selector change even while the purchase overlay covers the sidebar.
+  await selector.evaluate((el,id)=>{el.value=id;el.dispatchEvent(new Event("change",{bubbles:true}));},secondBranch);
+  await started;
+  assert.equal(await newPurchase.isDisabled(),true);
+  await switchPage.getByRole("button",{name:"Registrar compra",exact:true}).waitFor({state:"hidden"});
+  assert.equal(await switchPage.getByRole("button",{name:/QA-BRANCH-A/}).count(),0);
+  releaseBranchRead();
+  await switchPage.getByRole("button",{name:/QA-BRANCH-B/}).waitFor();
+  await newPurchase.click();
+  assert.equal(await switchPage.locator("textarea").inputValue(),"");
+  assert.equal(await switchPage.getByRole("radio",{name:/Efectivo de caja/}).isDisabled(),true);
+  assert.equal(await switchPage.getByRole("radio",{name:/No afectar caja/}).isChecked(),true);
+  assert.equal(await switchPage.getByRole("button",{name:"Registrar compra",exact:true}).isDisabled(),true);
+  await switchPage.getByPlaceholder("Nombre o código de barras").fill("QA product");
+  await switchPage.getByRole("button",{name:/QA product B.*Stock actual/s}).waitFor();
+  assert.equal(await switchPage.getByRole("button",{name:/QA product Stock actual/s}).count(),0);
+  assert.equal(purchaseAttempts.length,1,"switching branches must not submit the discarded draft");
+  await switchPage.close();branchPurchaseFixture=false;transferFixture=false;fixtureTier="basic-v1";
+  await page.evaluate(({business,branch})=>localStorage.setItem("active-branch:"+business,branch),{business,branch});
+  console.log("PASS AF-003: stale branch response, blocked transition, discarded draft and isolated catalog/cash");
   // Compare actual primary actions, including the budget's dialog save buttons.
   await page.emulateMedia({reducedMotion:"reduce"});
   const budgetPage = await context.newPage();

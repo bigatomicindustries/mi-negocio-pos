@@ -10,8 +10,9 @@ function validate(value:unknown):DurableOperation|null {
  if(!r||typeof r.operation_id!=="string"||typeof r.branch_id!=="string"||!["pending","committed","rejected"].includes(r.status)||!r.args)throw new Error("Respuesta de conciliación inválida.");
  return r;
 }
-export async function getDurableOperation(kind:OperationKind,branch:string,subject:string|null=null){
- const {data,error}=await supabase.rpc("get_pending_pos_operation",{p_kind:kind,p_branch_id:branch,p_subject:subject});
+export async function getDurableOperation(kind:OperationKind,branch:string,subject:string|null=null,signal?:AbortSignal){
+ const query=supabase.rpc("get_pending_pos_operation",{p_kind:kind,p_branch_id:branch,p_subject:subject});
+ const {data,error}=await (signal?query.abortSignal(signal):query);
  if(error)throw error;return validate(data);
 }
 export async function prepareDurableOperation(kind:OperationKind,branch:string,subject:string|null,id:string,args:Record<string,unknown>){
