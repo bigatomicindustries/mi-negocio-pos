@@ -62,6 +62,15 @@ export default function Navbar() {
   const sidebar = useRef<HTMLElement>(null);
   const mobileToggle = useRef<HTMLButtonElement>(null);
   const toggleSidebar = () => setCollapsed(!collapsed);
+  const onSidebarBackgroundClick = (event: MouseEvent<HTMLElement>) => {
+    if (!window.matchMedia("(min-width: 1100px)").matches || event.defaultPrevented) return;
+    const target = event.target;
+    // Only empty layout surfaces toggle; links, controls and their contents keep their own behavior.
+    if (!(target instanceof HTMLElement) || !target.matches(".pos-sidebar, .pos-brand-row, .pos-platform, .pos-side-scroll, .pos-group, .pos-group-links, .pos-account")) return;
+    // Avoid toggling when interacting with the navigation scrollbar.
+    if (target.matches(".pos-side-scroll") && event.clientX >= target.getBoundingClientRect().left + target.clientLeft + target.clientWidth) return;
+    toggleSidebar();
+  };
   const closeMobile = () => setMobileOpen(false);
   const restoreMobileFocus = () => (mobileOpener.current ?? mobileToggle.current)?.focus();
   const openMobile = (event: MouseEvent<HTMLButtonElement>) => { mobileOpener.current = event.currentTarget; setMobileGroups({}); setMobileOpen(true); };
@@ -219,8 +228,8 @@ export default function Navbar() {
       @media (min-width:1100px) {
         body:has(#pos-sidebar) { padding-left:248px; }
         body:has(#pos-sidebar[data-collapsed="true"]) { padding-left:72px; }
-        .pos-sidebar { z-index:45; }
-        .pos-sidebar .pos-group-title,.pos-sidebar .pos-branch,.pos-sidebar .pos-account-info { cursor:default; }
+        .pos-sidebar { z-index:45; cursor:pointer; }
+        .pos-sidebar .pos-group-title,.pos-sidebar .pos-branch,.pos-sidebar .pos-account-info,.pos-sidebar div.pos-side-link { cursor:default; }
         .pos-sidebar a,.pos-sidebar button,.pos-sidebar select { cursor:pointer; }
         .pos-sidebar[data-collapsed="true"] { width:72px; padding-inline:10px; }
         .pos-sidebar[data-collapsed="true"] .pos-side-text { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
@@ -270,7 +279,7 @@ export default function Navbar() {
     </header>
     <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); restoreMobileFocus(); }} />
     <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación"
-      role={mobileOpen ? "dialog" : undefined} aria-modal={mobileOpen || undefined}>
+      role={mobileOpen ? "dialog" : undefined} aria-modal={mobileOpen || undefined} onClick={onSidebarBackgroundClick}>
       <div className="pos-brand-row">
         <Link href={inPlatform ? "/superadmin" : "/"} className="pos-brand" onClick={closeMobile} title={sidebarName} aria-label={sidebarName}>
           <span className="pos-brand-mark" aria-hidden="true">{sidebarName.charAt(0).toUpperCase()}</span><span className="pos-side-text">{sidebarName}</span>

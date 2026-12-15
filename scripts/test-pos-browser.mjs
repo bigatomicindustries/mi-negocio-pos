@@ -389,6 +389,11 @@ try {
   await navToggle.waitFor();
   const sidebar = navPage.locator("#pos-sidebar");
   await sidebar.click({position:{x:3,y:5}});
+  const collapseToggle = navPage.getByRole("button",{name:"Contraer navegación"});
+  await collapseToggle.waitFor();
+  assert.equal(await collapseToggle.getAttribute("aria-expanded"),"true");
+  await sidebar.click({position:{x:3,y:5}});
+  await navToggle.waitFor();
   assert.equal(await navToggle.getAttribute("aria-expanded"),"false");
   await navToggle.press("Enter");
   await navPage.reload();
@@ -403,7 +408,7 @@ try {
   assert.ok(await opener.evaluate(node => document.activeElement === node));
   assert.deepEqual(hydrationErrors,[]);
   await navPage.close();
-  console.log("PASS: persistent navigation, inert background, keyboard, focus and hydration");
+  console.log("PASS: persistent navigation, background toggle, keyboard, focus and hydration");
   // AF-006: synthetic closed-shift incident, assignment, documented resolution, audit.
   const incidents=await context.newPage();await incidents.setViewportSize({width:1280,height:900});
   await incidents.goto(base+"/historial");
