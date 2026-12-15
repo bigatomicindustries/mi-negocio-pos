@@ -65,7 +65,7 @@ try {
   let fixtureRole = "admin";
   let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
   const incidentEvents=[];
-  let manualFixture=false; let cashEntries=0;
+  let manualFixture=false; let cashEntries=0; let reportsDashboardFixture=false;
   let pointFixture=null, linkFixture=false;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
@@ -306,7 +306,7 @@ try {
     }
     if(manualFixture&&path==="/rest/v1/rpc/list_result_entries")return send({rows:financialRows,cash:[],has_more:false,cash_more:false});
     if(path==="/rest/v1/rpc/register_result_entry")throw new Error("AUD-004: direct financial write must not be used");
-    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({income_statement:{sales_pos:100,sales_tax:10,revenue:90,cost:30,gross:60,operating_expenses:12,manual_bank_fees:2,external_fees:1,inventory_losses:0,cash_shortages:0,cash_overages:0,operating:45,financial_expenses:3,other_income:2,before_tax:44,income_tax:5,net:39,categories:{rent:12},unclassified_cash:0,unclassified_cash_amount:0,pending_manual_payments:0,estimated:true},summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:62.75,entries:0,exits:0,net_cash:62.75,card_net:0,transfer_net:0,payment_link_net:37.25}});
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({income_statement:{sales_pos:100,sales_tax:10,revenue:90,cost:30,gross:60,operating_expenses:12,manual_bank_fees:2,external_fees:1,inventory_losses:0,cash_shortages:0,cash_overages:0,operating:45,financial_expenses:3,other_income:2,before_tax:44,income_tax:5,net:39,categories:{rent:12},unclassified_cash:0,unclassified_cash_amount:0,pending_manual_payments:0,estimated:true},summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:reportsDashboardFixture?[{day:"2026-12-01",net:110,tickets:1},{day:"2026-12-02",net:-10,tickets:0}]:[],hourly:reportsDashboardFixture?[{hour:10,sales:120,tickets:1}]:[],products:reportsDashboardFixture?Array.from({length:6},(_,i)=>({product_id:"qa-"+i,name:"Producto QA "+i,unit:"piece",quantity:6-i,net:30-i,cost:5,profit:25-i})):[],quantity_products:reportsDashboardFixture?[{product_id:"qa-kg",name:"Producto a granel",unit:"kg",quantity:2,net:20,cost:10,profit:10},{product_id:"qa-0",name:"Producto QA 0",unit:"piece",quantity:6,net:30,cost:5,profit:25}]:[],profit_products:[],employees:[],branches:reportsDashboardFixture?[{name:"QA branch",net:80,tickets:1,refunds:20},{name:"QA second branch",net:20,tickets:1,refunds:0}]:[],cash:{sales_cash:62.75,entries:0,exits:0,net_cash:62.75,card_net:0,transfer_net:0,payment_link_net:37.25}});
     if(branchPurchaseFixture&&path==="/rest/v1/cash_sessions")return send(url.searchParams.get("branch_id")==="eq."+branch?{id:manualCashId,status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}:null);
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
@@ -490,6 +490,46 @@ try {
   console.log("PASS AF-006: incident center, assignee, evidence, allowed resolution and audit");
 
   // Assert actual settings and sidebar visibility for each tier and role.
+  // Run the report dashboard checks before the unrelated legacy navigation assertions.
+  manualFixture=true;reportsDashboardFixture=true;fixtureTier="business-v1";fixtureRole="admin";transferFixture=true;
+  const dashboard=await context.newPage();
+  await dashboard.goto(base+"/reportes");
+  const summaryDashboard=dashboard.getByRole("region",{name:"Resumen del negocio"});
+  await summaryDashboard.getByRole("article",{name:"Ventas netas",exact:true}).getByText("$100.00",{exact:true}).waitFor();
+  assert.equal(await summaryDashboard.getByRole("article").count(),4);
+  assert.equal(await dashboard.getByText("Por atender",{exact:true}).count(),0);
+  const dailyDashboard=dashboard.getByRole("region",{name:"Ventas netas por día"});
+  await dailyDashboard.getByRole("button",{name:/dic.*-\$10.00/}).click();
+  await dailyDashboard.getByText("-$10.00",{exact:true}).waitFor();
+  const productsDashboard=dashboard.getByRole("region",{name:"Productos",exact:true});
+  await productsDashboard.getByText("Ver detalle de productos",{exact:true}).click();
+  await productsDashboard.getByRole("button",{name:"Ver todas (6)",exact:true}).click();
+  await productsDashboard.getByRole("cell",{name:"Producto QA 5",exact:true}).waitFor();
+  await productsDashboard.getByRole("button",{name:"Por cantidad",exact:true}).click();
+  await productsDashboard.getByLabel("Unidad",{exact:true}).selectOption("kg");
+  await productsDashboard.getByText("Producto a granel",{exact:true}).first().waitFor();
+  assert.equal(await productsDashboard.getByText("Producto QA 0",{exact:true}).count(),0);
+  const resultFold=dashboard.locator("details").filter({has:dashboard.locator("summary").getByText("Estado de resultados estimado",{exact:true})}).first();
+  assert.equal(await resultFold.getAttribute("open"),null);
+  await resultFold.locator("summary").first().click();
+  await resultFold.getByRole("group",{name:"Utilidad neta estimada",exact:true}).getByText("$39.00",{exact:true}).waitFor();
+  await resultFold.locator("summary").first().click();
+  await dashboard.getByRole("button",{name:"7 días",exact:true}).click();
+  await summaryDashboard.getByRole("article",{name:"Ventas netas",exact:true}).waitFor();
+  const fromValue=await dashboard.getByLabel("Desde",{exact:true}).inputValue(),toValue=await dashboard.getByLabel("Hasta",{exact:true}).inputValue();
+  assert.equal((Date.parse(toValue)-Date.parse(fromValue))/86400000,6);
+  await dashboard.getByLabel("Comparar con periodo anterior").check();
+  await summaryDashboard.getByText(/vs. periodo anterior/).first().waitFor();
+  await dashboard.getByLabel("Contenido del CSV").selectOption("products");
+  const scopedDownload=dashboard.waitForEvent("download");await dashboard.getByRole("button",{name:"Exportar CSV"}).click();
+  const scopedFile=await scopedDownload;const scopedCsv=await readFile(await scopedFile.path(),"utf8");
+  assert.ok(scopedCsv.includes("Productos por ingreso")&&!scopedCsv.includes("Estado de resultados estimado"));
+  for(const width of [375,768,1366]){
+    await dashboard.setViewportSize({width,height:850});
+    assert.ok(await dashboard.locator("main").evaluate(el=>el.scrollWidth<=el.clientWidth+2),"Report layout fits "+width);
+  }
+  await dashboard.close();manualFixture=false;reportsDashboardFixture=false;fixtureTier="basic-v1";transferFixture=false;
+  console.log("PASS reports UX: four KPIs, negative bars, compact rankings, quantity units, financial disclosures, presets, comparison, scoped CSV and responsive layout");
   const accessPage=await context.newPage();
   await accessPage.setViewportSize({width:1280,height:900});
   for (const [tier,role,employees,branches,settings] of [["basic-v1","admin",false,false,true],["pro-v1","admin",true,false,true],["business-v1","admin",true,true,true],["business-v1","manager",false,false,true],["business-v1","cashier",false,false,false]]) {
@@ -1548,6 +1588,8 @@ try {
   const reports=await context.newPage();
   await reports.goto(base+"/reportes");
   await reports.getByText("Ventas netas",{exact:true}).first().waitFor();
+  await reports.getByText("Rentabilidad y desglose financiero",{exact:true}).click();
+  await reports.getByText("Estado de resultados estimado",{exact:true}).click();
   const reportBreakdown=reports.getByRole("region",{name:"Desglose financiero"});
   for(const [label,amount] of [["Ventas brutas","130.00"],["Descuentos","10.00"],["Ventas después de descuentos","120.00"],["Devoluciones","20.00"],["Ventas netas","100.00"],["Costo de productos vendidos","35.00"],["Costo recuperado por devoluciones","5.00"],["Costo neto de ventas","30.00"],["Utilidad bruta comercial (sin ajuste de impuestos indirectos)","70.00"]]){
     await reportBreakdown.getByRole("group",{name:label,exact:true}).getByText(amount,{exact:false}).waitFor();
