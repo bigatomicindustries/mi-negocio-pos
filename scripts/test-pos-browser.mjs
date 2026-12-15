@@ -534,6 +534,8 @@ try {
   await accessPage.setViewportSize({width:1280,height:900});
   for (const [tier,role,employees,branches,settings] of [["basic-v1","admin",false,false,true],["pro-v1","admin",true,false,true],["business-v1","admin",true,true,true],["business-v1","manager",false,false,true],["business-v1","cashier",false,false,false]]) {
     fixtureTier=tier; fixtureRole=role;
+    // The selector is shown only when the user has multiple assigned branches.
+    transferFixture=tier==="business-v1";
     await accessPage.goto(base+"/configuracion");
     if(settings) await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
     else await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
@@ -542,6 +544,11 @@ try {
     assert.equal(await accessPage.locator('.pos-sidebar a[href="/transferencias"]').count()>0,branches);
     assert.equal(await accessPage.locator(".pos-branch").count()>0,tier==="business-v1");
   }
+  transferFixture=false;
+  fixtureRole="admin";
+  await accessPage.goto(base+"/configuracion");
+  await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor();
+  assert.equal(await accessPage.locator(".pos-branch").count(),0);
   fixtureRole="admin"; fixtureTier="basic-v1";
   await accessPage.goto(base+"/transferencias");
   await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
