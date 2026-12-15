@@ -28,11 +28,23 @@ begin
 
  assert public.get_manual_payment_policy()=jsonb_build_object('require_reference',false,'approval_threshold',null);
  perform public.set_manual_payment_policy(true,7);
+ begin
+  perform public.create_pos_sale_with_promotions(args->'p_items',15,'card',br,15,null,null,op2);
+  set constraints public.af005_guard_manual_sale immediate;
+  raise exception 'legacy bypass' using errcode='XX000';
+ exception when insufficient_privilege then null;end;
+ set constraints public.af005_guard_manual_sale deferred;
+ assert public.request_manual_payment_approval(jsonb_set(args,'{p_payment_method}','"cash"')-'p_payments')->>'status'='not_required';
  begin perform public.prepare_recoverable_web_sale(args);raise exception 'reference bypass' using errcode='XX000';exception when invalid_parameter_value then null;end;
  args:=args||jsonb_build_object('p_manual_payment_meta',jsonb_build_object('card',jsonb_build_object('reference','AUTH-123','evidence','QA receipt')));
  assert public.request_manual_payment_approval(args)->>'status'='pending';
  begin perform public.prepare_recoverable_web_sale(args);raise exception 'approval bypass' using errcode='XX000';exception when insufficient_privilege then null;end;
  fingerprint:=public.list_manual_payment_approvals(br)->0->>'fingerprint';
+ perform set_config('request.jwt.claim.sub',foreign_user::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',foreign_user,'role','authenticated')::text,true);
+ begin perform public.approve_manual_payment(br,op,fingerprint);raise exception 'foreign approval' using errcode='XX000';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
  begin perform public.approve_manual_payment(br,op,fingerprint);raise exception 'self approval' using errcode='XX000';exception when insufficient_privilege then null;end;
  perform set_config('request.jwt.claim.sub',cashier::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
@@ -43,6 +55,16 @@ begin
  set local role authenticated;
  begin perform public.approve_manual_payment(br,op,repeat('0',64));raise exception 'wrong fingerprint' using errcode='XX000';exception when insufficient_privilege then null;end;
  assert public.approve_manual_payment(br,op,fingerprint);
+ reset role;
+ update pos_internal.manual_payment_approvals set approved_at=now()-interval '16 minutes' where business_id=b and operation_id=op;
+ set local role authenticated;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ begin perform public.prepare_recoverable_web_sale(args);raise exception 'expired approval accepted' using errcode='XX000';exception when insufficient_privilege then null;end;
+ assert public.request_manual_payment_approval(args)->>'status'='pending';
+ perform set_config('request.jwt.claim.sub',cashier::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+ assert public.approve_manual_payment(br,op,fingerprint);
  perform set_config('request.jwt.claim.sub',u::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
  assert public.request_manual_payment_approval(args)->>'status'='approved';
@@ -50,6 +72,7 @@ begin
  assert public.prepare_recoverable_web_sale(args)->>'status'='pending';
  result:=public.confirm_recoverable_web_sale(br,op);
  assert result->>'status'='committed',result::text;
+ set constraints public.af005_guard_manual_sale immediate;
  assert public.confirm_recoverable_web_sale(br,op)=result;
  assert public.acknowledge_recoverable_web_sale(br,op);
  assert public.prepare_recoverable_web_sale(args)->>'status'='committed';
