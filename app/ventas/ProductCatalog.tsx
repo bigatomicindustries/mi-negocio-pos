@@ -2,7 +2,7 @@
 import { Button, EmptyState, Notice, Skeleton } from "../components/ui";
 import { useEffect, useId, useRef } from "react";
 import BarcodeCamera from "./BarcodeCamera";
-import {quantityError} from "./sales-cart-rules";
+import {quantityError,canIncrement,weightHint} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
 
 type Props = Pick<SalesController, "sucursalActiva" | "cameraOpen" | "setCameraOpen" | "scanStatus" | "setScanStatus" | "cart" | "loading" | "error" | "catalogWarning" | "catalogPage" | "catalogHasMore" | "previousCatalogPage" | "nextCatalogPage" | "retryCatalog" | "search" | "setSearch" | "productosFiltrados" | "procesarEscaneo" | "agregarProducto" | "formatoDinero">;
@@ -93,7 +93,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
 
                       const cantidadInvalida=cartItem?.quantityDraft!==undefined && !!quantityError(cartItem);
                       const sinStockDisponible =
-                        cantidadEnCarrito >= product.stock;
+                        cartItem ? !canIncrement({...cartItem,stock:product.stock}) : product.stock<=0;
 
                       return (
                         <div
@@ -126,6 +126,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
 </div>
                           </div>
 
+                          {cartItem&&weightHint({...cartItem,stock:product.stock})&&<p className="mt-2 text-xs text-amber-800">{weightHint({...cartItem,stock:product.stock})}</p>}
                           <Button tone="secondary" aria-description={product.name}
                             onClick={() =>
                               agregarProducto(product)
@@ -140,7 +141,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
                               ? "Sin existencias"
                               : cantidadInvalida ? "Corrige cantidad en carrito"
                               : sinStockDisponible
-                              ? "Stock máximo"
+                              ? (cantidadEnCarrito<product.stock?"Ajusta el peso en el carrito":"Stock máximo")
                               : cantidadEnCarrito > 0
                               ? `Agregar otro (${cantidadEnCarrito})`
                               : "Agregar"}

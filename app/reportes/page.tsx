@@ -26,6 +26,13 @@ function Bars({rows}:{rows:{label:string;value:number}[]}) {
 }
 function Table({head,rows}:{head:string[];rows:(string|number)[][]}) { return rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-max text-sm"><thead><tr className="border-b border-slate-200 text-left text-slate-500">{head.map(h=><th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i} className="border-b border-slate-100">{r.map((v,j)=><td key={j} className="px-3 py-3 tabular-nums">{v}</td>)}</tr>)}</tbody></table></div> : <p className="py-5 text-sm text-slate-500">Sin operaciones en este periodo.</p> }
 function Section({title,children}:{title:string;children:React.ReactNode}) {return <section className={panel}><h2 className="mb-4 text-lg font-bold text-slate-900">{title}</h2>{children}</section>}
+function paymentRows(cash:Report["cash"]):[string,number][] {
+  return [["Ventas en efectivo",cash.sales_cash],["Entradas de caja",cash.entries],
+    ["Salidas de caja (incluyen devoluciones)",cash.exits],["Flujo neto de caja",cash.net_cash],
+    ["Tarjeta neta registrada",cash.card_net],["Transferencia neta registrada",cash.transfer_net],
+    ["Enlaces de pago netos",cash.payment_link_net??0]];
+}
+
 export default function ReportsPage() {
   const {canAccessModule,cargando,cargandoSucursales,sucursales,sucursalActiva,negocio,perfil}=useAuth();
   const allowed=canAccessModule("reports");
@@ -69,7 +76,7 @@ export default function ReportsPage() {
       for(const p of products)rows.push([section,p.name,p.unit,p.quantity,null,p.net,p.cost,p.profit]);
     for(const [section,groups] of [["Empleados",report.employees],["Sucursales",report.branches]] as const)
       for(const g of groups)rows.push([section,g.name,"",null,g.tickets,g.net,null,null,g.refunds]);
-    for(const [label,value] of [["Ventas en efectivo",report.cash.sales_cash],["Entradas",report.cash.entries],["Salidas",report.cash.exits],["Flujo neto",report.cash.net_cash],["Tarjeta neta registrada",report.cash.card_net],["Transferencia neta registrada",report.cash.transfer_net]] as const)add("Caja y pagos",label,value);
+    for(const [label,value] of paymentRows(report.cash))add("Caja y pagos",label,value);
     for(const r of report.manual_payments??[]){const m=r.method==="card"?"Tarjeta":"Transferencia";for(const [label,value] of [["Registrado (fecha venta)",r.registered],["Pendiente (estado actual)",r.pending],["En revisión (estado actual)",r.review],["Conciliado (estado actual)",r.reconciled],["Abono (fecha liquidación)",r.deposited],["Comisión (fecha liquidación)",r.fees]] as const)add("Conciliación bancaria manual",m+" · "+label,value);}
     if(income){for(const r of statementRows(income))add("Estado de resultados estimado",r.label,r.value);for(const [k,v] of Object.entries(income.categories))add("Registro financiero",resultCategories[k as ResultCategory],v);add("Estado de resultados estimado","Movimientos de caja sin clasificar",income.unclassified_cash);add("Estado de resultados estimado","Cobros manuales pendientes o en revisión",income.pending_manual_payments);}
     downloadCsv("reportes-pos-"+from+"_"+to+".csv",rows.map(row=>Array.from({length:10},(_,i)=>row[i])));
@@ -147,7 +154,7 @@ export default function ReportsPage() {
         <Section title="Rotación de inventario"><Table head={["Concepto","Valor"]} rows={[["Inventario actual",money(s.inventory_value)],["Inventario promedio estimado",money(s.average_inventory_value)],["Costo neto de ventas",money(s.cost)],["Rotación del periodo",s.rotation===null?"No disponible":number(s.rotation)+"×"]]}/><p className="mt-3 text-xs text-slate-500">Promedio de existencias inicial y final reconstruidas desde movimientos, valoradas al costo vigente. No equivale a un historial contable valorizado.</p></Section>
       </div>
       <Section title="Conciliación bancaria manual"><Table head={["Método","Registrado","Pendiente","En revisión","Conciliado","Abonado","Comisiones"]} rows={(report.manual_payments??[]).map(r=>[r.method==="card"?"Tarjeta":"Transferencia",money(r.registered),money(r.pending),money(r.review),money(r.reconciled),money(r.deposited),money(r.fees)])}/><p className="mt-3 text-xs text-slate-500">Registrado y estados actuales se agrupan por fecha de venta; abonos y comisiones por fecha de liquidación. Importes brutos de cobros manuales, antes de devoluciones; no son el saldo del banco. No incluye Point ni enlaces de pago.</p><a href="/historial" className="mt-2 inline-block font-semibold text-green-700">Ir a Historial → Pagos bancarios</a></Section>
-      <Section title="Flujo de efectivo y pagos registrados"><Table head={["Concepto","Importe"]} rows={[["Ventas en efectivo",money(report.cash.sales_cash)],["Entradas de caja",money(report.cash.entries)],["Salidas de caja (incluyen devoluciones)",money(report.cash.exits)],["Flujo neto de caja",money(report.cash.net_cash)],["Tarjeta neta registrada",money(report.cash.card_net)],["Transferencia neta registrada",money(report.cash.transfer_net)],["Enlaces de pago netos",money(report.cash.payment_link_net??0)]]}/><p className="mt-3 text-xs text-slate-500">El flujo de caja excluye fondos de apertura y retiros de cierre. Tarjetas y transferencias son registros del POS, no depósitos bancarios conciliados.</p></Section>
+      <Section title="Flujo de efectivo y pagos registrados"><Table head={["Concepto","Importe"]} rows={paymentRows(report.cash).map(([label,value])=>[label,money(value)])}/><p className="mt-3 text-xs text-slate-500">El flujo de caja excluye fondos de apertura y retiros de cierre. Tarjetas y transferencias son registros del POS, no depósitos bancarios conciliados.</p></Section>
     </>}
   </div></main>;
 }

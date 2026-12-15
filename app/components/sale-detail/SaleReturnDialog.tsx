@@ -2,9 +2,9 @@
 
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "quote" | "quoteLoading" | "quoteError" | "retryQuote" | "formatoDinero">;
+type Props = Pick<SaleDetailController, "invalidReturns" | "returnInput" | "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "quote" | "quoteLoading" | "quoteError" | "retryQuote" | "formatoDinero">;
 
-export default function SaleReturnDialog({ venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, formatoDinero }: Props) {
+export default function SaleReturnDialog({ invalidReturns,returnInput,venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, formatoDinero }: Props) {
   return (
     <>
 {mostrarModalDevolucion && detalleDevolucion && (
@@ -105,19 +105,11 @@ export default function SaleReturnDialog({ venta, items, detalleDevolucion, most
 
                   <div className="mt-2 flex items-center gap-3">
                     <input
-                      type="number"
-                      min="0"
-                      max={item.available_quantity}
-                      step={
-                        item.sale_unit === "piece"
-                          ? "1"
-                          : "0.001"
-                      }
-                      value={
-                        cantidad === 0
-                          ? ""
-                          : cantidad
-                      }
+                      type="text"
+                      inputMode={item.sale_unit==="kg"?"decimal":"numeric"}
+                      aria-label={"Cantidad a devolver de "+item.product_name}
+                      aria-invalid={!!invalidReturns[item.sale_item_id]}
+                      value={returnInput[item.sale_item_id]??""}
                       onChange={(e) =>
                         cambiarCantidadDevolucion(
                           item,
@@ -136,6 +128,9 @@ export default function SaleReturnDialog({ venta, items, detalleDevolucion, most
                   </div>
                 </div>
 
+                {invalidReturns[item.sale_item_id]&&<p role="alert" className="mt-2 text-sm text-red-700">
+                  Ingresa {item.sale_unit==="kg"?"un peso con hasta tres decimales":"una cantidad entera"} entre 0 y {item.available_quantity} {item.sale_unit==="kg"?"kg":"piezas"}.
+                </p>}
                 {/* SUBTOTAL */}
 
                 {cantidad > 0 && (

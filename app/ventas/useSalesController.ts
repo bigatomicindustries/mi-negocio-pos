@@ -12,7 +12,7 @@ import { runProtectedOperation, requireNewOperationLock } from "@/lib/pos-operat
 import { confirmedTicketItems, ticketQuantity, type ConfirmedTicketItem } from "@/lib/confirmedTicket";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
-import {paymentLabels,type PaymentParts} from "@/lib/mixedPayments";
+import {parseTender,paymentLabels,type PaymentParts} from "@/lib/mixedPayments";
 import {manualMethods,type ManualPaymentMeta} from "@/lib/manualPayments";
 
 import type { Product, CartItem, PaymentSettings } from "./types";
@@ -305,25 +305,35 @@ function disminuirCantidad(id: string) {if(cobroEnCurso.current||!draftReady||pe
 
 const totalProductos = cart.length;
 
-  const efectivo = Number(efectivoRecibido) || 0;
-const cambio = Math.max(0, efectivo - total);
+  const efectivo = parseTender(efectivoRecibido) ?? 0;
+const cambio = Math.max(0, Math.round(efectivo*100)-Math.round(total*100))/100;
 const efectivoInsuficiente = efectivo < total;
   
 // =========================
 // COBRAR VENTA
 // =========================
 
-function abrirCobro() {
+const checkingTill=useRef(false);
+const currentBranch=useRef(sucursalActiva?.id);
+useEffect(()=>{currentBranch.current=sucursalActiva?.id;return()=>{currentBranch.current=undefined;};},[sucursalActiva?.id]);
+async function abrirCobro() {
+  if(checkingTill.current||!sucursalActiva||draftBlocked)return;
   if (invalidQuantity) { alert("Corrige las cantidades inválidas del carrito antes de cobrar."); return; }
   if (!quoteReady) { alert("Espera a que se verifique el precio de la venta."); return; }
   if (!draftReady||!activeDraft) return;
   if (!pendingReady || pendingSale) { alert("Verifica las ventas por conciliar antes de cobrar."); return; }
   try {
+    checkingTill.current=true;
     requireNewOperationLock(navigator.locks,true);
+    const {data,error}=await supabase.from("cash_sessions").select("id").eq("branch_id",sucursalActiva.id).eq("status","open").maybeSingle();
+    if(currentBranch.current!==sucursalActiva.id)return;
+    if(error)throw new Error("No se pudo comprobar la caja. Conservamos tu carrito. Intenta de nuevo.");
+    if(!data?.id)throw new Error("La caja está cerrada. Abre la caja para cobrar. Conservamos tu carrito.");
+    drafts.assertCurrent(activeDraft.id);
   } catch (error) {
     alert(error instanceof Error ? error.message : "No se pudo proteger el cobro.");
     return;
-  }
+  } finally {checkingTill.current=false;}
   tipoDescuentoAlAbrir.current = manualKind;
   setMetodoPago("cash");
   setEfectivoRecibido("");
@@ -357,7 +367,8 @@ function cerrarVentaCompletada() {
 
 async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta?:ManualPaymentMeta) {
   if (!retry && invalidQuantity) { alert("Corrige las cantidades inválidas del carrito antes de cobrar."); return; }
-  if(!retry&&metodoPago==='mixed'&&!mixedParts)return;
+  if(!retry&&metodoPago==="cash"&&(efectivoInsuficiente||efectivo<=0))return;
+  if(!retry&&metodoPago==='mixed' &&!mixedParts)return;
   if (!retry && metodoPago === "payment_link") return;
   if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
   if (!retry && (cart.length === 0 || !quoteReady || !activeDraft || draftBlocked)) {
@@ -442,12 +453,27 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
     if (result.status === "pending") return;
     if (result.status === "rejected") {
       // A known rollback is persisted; acknowledge only after the cashier sees it.
-      alert("No se registró la venta: " + result.message + ". Verifica el pago del cliente antes de iniciar otra.");
+      const args=operation.args;
+      const message="No se registró la venta: "+result.message+".";
+      const cash=args.p_payment_method==="cash"&&!args.p_point;
+      const restore=cash&&window.confirm(message+" Si NO recibiste efectivo o ya lo devolviste, ¿quieres recuperar los artículos en un carrito nuevo sin cobrar?");
+      if(!cash)alert(message+" Verifica el pago del cliente antes de iniciar otra.");
       await acknowledgeRecoverableSale(operation);
       try { clearPendingSale(window.localStorage, key, operation.args.p_client_operation_id); } catch { /* preserve damaged reference for explicit review */ }
       setPendingSale(null);
       setQuoteRetry(n => n + 1);
       await reloadRecovery().catch(() => {});
+      if(restore&&currentBranch.current===branchId){
+        try{
+          const products=await loadAffectedProducts(branchId,args.p_items.map(i=>i.product_id));
+          const restored=args.p_items.map(i=>{
+            const product=products.find(p=>p.id===i.product_id);
+            if(!product)throw new Error("Un artículo ya no está disponible.");
+            return {...product,quantity:i.quantity};
+          });
+          if(currentBranch.current===branchId)drafts.restore(restored,args.p_manual_kind??"percent",String(args.p_manual_value??""));
+        }catch(e){alert("No se pudo recuperar el carrito. "+(e instanceof Error?e.message:"Revisa las existencias."));}
+      }
       return;
     }
     const data = result.response;

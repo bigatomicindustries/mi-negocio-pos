@@ -9,7 +9,7 @@ export default function DetalleVenta(props:Props){
   if(!controller)return null;
   const { venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion }=controller;
   return <>
-    <SaleDetailsDialog
+    <SaleDetailsDialog esAdmin={controller.esAdmin} detailError={controller.detailError}
         operation={controller.operation}
         refreshReturnDetails={controller.refreshReturnDetails}
         venta={venta}
@@ -29,7 +29,7 @@ export default function DetalleVenta(props:Props){
         formatoFecha={formatoFecha}
         reimprimirTicket={reimprimirTicket}
       />
-    <SaleReturnDialog
+    <SaleReturnDialog returnInput={controller.returnInput} invalidReturns={controller.invalidReturns}
         venta={venta}
         items={items}
         detalleDevolucion={detalleDevolucion}

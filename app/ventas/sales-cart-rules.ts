@@ -1,4 +1,4 @@
-import type { CartItem,Product } from "./types";
+import type { CartItem,Product,PromoQuote } from "./types";
 
 export function quantityError(item:CartItem):string {
   const raw=item.quantityDraft??String(item.quantity);
@@ -135,4 +135,33 @@ const nuevaCantidad =
         };
       })
       .filter((item) => item.quantity > 0);
+}
+
+export function canIncrement(item:CartItem){
+  return !quantityError(item) && Math.round((item.stock-item.quantity)*1000)>=(item.sale_unit==="kg"?250:1000);
+}
+
+export function weightHint(item:CartItem){
+  if(item.sale_unit!=="kg" || quantityError(item) || item.quantity>=item.stock || canIncrement(item))return "";
+  return "Quedan "+(item.stock-item.quantity).toFixed(3)+" kg. Escribe el peso total en el carrito para agregar menos de 0.250 kg.";
+}
+
+// Discounts may split one product across several lines to distribute cents.
+export function quotedItem(item:CartItem,quote:PromoQuote|null){
+  const lines=quote?.lines.filter(l=>l.product_id===item.id)??[];
+  const price=Number(lines[0]?.base_price??item.sale_price);
+  const subtotal=lines.length?lines.reduce((sum,line)=>sum+Math.round(line.subtotal*100),0)/100:price*item.quantity;
+  return {price,subtotal,changed:price!==Number(item.sale_price)};
+}
+
+export function quoteMatches(items:{product_id:string;quantity:number}[],quote:PromoQuote){
+  const remaining=new Map(items.map(i=>[i.product_id,Math.round(i.quantity*1000)]));
+  let cents=0;
+  for(const line of quote.lines){
+    const qty=remaining.get(line.product_id);
+    if(qty===undefined || ![line.quantity,line.base_price,line.subtotal].every(n=>Number.isFinite(n)&&n>=0) || line.quantity===0)return false;
+    remaining.set(line.product_id,qty-Math.round(line.quantity*1000));
+    cents+=Math.round(line.subtotal*100);
+  }
+  return [...remaining.values()].every(n=>n===0)&&cents===Math.round(quote.total*100);
 }

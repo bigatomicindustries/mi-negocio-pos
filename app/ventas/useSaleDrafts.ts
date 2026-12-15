@@ -63,7 +63,13 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
   const next=removeSaleDraft(latest.book,id);
   publish({book:next,raw:writeSaleDrafts(window.localStorage,key,latest.raw,next)});
  }
- return {book,ready,error,reload,setCart,setManualKind,setManualValue,assertCurrent,consume,
+ function restore(cart:CartItem[],kind:"fixed"|"percent",value:string){
+  mutate(b=>{
+   if(b.active)throw new Error("Ya hay otro carrito activo.");
+   return updateSaleDraft(b,cart,kind,value,crypto.randomUUID(),Date.now());
+  });
+ }
+ return {book,ready,error,reload,restore,setCart,setManualKind,setManualValue,assertCurrent,consume,
   park:()=>edit(parkSaleDraft),resume:(id:string)=>edit(b=>resumeSaleDraft(b,id)),
   discard:(id:string)=>edit(b=>removeSaleDraft(b,id))};
 }

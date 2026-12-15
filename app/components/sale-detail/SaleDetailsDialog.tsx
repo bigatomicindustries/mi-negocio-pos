@@ -5,9 +5,9 @@ import { nombreRol } from "@/lib/roles";
 import OperationRecoveryPanel from "@/app/components/OperationRecoveryPanel";
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "operation" | "refreshReturnDetails" | "venta" | "items" | "onCerrar" | "puedeAdministrar" | "negocio" | "detalleDevolucion" | "cargandoDevolucion" | "inicioClickExterior" | "abrirModalDevolucion" | "cerrarDetalleDesdeExterior" | "itemsVenta" | "costoVenta" | "utilidadVenta" | "formatoDinero" | "formatoFecha" | "reimprimirTicket">;
+type Props = Pick<SaleDetailController, "esAdmin" | "detailError" | "operation" | "refreshReturnDetails" | "venta" | "items" | "onCerrar" | "puedeAdministrar" | "negocio" | "detalleDevolucion" | "cargandoDevolucion" | "inicioClickExterior" | "abrirModalDevolucion" | "cerrarDetalleDesdeExterior" | "itemsVenta" | "costoVenta" | "utilidadVenta" | "formatoDinero" | "formatoFecha" | "reimprimirTicket">;
 
-export default function SaleDetailsDialog({ operation, refreshReturnDetails, venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket }: Props) {
+export default function SaleDetailsDialog({ esAdmin,detailError,operation, refreshReturnDetails, venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket }: Props) {
   return (
     <div
     className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
@@ -134,7 +134,8 @@ export default function SaleDetailsDialog({ operation, refreshReturnDetails, ven
           </div>
         </div>
 
-{puedeAdministrar && (
+{puedeAdministrar&&!esAdmin&&<p className="mt-5 text-sm text-slate-600">Solo el administrador puede consultar y registrar devoluciones.</p>}
+{esAdmin && (
   <div className="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-5">
     <div className="flex items-start justify-between gap-4">
       <div>
@@ -154,6 +155,7 @@ export default function SaleDetailsDialog({ operation, refreshReturnDetails, ven
       )}
     </div>
 
+    {detailError&&<p role="alert" className="mt-3 text-red-700">{detailError} <button type="button" className="underline" onClick={refreshReturnDetails}>Reintentar</button></p>}
     {!cargandoDevolucion && detalleDevolucion && (
       <>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">

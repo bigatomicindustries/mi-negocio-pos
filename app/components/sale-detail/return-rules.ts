@@ -2,10 +2,10 @@ import type { DetalleDevolucionItem } from "./types";
 export function normalizeReturnQuantity(item:DetalleDevolucionItem,valor:string):number|null{
   if(!item.returnable)return null;
   if(valor==="")return 0;
-  const numero=Number(valor);
-  if(!Number.isFinite(numero))return null;
-  const cantidad=Math.min(Math.max(numero,0),Number(item.available_quantity));
-  return item.sale_unit==="piece"?Math.floor(cantidad):Math.round(cantidad*1000)/1000;
+  if(!/^(?:\d+(?:[.,]\d{1,3})?|[.,]\d{1,3})$/.test(valor))return null;
+  const n=Number(valor.replace(",","."));
+  if(!Number.isFinite(n)||n>Number(item.available_quantity)||item.sale_unit==="piece"&&!Number.isInteger(n))return null;
+  return n;
 }
 
 // Match the SQL numeric calculation with integer cents and thousandths;

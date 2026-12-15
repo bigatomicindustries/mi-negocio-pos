@@ -12,6 +12,7 @@ const branch = "10000000-0000-4000-8000-000000000003";
 const product = "10000000-0000-4000-8000-000000000004";
 const secondBranch = "10000000-0000-4000-8000-000000000019";
 const recentGlobal=[5,4,3,2,1].map((n,i)=>({id:"qa-recent-"+n,number:"QA-RECENT-"+n,total:15,created_at:"2026-12-10T"+(18-i)+":00:00Z",payment_method:"cash",user_id:actor,user_name:"QA admin",user_role:"admin",branch_id:i%2===0?secondBranch:branch}));
+let tillOpen=true,rejectCash=false,serverPrice=15;
 const dashboardRequests=[];let dashboardCashOpen=false;
 const user = { id: actor, aud: "authenticated", role: "authenticated", email: "qa@example.test",
   app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
@@ -161,7 +162,7 @@ try {
     if(path==="/rest/v1/business_payment_settings") return send({bank_name:null,account_holder:null,clabe:null,account_number:null,transfer_enabled:false});
     if(path==="/rest/v1/rpc/quote_pos_sale"){
       const q=req.postDataJSON();quoteAttempts.push(q);
-      const lines=q.p_items.map(i=>({product_id:i.product_id,quantity:i.quantity,unit_price:15,base_price:15,subtotal:15*i.quantity}));
+      const lines=q.p_items.map(i=>({product_id:i.product_id,quantity:i.quantity,unit_price:serverPrice,base_price:serverPrice,subtotal:serverPrice*i.quantity}));
       const total=lines.reduce((sum,i)=>sum+i.subtotal,0);
       return send({subtotal:total,total,discount:0,promotions:[],lines});
     }
@@ -227,6 +228,10 @@ try {
     if(path==="/rest/v1/rpc/confirm_recoverable_web_sale"){
       const r=recoveryJournal.get(req.postDataJSON().p_operation_id);
       if(!r)throw Error("missing durable operation");
+      if(rejectCash&&r.args.p_payment_method==="cash"){
+        r.status="rejected";
+        return send({status:r.status,message:"QA caja cerrada"});
+      }
       if(r.status==="pending"){
         const q=r.args;saleAttempts.push(q);saleStock--;
         r.response={sale_id:confirmedSaleId,number:"QA-CHECKOUT",created_at:"2026-12-10T12:00:00Z",total:15,subtotal:15,discount:0,paid_amount:q.p_paid_amount,change_due:5,payment_method:q.p_payment_method,promotions:[],lines:[{product_id:product,quantity:1}]};
@@ -240,6 +245,15 @@ try {
       return send(true);
     }
     if(path==="/rest/v1/sale_items")return list([{...savedLine,sale_id:confirmedSaleId}]);
+    if(path==="/rest/v1/rpc/get_pos_till_history"){
+      const q=req.postDataJSON();
+      const time="2026-12-10T12:00:00Z";
+      if(!q.p_cash_session_id)return send({total:1,closed:1,current:null,rows:[{id:manualCashId,status:"closed",opened_at:time,closed_at:time,opening_amount:500,closing_amount:500,difference:-123456.78,tickets:3,income:80}]});
+      assert.equal(q.p_cash_session_id,manualCashId);
+      const rows=["cash","card","mixed"].map((payment_method,i)=>({id:confirmedSaleId,number:"TILL-"+i,payment_method,payment_parts:i===2?{cash:12,card:18}:null,created_at:time,total:[40,10,30][i],paid_amount:[50,10,30][i],change_due:i===0?10:0}));
+      return send({rows:rows.map((r,i)=>({...r,id:"qa-till-"+i})),summary:{count:3,cash_total:52,card_total:28,transfer_total:0,payment_link_total:0,received:62,change:10,cash_net:52,entries:50,expenses:102,expected:500,income:80,refunds:15,net_income:65,cost:31.25,returned_cost:5,net_cost:26.25,profit_before_returns:48.75,gross_profit:38.75}});
+    }
+    if(path==="/rest/v1/rpc/get_cash_movements"&&!cashRecoveryFixture&&!manualFixture)return list([]);
     if(path==="/rest/v1/rpc/get_pos_sale_items"){
       const q=req.postDataJSON();return list([{...savedLine,sale_id:q.p_sale_id}]);
     }
@@ -268,6 +282,7 @@ try {
     if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5},...(branchPurchaseFixture?[{id:branchBProduct,cost_price:8}]:[])]);
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows);
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_summary")return send({count:3,pieces:inventoryRows.reduce((s,p)=>s+p.stock,0),kg:0,value:65,low_stock:inventoryRows.filter(p=>p.stock<=p.minimum_stock).length});
+    if(path==="/rest/v1/cash_sessions"&&url.searchParams.get("select")==="id"&&url.searchParams.get("status")==="eq.open")return send(tillOpen?{id:manualCashId}:null);
     if(cashRecoveryFixture&&path==="/rest/v1/cash_sessions"){const exact=url.searchParams.get("id");return send(exact?recoveryCash:recoveryCash?.status==="open"?recoveryCash:null);}
     if(cashRecoveryFixture&&path==="/rest/v1/rpc/open_cash_session"){const q=req.postDataJSON();recoveryCash={id:manualCashId,status:"open",opening_amount:q.p_opening_amount,opened_by:actor,opened_at:"2026-12-10T12:00:00Z",closing_amount:null,closed_at:null};return route.abort("failed");}
     if(cashRecoveryFixture&&path==="/rest/v1/rpc/close_cash_session"){const q=req.postDataJSON();assert.equal(q.p_cash_session_id,recoveryCash.id);recoveryCash={...recoveryCash,status:"closed",closing_amount:q.p_closing_amount,closed_by:actor,closed_at:"2026-12-10T13:00:00Z"};return route.abort("failed");}
@@ -288,7 +303,7 @@ try {
     }
     if(manualFixture&&path==="/rest/v1/rpc/list_result_entries")return send({rows:financialRows,cash:[],has_more:false,cash_more:false});
     if(path==="/rest/v1/rpc/register_result_entry")throw new Error("AUD-004: direct financial write must not be used");
-    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({income_statement:{sales_pos:100,sales_tax:10,revenue:90,cost:30,gross:60,operating_expenses:12,manual_bank_fees:2,external_fees:1,inventory_losses:0,cash_shortages:0,cash_overages:0,operating:45,financial_expenses:3,other_income:2,before_tax:44,income_tax:5,net:39,categories:{rent:12},unclassified_cash:0,unclassified_cash_amount:0,pending_manual_payments:0,estimated:true},summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:100,entries:0,exits:0,net_cash:100,card_net:0,transfer_net:0}});
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_reports")return send({income_statement:{sales_pos:100,sales_tax:10,revenue:90,cost:30,gross:60,operating_expenses:12,manual_bank_fees:2,external_fees:1,inventory_losses:0,cash_shortages:0,cash_overages:0,operating:45,financial_expenses:3,other_income:2,before_tax:44,income_tax:5,net:39,categories:{rent:12},unclassified_cash:0,unclassified_cash_amount:0,pending_manual_payments:0,estimated:true},summary:{net:100,tickets:1,refunds:20,gross_sales:120,discounts:10,sales_before_discounts:130,sales_cost:35,returned_cost:5,sales_reconciliation_difference:0,average_ticket:120,cost:30,gross_profit:70,profit_after_losses:70,inventory_value:65,average_inventory_value:60,rotation:0.5,losses:0,loss_movements:0,cash_shortages:0,cash_overages:0,return_count:0,line_difference:0},daily:[],hourly:[],products:[],quantity_products:[],profit_products:[],employees:[],branches:[],cash:{sales_cash:62.75,entries:0,exits:0,net_cash:62.75,card_net:0,transfer_net:0,payment_link_net:37.25}});
     if(branchPurchaseFixture&&path==="/rest/v1/cash_sessions")return send(url.searchParams.get("branch_id")==="eq."+branch?{id:manualCashId,status:"open",opening_amount:100,opened_at:"2026-12-10T12:00:00Z"}:null);
     if(path==="/rest/v1/suppliers" || path==="/rest/v1/cash_sessions") return list([]);
     if(path==="/rest/v1/purchase_items") {
@@ -313,6 +328,58 @@ try {
     }
     return send({message:"Unexpected mocked API path: "+path},404);
   });
+  const audit=await context.newPage();
+  await audit.route("**/api/mercadopago/point/sandbox",route=>route.fulfill({json:{available:false}}));
+  await audit.goto(base+"/historial-cajas");
+  const shift=audit.getByRole("button").filter({hasText:/123,456.78/});
+  await shift.waitFor();
+  for(const width of [320,390,768,1366]){
+    await audit.setViewportSize({width,height:870});
+    assert.ok(await shift.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&[...el.children].every(c=>c.scrollWidth<=c.clientWidth+1)),"till row fits at "+width);
+  }
+  await shift.click();
+  const shiftDetail=audit.getByRole("dialog",{name:"Detalle de caja"});
+  await shiftDetail.getByText("3 tickets · antes de devoluciones",{exact:true}).waitFor();
+  for(const amount of ["$52.00","$28.00","$38.75","$65.00"])await shiftDetail.getByText(amount,{exact:true}).first().waitFor();
+  await shiftDetail.getByRole("button",{name:/TILL-2.*Mixto/}).click();
+  await audit.getByRole("dialog",{name:"TILL-2"}).waitFor();
+  console.log("PASS: till history fits four widths, mixed ticket and net amounts");
+
+  await audit.goto(base+"/ventas");
+  await audit.getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  await audit.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  const auditCart=audit.locator("aside").filter({hasText:"Carrito"});
+  await auditCart.getByRole("button",{name:/Cobrar .*15/}).waitFor();
+  serverPrice=22;
+  await auditCart.getByLabel("Aumentar cantidad de QA product").click();
+  await auditCart.getByText(/Precio actualizado de .*15.00 a .*22.00/).waitFor();
+  await auditCart.getByText("$44.00",{exact:true}).first().waitFor();
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).click();
+  const auditPayment=audit.getByRole("dialog",{name:"Cobrar venta"});
+  await auditPayment.getByRole("button",{name:"Pago mixto"}).click();
+  await auditPayment.getByLabel("Importe Efectivo").pressSequentially("0,10");
+  await auditPayment.getByLabel("Importe Tarjeta").fill("34");
+  assert.ok(await auditPayment.getByRole("checkbox",{name:/Confirmo que recibí/}).isDisabled());
+  await auditPayment.getByRole("button",{name:/^Efectivo/}).click();
+  await auditPayment.getByLabel("Efectivo recibido").fill("50");
+  rejectCash=true;
+  const rejected=audit.waitForEvent("dialog");
+  const attempt=auditPayment.getByRole("button",{name:"Confirmar cobro",exact:true}).click();
+  const rejection=await rejected;
+  assert.match(rejection.message(),/recuperar los artículos/);
+  await rejection.accept();await attempt;
+  await auditPayment.waitFor({state:"hidden"});
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
+  const draftKey="pos:sale-drafts:v1:"+[business,actor,branch].join(":");
+  const restored=await audit.evaluate(key=>JSON.parse(localStorage.getItem(key)).active,draftKey);
+  assert.equal(restored.cart[0].quantity,2);
+  assert.ok(!recoveryJournal.has(restored.id));
+  await audit.reload();
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
+  await audit.evaluate(()=>localStorage.clear());await audit.close();
+  recoveryJournal.clear();rejectCash=false;serverPrice=15;
+  console.log("PASS: repricing, mixed decimal comma and new draft after confirmed cash rejection");
+
   const navPage = await context.newPage({viewport:{width:1366,height:850},reducedMotion:"reduce"});
   const hydrationErrors = [];
   navPage.on("console", msg => { if (/hydration|did not match|didn't match/i.test(msg.text())) hydrationErrors.push(msg.text()); });
@@ -344,7 +411,7 @@ try {
   await center.getByText("Caja cerrada",{exact:true}).waitFor();
   await center.getByText(/Transferencia ·.*123.45/).waitFor();
   await center.getByRole("button",{name:"Gestionar incidencia y bitácora"}).click();
-  await center.getByLabel("Responsable",{exact:true}).selectOption(actor);
+  await center.getByRole("combobox",{name:"Responsable"}).selectOption(actor);
   await center.getByLabel("Motivo",{exact:true}).fill("Asignación para revisar depósito");
   await center.getByLabel(/Evidencia/).fill("Folio de prueba documentado");
   assert.equal(await center.getByRole("button",{name:"Guardar seguimiento"}).isDisabled(),true);
@@ -629,8 +696,22 @@ try {
     return route.fulfill({json:{order:{id:"ORDTST"+"A".repeat(26),paymentId:"PAY"+"B".repeat(26),
       amount:"15.00",status:approved?"processed":"created",verifiedSandboxPayment:approved}}});
   });
+  tillOpen=false;
+  const closedNotice=salePage.waitForEvent("dialog");
+  const blockedClick=payButton.click();
+  const notice=await closedNotice;
+  assert.match(notice.message(),/caja está cerrada/);
+  await notice.accept();await blockedClick;
+  tillOpen=true;
   await payButton.click();
   const payment=salePage.getByRole("dialog",{name:"Cobrar venta",exact:true});
+  const cashField=payment.locator("#pos-cash-amount");
+  await cashField.pressSequentially("20,50");
+  await payment.getByText("$5.50",{exact:true}).first().waitFor();
+  await cashField.fill("2,00");
+  await payment.getByText("El efectivo recibido es insuficiente.",{exact:true}).waitFor();
+  await cashField.fill("");
+  console.log("PASS: closed till preserves cart, decimal comma cash and change");
   await payment.getByRole("button",{name:/Terminal Point · PRUEBA/}).click();
   const lab=salePage.getByRole("dialog",{name:"Cobro Point de prueba"});
   await lab.getByRole("button",{name:"Enviar cobro de prueba"}).click();
@@ -787,6 +868,10 @@ try {
   const kgSaleCountBefore=saleAttempts.length;
   const kgQuoteStart=quoteAttempts.length;
   await desktopPay.waitFor();await kgPage.waitForFunction(()=>[...document.querySelectorAll("aside button")].some(b=>b.textContent.includes("Cobrar")&&!b.disabled));
+  await kgInput.fill("1.900");
+  assert.ok(await desktop.getByLabel("Aumentar cantidad de QA granel").isDisabled());
+  assert.ok(await kgCard.getByRole("button",{name:"Ajusta el peso en el carrito"}).isDisabled());
+  await desktop.getByText(/Quedan 0.100 kg/).waitFor();
   await kgInput.fill("3.500");await kgInput.press("Tab");
   assert.equal(await kgInput.inputValue(),"3.500");assert.equal(await desktopPay.isDisabled(),true);
   await desktop.getByText("Existencias insuficientes. Disponible: 2.000 kg.",{exact:true}).waitFor();
@@ -826,7 +911,7 @@ try {
   const saleDetail=historyPage.getByRole("dialog",{name:"QA-V-50",exact:true});
   await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
   const quoteDialog=historyPage.getByRole("dialog",{name:"Registrar devolución",exact:true});
-  const quoteInputs=quoteDialog.locator('input[type="number"]');
+  const quoteInputs=quoteDialog.getByLabel(/Cantidad a devolver de/);
   failReturnQuote=true;
   await quoteInputs.nth(0).fill("0.5");
   await quoteDialog.getByText("QA cotización no disponible",{exact:false}).waitFor();
@@ -849,7 +934,14 @@ try {
   console.log("PASS: UD-003 server quote failure blocks continuation, retry, per-line cents and exact confirmation total");
   await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
   const saleReturn=historyPage.getByRole("dialog",{name:"Registrar devolución",exact:true});
-  await saleReturn.locator('input[type="number"]').fill("1");
+  const returnField=saleReturn.getByLabel(/Cantidad a devolver de/);
+  for(const raw of ["9","1.5","-1"]){
+    await returnField.fill(raw);
+    assert.equal(await returnField.inputValue(),raw);
+    assert.equal(await returnField.getAttribute("aria-invalid"),"true");
+    assert.ok(await saleReturn.getByRole("button",{name:"Continuar",exact:true}).isDisabled());
+  }
+  await returnField.fill("1");
   await saleReturn.getByRole("button",{name:"Continuar",exact:true}).click();
   const confirmReturn=historyPage.getByRole("dialog",{name:"Revisa antes de continuar",exact:true});
   await confirmReturn.locator("textarea").fill("QA refactor");
@@ -1025,7 +1117,7 @@ try {
   await newPurchase.click();
   await switchPage.getByPlaceholder("Nombre o código de barras").fill("QA product");
   await switchPage.getByRole("button",{name:/QA product.*Stock actual/s}).click();
-  await switchPage.locator("textarea").fill("BORRADOR SUCURSAL A");
+  await switchPage.getByPlaceholder("Ej. Compra semanal").fill("BORRADOR SUCURSAL A");
   await switchPage.getByRole("radio",{name:/Efectivo de caja/}).check();
   started=holdRead(secondBranch);
   // Dispatch the real selector change even while the purchase overlay covers the sidebar.
@@ -1037,7 +1129,7 @@ try {
   releaseBranchRead();
   await switchPage.getByRole("button",{name:/QA-BRANCH-B/}).waitFor();
   await newPurchase.click();
-  assert.equal(await switchPage.locator("textarea").inputValue(),"");
+  assert.equal(await switchPage.getByPlaceholder("Ej. Compra semanal").inputValue(),"");
   assert.equal(await switchPage.getByRole("radio",{name:/Efectivo de caja/}).isDisabled(),true);
   assert.equal(await switchPage.getByRole("radio",{name:/No afectar caja/}).isChecked(),true);
   assert.equal(await switchPage.getByRole("button",{name:"Registrar compra",exact:true}).isDisabled(),true);
@@ -1320,7 +1412,7 @@ try {
   const adjustedLabel="Utilidad bruta ajustada por impuestos indirectos";
   const financialCsvRow=(section,label,amount)=>[section,label,"","","","","","",""].map(v=>'"'+v+'"').join(",")+","+amount;
   const csvLines=csv.replace(/^\uFEFF/,"").split(/\r?\n/);
-  for(const [section,label,amount] of [["Resumen",commercialLabel,70],["Resumen",adjustedLabel,60],["Desglose financiero",commercialLabel,70],["Estado de resultados estimado",adjustedLabel,60]]){
+  for(const [section,label,amount] of [["Caja y pagos","Enlaces de pago netos",37.25],["Resumen",commercialLabel,70],["Resumen",adjustedLabel,60],["Desglose financiero",commercialLabel,70],["Estado de resultados estimado",adjustedLabel,60]]){
     assert.equal(csvLines.filter(l=>l===financialCsvRow(section,label,amount)).length,1,`CSV ${section}: ${label} must equal ${amount}`);
   }
   assert.ok(!csvLines.some(l=>l.includes(',"Utilidad bruta",')),"Ambiguous gross profit label must not be exported");

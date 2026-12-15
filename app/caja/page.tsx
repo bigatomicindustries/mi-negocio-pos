@@ -1,4 +1,5 @@
 "use client";
+import Turnover from "./Turnover";
 import { Skeleton } from "../components/ui";
 import { fetchAllPages } from "@/lib/pagination";
 
@@ -341,7 +342,7 @@ const salidasCaja = Number(summary?.expenses ?? 0);
 const efectivoEsperado = Number(summary?.expected ?? 0);
 const contado = Number(efectivoContado) || 0;
 const diferencia = contado - efectivoEsperado;
-const costoProductos = Number(summary?.cost ?? 0);
+const costoProductos = Number(summary?.net_cost ?? 0);
 const utilidadBruta = Number(summary?.gross_profit ?? 0);
 const ticketPromedio = Number(summary?.average_ticket ?? 0);
 const ventasCount = Number(summary?.count ?? 0);
@@ -515,17 +516,17 @@ const transferCount = Number(summary?.transfer_count ?? 0);
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
-              Ingresos
+              Ventas netas
             </p>
 
             <p className="mt-2 text-3xl font-bold">
-              {formatoDinero(ingresos)}
+              {formatoDinero(summary?.net_income??ingresos)}
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-6">
             <p className="text-sm text-slate-500">
-              Ticket promedio
+              Ticket promedio antes de devoluciones
             </p>
 
             <p className="mt-2 text-3xl font-bold">
@@ -537,7 +538,7 @@ const transferCount = Number(summary?.transfer_count ?? 0);
   <>
     <div className="rounded-2xl border border-slate-200 bg-white p-6">
       <p className="text-sm text-slate-500">
-        Costo de productos
+        Costo neto de productos
       </p>
 
       <p className="mt-2 text-3xl font-bold">
@@ -547,7 +548,7 @@ const transferCount = Number(summary?.transfer_count ?? 0);
 
     <div className="rounded-2xl border border-slate-200 bg-white p-6">
       <p className="text-sm text-slate-500">
-        Utilidad bruta
+        Utilidad bruta neta de devoluciones
       </p>
 
       <p data-amount-sign={Math.sign(utilidadBruta)} className="mt-2 text-3xl font-bold text-green-600">
@@ -559,6 +560,7 @@ const transferCount = Number(summary?.transfer_count ?? 0);
 
         </div>
 
+        {summary&&<Turnover summary={summary} showCosts={puedeAdministrar} money={formatoDinero}/>}
         {/* VENTAS POR MÉTODO DE PAGO */}
 
 <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6">
@@ -568,7 +570,7 @@ const transferCount = Number(summary?.transfer_count ?? 0);
     </h2>
 
     <p className="mt-1 text-sm text-slate-500">
-      Distribución de las ventas de esta sesión.
+      Importes antes de devoluciones. Cada pago mixto se distribuye entre sus métodos.
     </p>
   </div>
 
@@ -649,6 +651,9 @@ const transferCount = Number(summary?.transfer_count ?? 0);
   </p>
 </div>
 
+    {!!summary?.payment_link_total&&<div className="rounded-xl bg-slate-50 p-4">
+      <p>Enlaces de pago</p><strong>{formatoDinero(summary.payment_link_total)}</strong>
+    </div>}
   </div>
 </div>
 
@@ -885,10 +890,11 @@ const transferCount = Number(summary?.transfer_count ?? 0);
   </span>
 </div>
 
+  {!!summary?.payment_link_total&&<div className="flex justify-between"><span>Enlaces de pago</span><strong>{formatoDinero(summary.payment_link_total)}</strong></div>}
   {/* VENTAS TOTALES */}
   <div className="flex justify-between border-t border-slate-200 pt-3">
     <span className="font-medium text-slate-700">
-      Ventas totales
+      Ventas antes de devoluciones
     </span>
 
     <span className="font-semibold">

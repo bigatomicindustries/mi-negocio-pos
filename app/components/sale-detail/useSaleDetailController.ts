@@ -13,20 +13,29 @@ export function useSaleDetailController({
   items,
   onCerrar,
 }: Props) {
-const { puedeAdministrar, negocio, perfil } = useAuth();
+const { esAdmin, puedeAdministrar, negocio, perfil } = useAuth();
 
 const [detalleDevolucion, setDetalleDevolucion] =
   useState<DetalleDevolucion | null>(null);
 
-const operation=useDurableOperation("sale_return",detalleDevolucion?.branch_id,venta?.id??null,puedeAdministrar?perfil?.id:undefined);
+const operation=useDurableOperation("sale_return",detalleDevolucion?.branch_id,venta?.id??null,esAdmin?perfil?.id:undefined);
 const [cargandoDevolucion, setCargandoDevolucion] =
   useState(false);
 
   const [mostrarModalDevolucion, setMostrarModalDevolucion] =
   useState(false);
 
-const [cantidadesDevolucion, setCantidadesDevolucion] =
-  useState<Record<string, number>>({});
+const [returnInput,setReturnInput]=useState<Record<string,string>>({});
+const [detailError,setDetailError]=useState("");
+const detailRequest=useRef(0);
+const cantidadesDevolucion:Record<string,number>={};
+const invalidReturns:Record<string,boolean>={};
+for(const item of detalleDevolucion?.items??[]){
+  if(!item.returnable)continue;
+  const n=normalizeReturnQuantity(item,returnInput[item.sale_item_id]??"");
+  if(n===null)invalidReturns[item.sale_item_id]=true;
+  cantidadesDevolucion[item.sale_item_id]=n??0;
+}
 
 const [mostrarConfirmacionDevolucion, setMostrarConfirmacionDevolucion] =
   useState(false);
@@ -48,41 +57,33 @@ const [errorDevolucion, setErrorDevolucion] =
 async function cargarDetalleDevolucion(
   ventaId: string
 ) {
+  if(!esAdmin)return false;
+  const id=++detailRequest.current;
   setCargandoDevolucion(true);
-
-  const { data,error }=await loadSaleReturnDetails(ventaId);
-
-  if (error) {
-    console.error(
-      "Error cargando detalle de devolución:",
-      error
-    );
-
-    setDetalleDevolucion(null);
-    setCargandoDevolucion(false);
-
+  setDetailError("");
+  try{
+    const {data,error}=await loadSaleReturnDetails(ventaId);
+    if(id!==detailRequest.current)return false;
+    if(error||!data||data.sale_id!==ventaId)throw error;
+    setDetalleDevolucion(data as DetalleDevolucion);
+    return true;
+  }catch{
+    if(id===detailRequest.current){
+      setDetalleDevolucion(null);
+      setDetailError("No se pudo consultar el saldo para devolución.");
+    }
     return false;
-  }
-
-  setDetalleDevolucion(
-    data as DetalleDevolucion
-  );
-
-  setCargandoDevolucion(false);
-
-  return true;
+  }finally{if(id===detailRequest.current)setCargandoDevolucion(false);}
 }
 
-useEffect(() => {
-  if (!venta || !puedeAdministrar) {
-    setDetalleDevolucion(null);
-    return;
-  }
+useEffect(()=>{
+  setDetalleDevolucion(null);
+  setDetailError("");
+  if(venta&&esAdmin)void cargarDetalleDevolucion(venta.id);
+  return ()=>{detailRequest.current++;};
+},[venta?.id,esAdmin]);
 
-  void cargarDetalleDevolucion(venta.id);
-}, [venta, puedeAdministrar]);
-
-const itemsSeleccionadosDevolucion = detalleDevolucion?.sale_id===venta?.id
+const itemsSeleccionadosDevolucion = esAdmin && !Object.keys(invalidReturns).length && detalleDevolucion?.sale_id===venta?.id
   ? (detalleDevolucion?.items??[]).filter(item=>item.returnable&&Number(cantidadesDevolucion[item.sale_item_id]??0)>0)
   : [];
 const selectedQuoteItems=itemsSeleccionadosDevolucion.map(item=>({sale_item_id:item.sale_item_id,quantity:Number(cantidadesDevolucion[item.sale_item_id])}));
@@ -125,26 +126,18 @@ function abrirModalDevolucion() {
     return;
   }
 
-  const cantidadesIniciales: Record<string, number> = {};
-
-  detalleDevolucion.items.forEach((item) => {
-    if (item.returnable) {
-      cantidadesIniciales[item.sale_item_id] = 0;
-    }
-  });
-
   requestIdDevolucionRef.current = null;
   setErrorDevolucion(null);
   setMotivoDevolucion("");
   setMostrarConfirmacionDevolucion(false);
   retryQuote();
-  setCantidadesDevolucion(cantidadesIniciales);
+  setReturnInput({});
   setMostrarModalDevolucion(true);
 }
 
 function hayCambiosDevolucion() {
   return motivoDevolucion !== "" ||
-    Object.values(cantidadesDevolucion).some(cantidad => cantidad !== 0);
+    Object.values(returnInput).some(raw=>raw!=="");
 }
 
 function cerrarDetalleDesdeExterior() {
@@ -170,7 +163,7 @@ function cerrarModalDevolucion() {
   setMotivoDevolucion("");
   setMostrarConfirmacionDevolucion(false);
   setMostrarModalDevolucion(false);
-  setCantidadesDevolucion({});
+  setReturnInput({});
 }
 
 function cerrarConfirmacionDevolucion() {
@@ -200,7 +193,7 @@ async function procesarDevolucion() {
   const id=crypto.randomUUID();
   await operation.submit(id,{p_sale_id:venta.id,p_request_id:id,p_items:itemsSeleccionadosDevolucion.map(item=>({sale_item_id:item.sale_item_id,quantity:Number(cantidadesDevolucion[item.sale_item_id])})),p_reason:motivoDevolucion.trim()||null,p_expected_quote:quote});
   // The durable panel owns retry and acknowledgement, including after a reload.
-  setMostrarConfirmacionDevolucion(false);setMostrarModalDevolucion(false);setCantidadesDevolucion({});setMotivoDevolucion("");
+  setMostrarConfirmacionDevolucion(false);setMostrarModalDevolucion(false);setReturnInput({});setMotivoDevolucion("");
   await cargarDetalleDevolucion(venta.id);
  }finally{setProcesandoDevolucion(false);}
 }
@@ -212,14 +205,7 @@ function cambiarCantidadDevolucion(
   requestIdDevolucionRef.current = null;
 setErrorDevolucion(null);
 
-  const cantidadFinal=normalizeReturnQuantity(item,valor);
-  if(cantidadFinal===null)return;
-  retryQuote();
-
-  setCantidadesDevolucion((actual) => ({
-    ...actual,
-    [item.sale_item_id]: cantidadFinal,
-  }));
+  setReturnInput(actual=>({...actual,[item.sale_item_id]:valor}));
 }
 
 
@@ -227,6 +213,6 @@ setErrorDevolucion(null);
     if (venta && negocio && itemsVenta.length > 0) imprimirTicket(negocio.name, venta, itemsVenta);
   }
 
-  return { operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
+  return { esAdmin,detailError,returnInput,invalidReturns,operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
 }
 export type SaleDetailController=NonNullable<ReturnType<typeof useSaleDetailController>>;

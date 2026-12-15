@@ -6,7 +6,8 @@ import {supabase} from "@/lib/supabase";
 import PointSandbox from "../integraciones/PointSandbox";
 import PointQaSale from "./PointQaSale";
 import CheckoutPanel from "./CheckoutPanel";
-import {paymentMethods,paymentLabels,parseMixedPayments} from "@/lib/mixedPayments";
+import {quotedItem} from "./sales-cart-rules";
+import {parseTender,paymentMethods,paymentLabels,parseMixedPayments} from "@/lib/mixedPayments";
 import {manualMethods,manualMeta,manualLabels,manualPaymentAmount,parseManualPolicy,type ManualPaymentPolicy,type ManualPaymentMeta} from "@/lib/manualPayments";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
@@ -34,7 +35,9 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   const manualAmount=manualPaymentAmount(metodoPago,total,mixedParts);
   const needsApproval=!!policy?.approval_threshold&&manualAmount>=policy.approval_threshold;
   const manualBlocked=methods.length>0&&(!policy||(policy.require_reference&&methods.some(m=>!paymentMeta[m]?.reference.trim())));
-  const mixedSum=Object.values(mixed).reduce((sum,v)=>sum+Math.round((Number(v)||0)*100),0)/100;
+  const invalidCash=efectivoRecibido!==""&&parseTender(efectivoRecibido)===null;
+  const invalidMixed=Object.values(mixed).some(v=>v!==""&&parseTender(v)===null);
+  const mixedSum=Object.values(mixed).reduce((sum,v)=>sum+Math.round((parseTender(v)??0)*100),0)/100;
   const [qaAvailable,setQaAvailable]=useState(false);
   const [qaCheckout,setQaCheckout]=useState<{amount:string;concept:string}|null>(null);
   useEffect(()=>{
@@ -163,8 +166,8 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
 <button type="button" aria-pressed={metodoPago==="mixed"} className={`mt-2 w-full rounded-xl border p-3 text-left font-semibold ${metodoPago==="mixed"?"border-green-600 bg-green-50":"border-slate-200"}`} onClick={()=>setMetodoPago("mixed")}>Pago mixto</button>
 {metodoPago==="mixed"&&<section className="mt-3 space-y-2 rounded-xl border p-3">
  <p className="text-sm">Distribuye el total entre dos o más métodos. Registra los importes exactos, sin cambio. Confirma tarjeta y transferencia en sus medios externos antes de finalizar.</p>
- {paymentMethods.filter(m=>m!=="transfer"||paymentSettings?.transfer_enabled).map(m=><label key={m} className="flex items-center justify-between gap-3">{paymentLabels[m]}<input aria-label={`Importe ${paymentLabels[m]}`} className="w-32 rounded border p-2 text-right" inputMode="decimal" value={mixed[m]} placeholder="0.00" onChange={e=>{if(/^\d*\.?\d{0,2}$/.test(e.target.value)){setMixed(v=>({...v,[m]:e.target.value}));setMixedConfirmed(false);}}}/></label>)}
- <p>Asignado: {formatoDinero(mixedSum)} · {mixedSum<=total?"Falta":"Excedente"}: {formatoDinero(Math.abs(total-mixedSum))}</p>
+ {paymentMethods.filter(m=>m!=="transfer"||paymentSettings?.transfer_enabled).map(m=><label key={m} className="flex items-center justify-between gap-3">{paymentLabels[m]}<input aria-label={`Importe ${paymentLabels[m]}`} className="w-32 rounded border p-2 text-right" inputMode="decimal" value={mixed[m]} placeholder="0.00" onChange={e=>{const value=e.target.value;setMixed(v=>({...v,[m]:value}));setMixedConfirmed(false);}}/></label>)}
+ {invalidMixed?<p role="alert">Usa un solo separador decimal y hasta dos decimales.</p>:<p>Asignado: {formatoDinero(mixedSum)} · {mixedSum<=total?"Falta":"Excedente"}: {formatoDinero(Math.abs(total-mixedSum))}</p>}
  <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={mixedConfirmed} disabled={!mixedParts} onChange={e=>setMixedConfirmed(e.target.checked)}/> Confirmo que recibí todos los importes indicados.</label>
 </section>}
 {pointTerminal && <button type="button" aria-pressed={metodoPago === "point"} disabled={procesandoCobro}
@@ -190,16 +193,13 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   autoFocus id="pos-cash-amount"
   value={efectivoRecibido}
   onChange={(e) => {
-    const valor = e.target.value;
-
-    if (/^\d*\.?\d{0,2}$/.test(valor)) {
-      setEfectivoRecibido(valor);
-    }
+    setEfectivoRecibido(e.target.value);
   }}
   placeholder="0.00"
   className="mt-2 w-full rounded-xl border border-slate-200 px-4 py-4 text-2xl font-bold outline-none focus:border-green-500"
 />
 
+      {invalidCash&&<p role="alert" className="mt-2 text-sm text-red-700">Ingresa un importe válido con punto o coma y hasta dos decimales.</p>}
       <div className="mt-4">
   <p className="mb-2 text-sm font-medium text-(--ui-muted)">
     Pago rápido
@@ -208,11 +208,10 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   <div className="grid grid-cols-3 gap-2">
     {[20, 50, 100, 200, 500].map((billete) => (
       <button
-        key={billete}
+        key={billete} disabled={invalidCash}
         type="button"
         onClick={() => {
-          const actual = Number(efectivoRecibido) || 0;
-          setEfectivoRecibido(String(actual + billete));
+          setEfectivoRecibido(((Math.round(efectivo*100)+billete*100)/100).toFixed(2));
         }}
         className="rounded-xl border border-slate-200 bg-white px-3 py-3 font-semibold text-slate-700 transition hover:border-green-500 hover:bg-green-50 motion-safe:active:scale-95"
       >
@@ -356,6 +355,10 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
         </div>
         <p className="mt-2 text-xs text-(--ui-muted)">Solo productos por pieza. Se compara con las promociones existentes y se protege el costo.</p>
       </div>}
+      {cart.map(item=>{
+        const line=quotedItem(item,quote);
+        return line.changed?<p key={item.id} role="status" className="text-sm text-amber-800">{item.name} · Precio actualizado de {formatoDinero(item.sale_price)} a {formatoDinero(line.price)}.</p>:null;
+      })}
       {!invalidQuantity&&<PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={() => setQuoteRetry(n => n + 1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero} />}
 
 </fieldset>

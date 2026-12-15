@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import {quoteMatches} from "./sales-cart-rules";
 import type { CartItem, PromoQuote } from "./types";
 import type { useAuth } from "@/context/AuthContext";
 import { saleQuoteKey, scheduleSaleQuote, type SaleQuoteRequest } from "./sale-quote-request";
@@ -43,7 +44,7 @@ export function useSaleQuote(cart: CartItem[], puedeAdministrar: boolean, sucurs
         ? request.abortSignal(signal) : request);
       if (error) throw error;
       const q = data as PromoQuote;
-      if (!q || !Number.isFinite(Number(q.total)) || !Array.isArray(q.lines) || !Array.isArray(q.promotions)) {
+      if (!q || !Number.isFinite(Number(q.total)) || !Array.isArray(q.lines) || !Array.isArray(q.promotions) || !quoteMatches(args.p_items,q)) {
         throw new Error("Respuesta de precios inválida");
       }
       return q;

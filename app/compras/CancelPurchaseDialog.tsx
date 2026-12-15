@@ -49,6 +49,8 @@ export default function CancelPurchaseDialog({ compraSeleccionada, mostrarCancel
       </div>
 
       <p className="mt-4 text-xs leading-5 text-slate-500">
+        El costo anterior se recupera cuando está guardado y no hubo un cambio posterior.
+        En compras antiguas sin ese dato, revisa el costo en Productos después de cancelar.
         La compra no será eliminada. Permanecerá en el
         historial como cancelada. Si fue pagada desde una caja ya cerrada, requiere conciliación antes de cancelar.
       </p>

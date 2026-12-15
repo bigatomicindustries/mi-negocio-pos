@@ -5,7 +5,7 @@ import { Button } from "../components/ui";
 import ActionIcon from "@/components/ActionIcon";
 import PromotionSummary from "./PromotionSummary";
 import CartQuantityInput from "./CartQuantityInput";
-import {quantityError} from "./sales-cart-rules";
+import {quantityError,canIncrement,weightHint,quotedItem} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
 
 type Props = Pick<SalesController, "cart" | "invalidQuantity" | "cambiarCantidadKg" | "mostrarCarritoMovil" | "setMostrarCarritoMovil" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "aumentarCantidad" | "disminuirCantidad" | "eliminarProducto" | "vaciarCarrito" | "total" | "discount" | "totalProductos" | "abrirCobro" | "formatoDinero">;
@@ -60,7 +60,7 @@ export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadK
     </div>
       {/* PRODUCTOS */}
       <div className="divide-y divide-slate-100">
-        {cart.map((item) => (
+        {cart.map(item=>({...item,pricing:quotedItem(item,quote)})).map((item) => (
           <div key={item.id} className="py-4">
             <div className="flex items-start justify-between gap-4">
               <div>
@@ -69,7 +69,7 @@ export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadK
                 </h3>
 
 <p className="mt-1 text-sm text-(--ui-muted)">
-  {formatoDinero(Number(item.sale_price))}{" "}
+  {formatoDinero(item.pricing.price)}{" "}
   {item.sale_unit === "kg" ? "por kg" : "por pieza"}
 </p>
               </div>
@@ -101,7 +101,7 @@ export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadK
     type="button"
     aria-label={`Aumentar cantidad de ${item.name}`}
     onClick={() => aumentarCantidad(item.id)}
-    disabled={item.quantity >= item.stock || (item.quantityDraft!==undefined && !!quantityError(item))}
+    disabled={!canIncrement(item)}
     className="min-h-11 min-w-11 px-3 py-2 text-lg hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
   >
     +
@@ -109,9 +109,11 @@ export default function MobileSaleCart({ cart, invalidQuantity, cambiarCantidadK
 </div>
 
               <p className="font-bold text-slate-900">
-                {quantityError(item)?"—":formatoDinero(Number(item.sale_price) * item.quantity)}
+                {quantityError(item)?"—":formatoDinero(item.pricing.subtotal)}
               </p>
             </div>
+            {item.pricing.changed&&<p role="status" className="mt-2 text-sm text-amber-800">Precio actualizado de {formatoDinero(item.sale_price)} a {formatoDinero(item.pricing.price)}.</p>}
+            {weightHint(item)&&<p className="mt-2 text-sm text-amber-800">{weightHint(item)}</p>}
             {quantityError(item)&&<p role="alert" className="mt-2 text-sm font-medium text-red-700">{quantityError(item)}</p>}
           </div>
         ))}
