@@ -666,6 +666,13 @@ try {
   assert.equal(await desktopPark.getAttribute("title"),"Poner venta en espera");
   assert.equal(await desktopPark.innerText(),"");
   assert.equal(await desktopPark.locator("svg").count(),1);
+  const cartHeading=salePage.locator("aside").getByRole("heading",{name:"Carrito",exact:true});
+  const clearCart=salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true});
+  const clockBounds=await desktopPark.boundingBox();
+  const headingBounds=await cartHeading.boundingBox();
+  const clearBounds=await clearCart.boundingBox();
+  assert.ok(clockBounds.x+clockBounds.width<=headingBounds.x,"Clock is left of the cart title");
+  assert.ok(headingBounds.x+headingBounds.width<=clearBounds.x,"Clear is right of the cart title");
   assert.equal(await salePage.getByText("La venta se registrará y actualizará el inventario",{exact:true}).count(),0);
   await desktopPark.click();
   await desktopWaiting.getByText(/Guardadas en este navegador/).waitFor();
