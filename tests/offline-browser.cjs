@@ -33,6 +33,10 @@ const path = require("node:path");
     let page=await launch();
     await page.goto(origin+"/offline-terminal/index.html");
     await page.waitForFunction(()=>document.querySelector("#cache").textContent.includes("Puedes desconectar"));
+    if(process.env.OFFLINE_SQL_ROUNDTRIP==="1"){
+      await require("./offline-roundtrip.cjs")(page,context);
+      return;
+    }
     await page.evaluate(async()=>{
       const m=await import("/offline-terminal/core.mjs");
       const id=()=>crypto.randomUUID();
