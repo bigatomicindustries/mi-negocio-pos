@@ -405,11 +405,11 @@ try {
   const summary=financial.locator(".pos-metrics");
   const breakdown=financial.getByLabel("Desglose financiero",{exact:true});
   assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().top)<await financial.evaluate(el=>el.getBoundingClientRect().top),"Selling comes before analytics");
-  await summary.getByRole("group",{name:"Ventas de hoy",exact:true}).getByText("1,205",{exact:true}).waitFor();
+  await summary.getByRole("group",{name:"Transacciones",exact:true}).getByText("1,205",{exact:true}).waitFor();
   assert.equal(await summary.getByRole("group").count(),4);
   assert.equal(await breakdown.count(),0,"Financial details belong in Reports");
   // All four operation cards share the same width and aligned columns.
-  for(const width of [390,640,768,1280]){
+  for(const width of [375,390,640,768,1280,1366,1920]){
     await salePage.setViewportSize({width,height:900});
     const cards=await operational.evaluate(el=>{
       const nodes=[el.querySelector('[aria-label="Registrar una venta"]'),el.querySelector('[aria-label="Estado de caja de la sucursal activa"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/historial"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/inventario"]')];

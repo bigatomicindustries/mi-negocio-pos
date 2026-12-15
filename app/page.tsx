@@ -1,5 +1,6 @@
 "use client";
 
+import { Button, EmptyState, MetricCard, Notice, PageHeader, Skeleton } from "./components/ui";
 import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import QuickSalePanel from "./ventas/QuickSalePanel";
@@ -62,10 +63,9 @@ function financialAmount(value:number|null|undefined,money=true) {
 
 function FinancialMetric({label,value,money=false,emphasis=false}:{label:string;value:number|null|undefined;money?:boolean;emphasis?:boolean}){
   const available=typeof value==="number"&&Number.isFinite(value);
-  return <div className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4" role="group" aria-label={label}>
-    <p className="text-sm font-medium text-slate-500">{label}</p>
-    <p data-amount-sign={available?Math.sign(value):undefined} className={`mt-1 break-words text-2xl font-semibold tabular-nums ${emphasis&&available?(value>=0?"text-green-600":"text-red-600"):"text-slate-900"}`}>{financialAmount(value,money)}</p>
-  </div>;
+  return <MetricCard label={label} sign={emphasis && available ? Math.sign(value) : undefined}>
+    {financialAmount(value, money)}
+  </MetricCard>;
 }
 
 export default function Home() {
@@ -73,6 +73,7 @@ const {
   negocio,
   perfil,
   puedeAdministrar,
+  canAccessModule,
   puedeOperar,
   cargando: cargandoAuth,
   sucursalActiva,
@@ -109,12 +110,15 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   // PostgreSQL already selects the globally newest five, including a stable ID tie-break.
   const ventas=current?.recent_sales??[];
   const branchNames=new Map((current?.branch_alerts??[]).map(branch=>[branch.id,branch.name]));
-  const productosStockBajo=current?.low_stock??[];
+  // Prioritize depleted items within the alert sample returned by the dashboard.
+  const productosStockBajo = [...(current?.low_stock ?? [])].sort((a, b) =>
+    Number(a.stock > 0) - Number(b.stock > 0) || a.stock - b.stock
+  );
   const caja=current?.cash??null;
   const cajasSucursales=current?.branch_cash??[];
   const cajasAbiertas=cajasSucursales.filter(item=>item.session!==null).length;
   const cajasCerradas=cajasSucursales.length-cajasAbiertas;
-  const alertasPorSucursal=current?.branch_alerts??[];
+  const alertasPorSucursal = [...(current?.branch_alerts ?? [])].sort((a, b) => b.cantidad - a.cantidad);
   const efectivoEsperadoCaja=current?.cash_expected??0;
   const timezone=current?.timezone??"America/Mexico_City";
   // A global summary must never decide readiness using another branch’s cash session.
@@ -174,60 +178,30 @@ const [ventaSeleccionada, setVentaSeleccionada] =
     );
 
   if (loading || cargandoAuth || cargandoSucursales || (branchId && !current && !error)) {
-    return (
-      <main className="min-h-screen bg-slate-50 px-6 py-12">
-        <div className="mx-auto max-w-6xl">
-          <p className="text-slate-500">
-            Cargando dashboard...
-          </p>
-        </div>
-      </main>
-    );
+    return <main className="mx-auto w-full max-w-7xl space-y-4 px-6 py-6">
+      <Skeleton label="Cargando la sucursal y la caja" layout="cards" count={2}/>
+      <Skeleton label="Cargando indicadores de hoy" layout="metrics" count={puedeAdministrar ? 4 : 3}/>
+      <Skeleton label="Cargando ventas e inventario"/>
+    </main>;
   }
 
   return (
-    <main className="min-h-screen bg-slate-50 px-6 py-8 md:py-10">
+    <main className="min-h-screen bg-background px-6 py-6 text-foreground">
       <div className="mx-auto max-w-6xl">
-
-        {/* ENCABEZADO */}
-
-        <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-semibold text-slate-900">Punto de venta</h1>
-            <p className="mt-1.5 text-sm text-slate-500">Abre tu caja, registra ventas y consulta la operación del día.</p>
-          </div>
-
-          <div className="flex min-w-0 flex-col items-start gap-3 lg:items-end">
+        <PageHeader title="Punto de venta" description={<>
+          {all && <strong className="mr-2 rounded-md bg-(--ui-info-bg) px-2 py-1 text-(--ui-info)">Vista global</strong>}
+          Sucursal activa · <strong>{sucursalActiva?.name ?? "Sin asignar"}</strong>
+        </>}>
+          <div className="flex min-w-0 flex-col items-start gap-1 md:items-end">
             {puedeAdministrar && (
-  <div role="group" aria-label="Vista de sucursales" className="flex max-w-full flex-wrap items-center gap-2 lg:justify-end">
-    <button
-      type="button"
-      aria-pressed={vistaDashboard === "all"}
-      onClick={() => setVistaDashboard("all")}
-      className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-        vistaDashboard === "all"
-          ? "bg-slate-900 text-white"
-          : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-      }`}
-    >
-      Todas las sucursales
-    </button>
-
-    <button
-      type="button"
-      aria-pressed={vistaDashboard === "branch"}
-      onClick={() => setVistaDashboard("branch")}
-      className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
-        vistaDashboard === "branch"
-          ? "bg-slate-900 text-white"
-          : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-      }`}
-    >
-      {sucursalActiva?.name ?? "Sucursal actual"}
-    </button>
-  </div>
-)}
-            <div className="flex items-center gap-2 text-sm text-slate-500">
+              <div role="group" aria-label="Vista de sucursales" className="flex max-w-full flex-wrap gap-2">
+                <Button tone="secondary" aria-pressed={all} onClick={() => setVistaDashboard("all")}>Todas las sucursales</Button>
+                <Button tone="secondary" className="min-w-0 wrap-anywhere" aria-pressed={!all} onClick={() => setVistaDashboard("branch")}>
+                  {sucursalActiva?.name ?? "Sucursal actual"}
+                </Button>
+              </div>
+            )}
+            <div className="flex items-center gap-2 text-sm text-(--ui-muted)">
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="5" width="18" height="16" rx="2"/>
                 <path d="M16 3v4M8 3v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>
@@ -235,48 +209,45 @@ const [ventaSeleccionada, setVentaSeleccionada] =
               <time>{current ? new Intl.DateTimeFormat("es-MX", { day: "numeric", month: "long", year:"numeric", timeZone:"UTC" }).format(new Date(current.day+"T12:00:00Z")) : "—"}</time>
             </div>
           </div>
-        </header>
+        </PageHeader>
 
-        {/* ERROR */}
+        {error && <div className="mt-4"><Notice tone="error">
+          No se pudo cargar el resumen. {error} <button className="ml-2 underline" onClick={()=>setDashboardRevision(v=>v+1)}>Reintentar</button>
+        </Notice></div>}
+        {!branchId && !error && <EmptyState title="Sin sucursal activa">Selecciona una sucursal para consultar la operación.</EmptyState>}
 
-        {error && (
-          <div className="mt-8 rounded-xl border border-red-200 bg-red-50 px-5 py-4 text-red-700">
-            {error} <button className="ml-2 underline" onClick={()=>setDashboardRevision(v=>v+1)}>Reintentar</button>
-          </div>
-        )}
-
-        {/* OPERACIÓN DE LA SUCURSAL ACTIVA */}
-        <section aria-label="Operación de la sucursal activa" className="mt-6">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-900">Empieza a vender</h2>
-            <span className="text-xs font-medium text-slate-500">{sucursalActiva?.name??"Sin sucursal activa"}</span>
-          </div>
+        <section aria-label="Operación de la sucursal activa" className="mt-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div className="flex min-w-0 flex-col justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" role="group" aria-label="Registrar una venta">
-              <div>
-                <p className="text-sm font-semibold text-slate-900">Registra una venta</p>
-                <p className="mt-1 text-sm text-slate-500">Agrega productos, cobra y emite un ticket.</p>
-              </div>
+            <div className="flex min-w-0 flex-col justify-center gap-2" role="group" aria-label="Registrar una venta">
               <Link href="/ventas" onClick={openQuickSale} aria-label="Nueva venta" data-cash-state={cashOpen?"open":cashClosed?"closed":"unknown"}
                 className="pos-new-sale pos-seller-cta">
                 <ActionIcon name="shopping-cart"/>
                 <span>Nueva venta</span>
               </Link>
-              {!cashOpen&&<p className="pos-sale-cash-note text-center text-xs text-slate-500">{cashClosed?"Abre la caja antes de cobrar.":"Consulta el estado de caja antes de cobrar."}</p>}
+              {!cashOpen&&<p className="pos-sale-cash-note text-center text-xs text-(--ui-muted)">{cashClosed?"Abre la caja antes de cobrar.":"Consulta el estado de caja antes de cobrar."}</p>}
             </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5" aria-label="Estado de caja de la sucursal activa" role="group">
-              <div className="flex items-start gap-3"><span className={`pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${cashOpen?"bg-green-50":"bg-slate-100"}`}><ActionIcon name="banknote"/></span><div className="min-w-0 flex-1"><p className="text-xs font-medium text-slate-500">Estado de caja</p><p className="mt-1 flex flex-wrap items-center gap-2 text-lg font-semibold text-slate-900"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${cashOpen?"bg-green-500":cashClosed?"bg-amber-500":"bg-slate-300"}`}/>{cashOpen?"Caja abierta":cashClosed?"Caja cerrada":"Estado no disponible"}</p></div></div>
-              <p className="mt-2 text-sm text-slate-500">{cashOpen?"Tu caja está lista para operar.":cashClosed?"Registra el fondo inicial para comenzar a cobrar.":"Consulta la caja antes de realizar un cobro."}</p>
-              {cashOpen&&!all&&activeCash&&<div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-slate-500"><span>Fondo: {formatoDinero(Number(activeCash.opening_amount))}</span><span>Ventas: {current?.cash_sales_count??0}</span><span>Efectivo esperado: <strong className="text-slate-900">{formatoDinero(efectivoEsperadoCaja)}</strong></span></div>}
-              <Link href="/caja" className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">{cashClosed?"Abrir caja":cashOpen?"Ver caja":"Consultar caja"}</Link>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--ui-border) bg-(--ui-surface) px-4 py-3" aria-label="Estado de caja de la sucursal activa" role="group">
+              <div className="min-w-0 wrap-anywhere">
+                <p className={`flex items-center gap-2 font-semibold ${cashOpen ? "text-(--ui-success)" : "text-(--ui-warning)"}`}>
+                  <ActionIcon name="banknote"/>{cashOpen ? "Caja abierta" : cashClosed ? "Caja cerrada" : "Estado no disponible"}
+                </p>
+                <p className="mt-1 text-sm text-(--ui-muted)">{sucursalActiva?.name ?? "Sin sucursal activa"}</p>
+              </div>
+              <Link href="/caja" className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 font-semibold hover:bg-(--ui-panel)">
+                {cashClosed ? "Abrir caja" : cashOpen ? "Ver caja" : "Consultar caja"}
+              </Link>
+              {cashOpen && !all && activeCash && <div className="flex w-full flex-wrap justify-between gap-2 text-xs text-(--ui-muted)">
+                <span>Fondo: {formatoDinero(Number(activeCash.opening_amount))}</span><span>Ventas: {current?.cash_sales_count ?? 0}</span>
+                <span>Efectivo esperado: <strong className="text-foreground">{formatoDinero(efectivoEsperadoCaja)}</strong></span>
+              </div>}
             </div>
           </div>
           <div aria-label="Acciones rápidas" className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Link href="/historial" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 transition hover:border-green-300 hover:bg-slate-50">
-              <span className="pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-50"><ActionIcon name="receipt"/></span><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-slate-900">Historial de ventas</strong><small className="block text-xs text-slate-500">Tickets, devoluciones y conciliación</small></span><span aria-hidden="true" className="text-slate-400">›</span>
+            <Link href="/historial" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2 transition hover:border-green-300 hover:bg-slate-50">
+              <span className="pos-icon-box flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-green-50"><ActionIcon name="receipt"/></span><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-slate-900">Historial de ventas</strong><small className="hidden text-xs text-(--ui-muted) md:block">Tickets, devoluciones y conciliación</small></span><span aria-hidden="true" className="text-slate-400">›</span>
             </Link>
-            <Link href="/inventario" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 transition hover:border-green-300 hover:bg-slate-50">
-              <span className="pos-icon-box flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-green-50"><ActionIcon name="package"/></span><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-slate-900">{puedeAdministrar?"Agregar existencias":"Consultar inventario"}</strong><small className="block text-xs text-slate-500">Productos y disponibilidad</small></span><span aria-hidden="true" className="text-slate-400">›</span>
+            <Link href="/inventario" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2 transition hover:border-green-300 hover:bg-slate-50">
+              <span className="pos-icon-box flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-green-50"><ActionIcon name="package"/></span><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-slate-900">{puedeAdministrar?"Agregar existencias":"Consultar inventario"}</strong><small className="hidden text-xs text-(--ui-muted) md:block">Productos y disponibilidad</small></span><span aria-hidden="true" className="text-slate-400">›</span>
             </Link>
           </div>
         </section>
@@ -284,185 +255,61 @@ const [ventaSeleccionada, setVentaSeleccionada] =
         {/* MÉTRICAS FINANCIERAS */}
         <section aria-label="Indicadores financieros de hoy" className="mt-6">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-slate-900">Resumen de hoy</h2>
-            {puedeAdministrar&&<Link href="/reportes" className="text-sm font-semibold text-green-700 hover:underline">Ver reportes completos</Link>}
+            <h2 className="text-base font-semibold text-slate-900">{all ? "Hoy en todas las sucursales" : "Resumen de hoy"}</h2>
+            {puedeAdministrar && canAccessModule("reports") && <Link href="/reportes" className="text-sm font-semibold text-green-700 hover:underline">Ver reportes completos</Link>}
           </div>
           <div className={`pos-metrics grid grid-cols-2 gap-3 ${puedeAdministrar?"lg:grid-cols-4":"lg:grid-cols-3"}`}>
             <FinancialMetric label="Ventas netas" value={current?.net_sales} money emphasis/>
             {puedeAdministrar&&<FinancialMetric label="Utilidad bruta" value={current?.gross_profit} money emphasis/>}
-            <FinancialMetric label="Ventas de hoy" value={current?.sales_count}/>
+            <FinancialMetric label="Transacciones" value={current?.sales_count}/>
             <FinancialMetric label="Ticket promedio" value={current?.average_ticket} money/>
           </div>
         </section>
 
-        {/* ESTADO GLOBAL E INVENTARIO */}
-        <div className={`mt-6 grid gap-6 ${all?"lg:grid-cols-2":""}`}>
-          {all&&<div className="rounded-2xl border border-slate-200 bg-white p-6">
-    <div>
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm text-slate-500">
-            Estado de cajas
-          </p>
-
-          <p className="mt-3 text-2xl font-semibold text-slate-900">
-            {current ? cajasAbiertas : "—"}{" "}
-            {cajasAbiertas === 1 ? "abierta" : "abiertas"}
-            {" · "}
-            {current ? cajasCerradas : "—"}{" "}
-            {cajasCerradas === 1 ? "cerrada" : "cerradas"}
-          </p>
-        </div>
-
-        <Link
-          href="/historial-cajas"
-          className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-        >
-          Ver historial
-        </Link>
-      </div>
-
-      <div className="mt-5 divide-y">
-        {cajasSucursales.map((sucursal) => {
-          const abierta = Boolean(sucursal.session);
-
-          return (
-            <div
-              key={sucursal.branch_id}
-              className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  className={`h-3 w-3 rounded-full ${
-                    abierta
-                      ? "bg-green-500"
-                      : "bg-slate-300"
-                  }`}
-                />
-
-                <span className="font-medium text-slate-700">
-                  {sucursal.name}
-                </span>
-              </div>
-
-              <span
-                className={`text-sm font-semibold ${
-                  abierta
-                    ? "text-green-600"
-                    : "text-slate-500"
-                }`}
-              >
-                {abierta ? "Abierta" : "Cerrada"}
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-          </div>}
-          {/* STOCK BAJO */}
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-6">
-
-            <div className="flex items-start justify-between gap-4">
-
-<div>
-  <p className="text-sm text-slate-500">
-    {vistaDashboard === "all"
-      ? "Alertas de inventario"
-      : "Productos con stock bajo"}
-  </p>
-
-  <p
-    className={`mt-2 text-3xl font-semibold ${
-      (current?.low_stock_count ?? 0) > 0
-        ? "text-red-600"
-        : "text-green-600"
-    }`}
-  >
-    {current?.low_stock_count ?? "—"}
-  </p>
-
-  {vistaDashboard === "all" ? (
-    <div className="mt-3 space-y-1">
-      {alertasPorSucursal.map((sucursal) => (
-        <div
-          key={sucursal.id}
-          className="flex items-center justify-between gap-6 text-sm"
-        >
-          <span className="text-slate-500">
-            {sucursal.name}
-          </span>
-
-          <span
-            className={
-              sucursal.cantidad > 0
-                ? "font-semibold text-red-600"
-                : "font-semibold text-green-600"
-            }
-          >
-            {sucursal.cantidad}
-          </span>
-        </div>
-      ))}
-    </div>
-  ) : (
-    <p className="mt-1 text-sm text-slate-400">
-      de {current?.inventory_count ?? "—"} productos
-    </p>
-  )}
-</div>
-
-              <Link
-                href="/inventario"
-                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
-              >
-                Ver inventario
-              </Link>
-
-            </div>
-
+        {all && current && <section className="mt-4 rounded-xl border border-(--ui-border) bg-(--ui-surface) p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2>Cajas por sucursal</h2>
+            <span>{cajasAbiertas} abiertas · {cajasCerradas} cerradas</span>
+            <Link href="/historial-cajas" className="py-2 font-semibold text-(--ui-success) hover:underline">Ver historial</Link>
           </div>
-        </div>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {cajasSucursales.map(({branch_id, name, session}) => <li key={branch_id} className="flex justify-between gap-2 rounded-lg bg-(--ui-panel) p-3">
+              <span className="wrap-anywhere">{name}</span><strong className={session ? "text-(--ui-success)" : "text-(--ui-muted)"}>{session ? "Abierta" : "Cerrada"}</strong>
+            </li>)}
+          </ul>
+        </section>}
 
-        {/* PARTE INFERIOR */}
-
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-
+        <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
           {/* ÚLTIMAS VENTAS */}
 
           <section aria-label="Últimas ventas" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
-            <div className="border-b border-slate-200 px-6 py-5">
+            <div className="border-b border-slate-200 px-5 py-4">
               <h2 className="font-bold text-slate-900">
                 Últimas ventas
               </h2>
 
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-1 text-sm text-(--ui-muted)">
                 {all?"Las cinco más recientes de tus sucursales, de hoy.":"Las cinco ventas más recientes de hoy."}
               </p>
             </div>
 
-            {!current ? <p className="p-6 text-slate-500">Resumen no disponible.</p> : ventas.length === 0 ? (
-              <div className="px-6 py-12 text-center">
-                <p className="text-slate-500">
-                  Aún no hay ventas hoy.
-                </p>
-              </div>
+            {!current ? <p className="p-6 text-(--ui-muted)">Resumen no disponible.</p> : ventas.length === 0 ? (
+              <EmptyState title="Aún no hay ventas hoy.">Aquí aparecerán los últimos tickets.</EmptyState>
             ) : (
               ventas.map((venta) => (
   <button
     key={venta.id}
     type="button"
     onClick={() => void abrirVenta(venta)}
-    className="flex w-full items-center justify-between gap-3 border-b border-slate-200 px-6 py-4 text-left transition hover:bg-slate-50 last:border-b-0"
+    className="flex w-full items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 text-left wrap-anywhere transition hover:bg-slate-50 last:border-b-0"
   >
                   <div>
                     <p className="font-semibold text-slate-900">
                       {venta.number}
                     </p>
 
-                    <p className="mt-1 text-sm text-slate-500">
+                    <p className="mt-1 text-sm text-(--ui-muted)">
                       {formatoHora(
                         venta.created_at
                       )}
@@ -477,7 +324,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
     )}
   </p>
 
-  <p className="mt-1 text-xs font-medium text-green-600">
+  <p className="mt-1 text-xs font-medium text-(--ui-success)">
     Ver detalle
   </p>
 </div>
@@ -487,66 +334,35 @@ const [ventaSeleccionada, setVentaSeleccionada] =
 
           </section>
 
-          {/* ALERTAS DE INVENTARIO */}
-
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-
-            <div className="border-b border-slate-200 px-6 py-5">
-              <h2 className="font-bold text-slate-900">
-                Inventario
-              </h2>
-
-              <p className="mt-1 text-sm text-slate-500">
-                Productos que requieren atención.
-              </p>
-            </div>
-
-            {!current ? <p className="p-6 text-slate-500">Resumen no disponible.</p> : productosStockBajo.length === 0 ? (
-              <div className="px-6 py-12 text-center">
-                <p className="font-medium text-green-600">
-                  {current.inventory_count===0?"Aún no hay productos":"Inventario saludable"}
-                </p>
-
-                <p className="mt-1 text-sm text-slate-400">
-                  {current.inventory_count===0?"Agrega productos para empezar a vender.":"No hay productos con stock bajo."}
-                </p>
+          <section aria-label="Alertas de inventario" className="min-w-0 overflow-hidden rounded-xl border border-(--ui-border) bg-(--ui-surface)">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-(--ui-border) px-5 py-4">
+              <div>
+                <h2>Inventario</h2>
+                <p className="mt-1 text-sm text-(--ui-muted)">{current ? `${current.low_stock_count} por reponer de ${current.inventory_count} productos` : "Resumen no disponible."}</p>
               </div>
-            ) : (
-              productosStockBajo
-                .slice(0, 5)
-                .map((producto) => (
-                  <div
-                    key={producto.branch_id+":"+producto.id}
-                    className="flex items-center justify-between border-b border-slate-200 px-6 py-4 last:border-b-0"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-900">
-                        {producto.name}
-                      </p>
-
-                      <p className="mt-1 text-xs text-slate-400">
-                        Mínimo:{" "}
-                        {producto.minimum_stock}
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="font-bold text-red-600">
-                        {producto.stock}
-                      </p>
-
-                      <p className="text-xs text-slate-400">
-                        unidades
-                      </p>
-                    </div>
-                  </div>
-                ))
-            )}
-
-          </div>
-
+              <Link href="/inventario" className="inline-flex min-h-11 items-center font-semibold text-(--ui-success) hover:underline">Ver inventario</Link>
+            </div>
+            {all && alertasPorSucursal.length > 0 && <ul className="bg-(--ui-panel) px-5 py-2">
+              {alertasPorSucursal.map(sucursal => <li key={sucursal.id} className="flex justify-between gap-2 py-1">
+                <span className="wrap-anywhere">{sucursal.name}</span>
+                <strong className={sucursal.cantidad ? "text-(--ui-warning)" : "text-(--ui-success)"}>{sucursal.cantidad}</strong>
+              </li>)}
+            </ul>}
+            {current && (productosStockBajo.length === 0 ? (
+              <EmptyState title={current.inventory_count === 0 ? "Aún no hay productos" : current.low_stock_count ? "Consulta los productos por reponer en inventario" : "Inventario saludable"}>
+                {current.inventory_count === 0 ? "Agrega productos para empezar a vender." : !current.low_stock_count && "No hay productos con stock bajo."}
+              </EmptyState>
+            ) : <ul>{productosStockBajo.slice(0,5).map(producto => (
+              <li key={producto.branch_id+":"+producto.id} className="flex items-center justify-between gap-3 border-b border-(--ui-border) px-5 py-3 last:border-0">
+                <div className="min-w-0 wrap-anywhere">
+                  <p className="font-semibold">{producto.name}</p>
+                  <p className="text-sm text-(--ui-muted)">{all && branchNames.get(producto.branch_id)} {all && "· "}Mínimo: {producto.minimum_stock}</p>
                 </div>
-
+                <strong className={producto.stock <= 0 ? "text-(--ui-error)" : "text-(--ui-warning)"}>{producto.stock === 0 ? "Agotado" : `Stock: ${producto.stock}`}</strong>
+              </li>
+            ))}</ul>)}
+          </section>
+        </div>
       </div>
 
       {detailLoading && <p role="status" className="fixed bottom-4 right-4 rounded-xl bg-white p-4 shadow">Cargando detalle…</p>}
