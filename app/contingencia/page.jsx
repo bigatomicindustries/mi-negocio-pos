@@ -27,7 +27,9 @@ function Terminal({scope}){
  const branch=scope.branchId;
  const delay=useRef(3000);
  const [persistent,setPersistent]=useState(null);
- const enabled=environment==="dev"||process.env.NEXT_PUBLIC_OFFLINE_JOURNAL==="1";
+ const [pilot,setPilot]=useState(false);
+ const feature=environment==="dev"||process.env.NEXT_PUBLIC_OFFLINE_JOURNAL==="1";
+ const enabled=feature&&pilot;
  function check(state){
    if(!mounted.current||!["userId","businessId","branchId","environment"].every(k=>scope[k]===state.scope[k]))throw Error("La terminal corresponde a otro usuario o sucursal.");
  }
@@ -41,6 +43,10 @@ function Terminal({scope}){
    setPersistent(await navigator.storage?.persisted?.().catch(()=>false)??false);
    setExists(await hasVault());
    setRemote(await rpc("status",null));
+   if(feature){
+     const {data,error}=await supabase.rpc("offline_pilot_enabled",{p_branch:branch});
+     if(mounted.current)setPilot(!error&&data===true);
+   }
  }
  function lock(){vault.current=null;setLocal(null);setAuto(false);setPass("")}
  useEffect(()=>{
@@ -49,6 +55,20 @@ function Terminal({scope}){
    return()=>{mounted.current=false;vault.current=null};
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[]);
+ useEffect(()=>{
+   if(!local)return;
+   let timer;
+   const expire=()=>{
+     if(working.current){timer=setTimeout(expire,1000);return}
+     lock();
+   };
+   const reset=()=>{clearTimeout(timer);timer=setTimeout(expire,300000)};
+   reset();
+   window.addEventListener("keydown",reset);
+   window.addEventListener("pointerdown",reset);
+   return()=>{clearTimeout(timer);window.removeEventListener("keydown",reset);window.removeEventListener("pointerdown",reset)};
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[!!local]);
  async function run(fn){
    if(working.current)return;
    working.current=true;setBusy(true);setMessage("");
@@ -76,7 +96,8 @@ function Terminal({scope}){
    if(!cash)throw Error("Abre la caja de esta sucursal antes de continuar.");
    if(localStorage.getItem("pos:web-sale:v1:"+scope.businessId+":"+scope.userId+":"+branch))throw Error("Recupera el cobro pendiente del POS.");
    if(!confirm("Se reservarán hasta "+cap+" piezas de cada producto elegible. La caja no podrá cerrarse hasta finalizar la terminal. ¿Continuar?"))return;
-   if(!enabled)throw Error("Nuevas autorizaciones deshabilitadas.");
+   if(!enabled||requireData(await supabase.rpc("offline_pilot_enabled",{p_branch:branch}))!==true)
+     throw Error("La sucursal no tiene autorización para iniciar el piloto.");
    if(!await navigator.storage?.persist?.()||!await navigator.storage.persisted())
      throw Error("El navegador no concedió almacenamiento persistente. Instala la aplicación y reintenta.");
    // Do not let an old cached terminal create tickets without v2 sequences.
@@ -199,7 +220,7 @@ function Terminal({scope}){
  <label className="block"><input type="checkbox" checked={auto} disabled={busy} onChange={e=>{const value=e.target.checked;run(async h=>{await save(h,{...h.state,autoSync:value});setAuto(value)})}}/> Conciliar automáticamente con esta página abierta y desbloqueada</label></>}
  {local.sales.map(s=><div key={s.id} className="border-t pt-3"><b>{money(s.total)} · {s.status==="synced"?"Folio "+(s.serverNumber||s.serverId):s.status==="refunded"?"Cancelada · verificar devolución":s.status==="review"?"Requiere revisión":s.status==="sending"?"Enviando":"Pendiente"}</b>
  <p className="break-all text-sm">{when(s.createdAt)} · {s.id}</p><p>{s.lines.map(l=>l.quantity+" × "+l.name).join(", ")}</p>
- {queue.includes(s)&&<button className={button} disabled={busy} onClick={()=>{if(confirm("¿Cancelar definitivamente esta venta pendiente de "+money(s.total)+"? Devuelve el efectivo únicamente tras confirmar la cancelación en el servidor."))run(h=>sync(h,s.id))}}>Cancelar venta pendiente</button>}</div>)}</section>}
+ {(local.protocol===2?queue[0]===s:queue.includes(s))&&<button className={button} disabled={busy} onClick={()=>{if(confirm("¿Cancelar definitivamente esta venta pendiente de "+money(s.total)+"? Devuelve el efectivo únicamente tras confirmar la cancelación en el servidor."))run(h=>sync(h,s.id))}}>Cancelar venta pendiente</button>}</div>)}</section>}
  {remote?.active&&(!active||local?.restored)&&Date.parse(remote.expires)<Date.now()&&<details className={panel}><summary>Recuperación por pérdida de equipo</summary><p>Solo si no hay forma de recuperar la terminal. Revisa antes los respaldos y el efectivo. Las operaciones locales sin conciliar ya no podrán sincronizarse.</p>
  <button className={button} disabled={busy} onClick={()=>run(async()=>{if(prompt("Escribe LIBERAR para invalidar la terminal vencida")==="LIBERAR"){await rpc("emergency",null,{expires:remote.expires});setMessage("Reserva vencida liberada. Verifica caja e inventario.");}})}>Liberar reserva vencida</button></details>}
  </main>;

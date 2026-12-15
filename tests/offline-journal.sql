@@ -26,6 +26,18 @@ begin
  reset role;
  select id into strict c from public.cash_sessions where branch_id=br and status='open';
  update pos_internal.offline_policy set allow_v2=true;
+ set local role authenticated;
+ assert not public.offline_pilot_enabled(br);
+ begin
+   perform public.offline_pos_v1(br,'open',l,jsonb_build_object('cash',c,'protocol',2,'limit',3));
+   raise exception 'pilot not enforced' using errcode='XX000';
+ exception when raise_exception then assert sqlerrm like 'Sucursal no autorizada%'; end;
+ reset role;
+ assert not exists(select from pos_internal.offline_stock where session_id=l);
+ assert not exists(select from pos_internal.offline_sessions where id=l);
+ insert into pos_internal.offline_pilots values(b,br,now()+interval '24 hours');
+ assert public.offline_pilot_enabled(br);
+ assert not public.offline_pilot_enabled(other_br);
  args:=jsonb_build_object('cash',c,'limit',3,'protocol',2);
  set local role authenticated;
  assert public.offline_pos_v1(br,'abandon',op2)->>'abandoned'='true';
@@ -38,6 +50,8 @@ begin
  reset role;
  insert into public.product_price_versions(business_id,product_id,version,sale_price,valid_from) values(b,p,1,15,statement_timestamp()-interval '1 hour');
  update public.products set sale_price=18 where id=p;
+ update pos_internal.offline_pilots set valid_until=now()-interval '1 second' where branch_id=br;
+ assert not public.offline_pilot_enabled(br);
  update pos_internal.offline_policy set allow_open=false;
  set local role authenticated;
  data:=jsonb_build_object('id',op,'sequence',1,'createdAt',clock_timestamp(),'lines',jsonb_build_array(jsonb_build_object('product_id',p,'unitPrice',1500,'quantity',1)),'total',1500,'paid',2000);

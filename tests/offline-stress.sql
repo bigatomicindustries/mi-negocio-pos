@@ -26,6 +26,9 @@ begin
  reset role;
  select id into strict c from public.cash_sessions where branch_id=br and status='open';
  update pos_internal.offline_policy set allow_v2=true;
+ insert into pos_internal.offline_pilots values(b,br,now()+interval '24 hours');
+ assert public.offline_pilot_enabled(br);
+ assert not public.offline_pilot_enabled(other_br);
  for i in 1..10 loop
    p:=gen_random_uuid();
    insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(p,b,'QA '||i,5,15,'piece');
