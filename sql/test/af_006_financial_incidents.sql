@@ -1,0 +1,70 @@
+-- Synthetic fixtures only, rolled back even on success.
+begin;
+set local statement_timeout='40s';
+set local plpgsql.check_asserts=on;
+do $qa$
+declare
+ b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); other_br uuid:=gen_random_uuid();
+ u uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); foreign_user uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
+ op uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); args jsonb; args2 jsonb; result jsonb; replay jsonb; list jsonb; original uuid; newer uuid; snapshot jsonb;
+begin
+ select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
+ insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(cashier,cashier::text||'@example.test','authenticated','authenticated',now()),(foreign_user,foreign_user::text||'@example.test','authenticated','authenticated',now());
+ insert into public.businesses(id,name,slug) values(b,'QA recovery',b::text),(other_b,'QA foreign',other_b::text);
+ insert into public.subscriptions(business_id,plan_id,status,current_period_ends_at) values(b,plan,'active',now()+interval '30 days'),(other_b,plan,'active',now()+interval '30 days');
+ insert into public.profiles(id,full_name,role,business_id) values(u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b),(foreign_user,'QA foreign','admin',other_b);
+ insert into public.branches(id,business_id,name,is_main) values(br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
+ insert into public.profile_branches(profile_id,branch_id,business_id) values(u,br,b),(cashier,br,b),(foreign_user,other_br,other_b);
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(p,b,'QA product',5,15,'piece');
+ insert into public.branch_inventory(business_id,branch_id,product_id,stock) values(b,br,p,10) on conflict(branch_id,product_id) do update set stock=10;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ set local role authenticated;
+ original:=(public.open_cash_session(100,br)).id;
+ args:=jsonb_build_object('p_client_operation_id',op,'p_items',jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1)),'p_paid_amount',20,'p_payment_method','cash','p_branch_id',br,'p_expected_total',15,'p_manual_kind',null,'p_manual_value',null);
+ args:=jsonb_set(args,'{p_payment_method}','"card"');
+ args:=jsonb_set(args,'{p_paid_amount}','15');
+ -- Transfer may require enabled settings; preparation deliberately records only an intention.
+ assert public.prepare_recoverable_web_sale(args)->>'status'='pending';
+ perform public.close_cash_session(original,100);
+ reset role;
+ select to_jsonb(c) into snapshot from public.cash_sessions c where id=original;
+ set local role authenticated;
+ newer:=(public.open_cash_session(100,br)).id;
+ list:=public.list_financial_incidents(br,'open',0);
+ assert (list->>'total')::int=1,list::text;
+ assert (list->>'amount')::numeric=15 and list->'rows'->0->>'cash_session_id'=original::text;
+ assert list->'rows'->0->'allowed_resolutions' ? 'refunded';
+ -- Direct confirmation and historical RPC cannot create a sale in the new shift.
+ begin perform public.confirm_recoverable_web_sale(br,op);raise exception 'late owner confirmation accepted' using errcode='XX000';exception when insufficient_privilege then null;end;
+ begin perform public.create_pos_sale_with_promotions(args->'p_items',15,'card',br,15,null,null,op);raise exception 'late legacy confirmation accepted' using errcode='XX000';exception when insufficient_privilege then null;end;
+ begin perform public.update_financial_incident(br,op,0,'recorded',null,'Resultado inválido','Evidencia de prueba');raise exception 'invalid resolution' using errcode='XX000';exception when insufficient_privilege then null;end;
+ begin perform public.update_financial_incident(br,op,0,'assign',cashier,'Asignación de prueba','Evidencia de prueba');raise exception 'cashier assigned' using errcode='XX000';exception when insufficient_privilege then null;end;
+ result:=public.update_financial_incident(br,op,0,'assign',u,'Asignación de prueba','Evidencia de prueba');
+ assert result->>'status'='review' and (result->>'revision')::int=1;
+ begin perform public.update_financial_incident(br,op,0,'note',null,'Nota desactualizada','Evidencia de prueba');raise exception 'stale revision accepted' using errcode='XX000';exception when serialization_failure then null;end;
+ perform public.update_financial_incident(br,op,1,'note',null,'Revisión del abono','Evidencia de prueba');
+ perform set_config('request.jwt.claim.sub',cashier::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+ begin perform public.list_financial_incidents(br);raise exception 'cashier could list' using errcode='XX000';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',foreign_user::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',foreign_user,'role','authenticated')::text,true);
+ begin perform public.update_financial_incident(br,op,2,'refunded',null,'Devolución externa','Evidencia de prueba');raise exception 'foreign resolution' using errcode='XX000';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ assert public.update_financial_incident(br,op,2,'refunded',null,'Devolución externa','Comprobante externo verificado')->>'status'='resolved';
+ assert (public.list_financial_incidents(br,'open',0)->>'total')::int=0;
+ assert (public.list_financial_incidents(br,'resolved',0)->>'total')::int=1;
+ assert jsonb_array_length(public.get_financial_incident_events(br,op))=3;
+ assert public.confirm_recoverable_web_sale(br,op)->>'status'='rejected';
+ reset role;
+ assert (select to_jsonb(c) from public.cash_sessions c where id=original)=snapshot;
+ assert not exists(select 1 from public.sales where business_id=b);
+ assert not exists(select 1 from public.cash_movements where cash_session_id in(original,newer));
+ assert (select stock from public.branch_inventory where branch_id=br and product_id=p)=10;
+ assert not has_table_privilege('authenticated','pos_internal.financial_incident_events','insert');
+end $qa$;
+select 'PASS AF-006: closed shift, assignment, revision, audited refund, permissions and unchanged cash/inventory' result;
+rollback;
