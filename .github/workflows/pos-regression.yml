@@ -52,6 +52,8 @@ jobs:
           sed '/^\\\\restrict /d; /^\\\\unrestrict /d' sql/dev/schema_full_dev.sql | psql -X -v ON_ERROR_STOP=1
           psql -X -v ON_ERROR_STOP=1 -c "GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role; INSERT INTO public.plans(name,slug,max_users,max_products,max_branches) VALUES ('QA plan','business',10,100,3);"
           psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_legacy_snapshot_compat.sql
+          # Mirror the live SELECT grants for the invoker quote RPC in this disposable DB.
+          psql -X -v ON_ERROR_STOP=1 -c "GRANT SELECT ON public.products, public.branch_inventory, public.pos_promotions TO authenticated;"
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208152300_web_sale_idempotency.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208215429_web_sale_ticket_snapshot.sql
           psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261208221330_fix_purchase_movement_references.sql
