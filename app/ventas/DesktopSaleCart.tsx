@@ -31,10 +31,10 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
 
                 {cart.length > 0 && (
                   <div className="flex flex-wrap items-center gap-x-3">
-                    <button type="button" aria-label="Poner venta en espera" onClick={parkDraft} disabled={parkDisabled}
-                      className="min-h-11 text-sm font-medium text-(--ui-success) hover:underline focus-visible:outline-2 disabled:opacity-40">
-                      Poner en espera
-                    </button>
+                    <Button tone="secondary" aria-label="Poner venta en espera" title="Poner venta en espera" onClick={parkDraft} disabled={parkDisabled}
+                      className="size-11 shrink-0 p-0! focus-visible:outline-2">
+                      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                    </Button>
                     <button type="button" onClick={vaciarCarrito} className="min-h-11 text-sm font-medium text-(--ui-error)">
                       Vaciar
                     </button>
@@ -176,9 +176,6 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
   Cobrar {invalidQuantity?"—":formatoDinero(total)}
 </Button>
 
-<p className="mt-3 text-center text-xs text-slate-400">
-  La venta se registrará y actualizará el inventario
-</p>
                   </div>
                 </>
               )}
