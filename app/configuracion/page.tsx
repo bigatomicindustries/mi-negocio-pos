@@ -46,7 +46,7 @@ function ThemeCard() {
 }
 
 export default function ConfiguracionPage() {
-  const { negocio, cargando, canAccessModule } = useAuth();
+  const { negocio, perfil, puedeOperar, cargando, canAccessModule } = useAuth();
   const [paymentsOpen,setPaymentsOpen] = useState(false);
   const [receiptOpen,setReceiptOpen] = useState(false);
   const [paymentNotice,setPaymentNotice] = useState("");
@@ -67,6 +67,7 @@ export default function ConfiguracionPage() {
         <div className={settingsGrid}>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={() => {setPaymentNotice("");setPaymentsOpen(true);}}><CardBody icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/></button>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={()=>{setPaymentNotice("");setReceiptOpen(true);}}><CardBody icon="receipt" title="Tickets de venta" description="Personaliza la información y el formato de impresión de tus tickets."/></button>
+          {perfil?.role==="admin" && puedeOperar && <SettingsCard href="/contingencia" icon="device" title="Mi Negocio Offline" description="Prepara la operación sin conexión y concilia las ventas pendientes."/>}
           {canAccessModule("integrations") && <SettingsCard href="/integraciones" icon="point" title="Mercado Pago Point" description="Conecta tu cuenta y vincula terminales de cobro por sucursal."/>}
         </div>
       </section>
