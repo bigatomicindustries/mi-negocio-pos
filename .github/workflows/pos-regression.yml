@@ -91,6 +91,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214223200_af_005_verified_point_exemption.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214224000_af_006_financial_incidents.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215030000_pos_audit_integrity_13.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215224404_af_02_authorized_zero_sale.sql
       - name: Real SQL integration tests (final migrated schema)
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_mobile_compatibility.sql
@@ -114,6 +115,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f sql/dev/test_purchase_cancellation.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/purchase_kg.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/web_sale_recovery.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/af_02_authorized_zero_sale.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_audit_operational_integrity.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_web_manual_movement_idempotency.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/pos_recovery_audit.sql

@@ -91,10 +91,12 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
       </div>
     </div>
   );
+  const freeSale=quoteReady&&total===0;
   const busy=procesandoCobro||linkBusy;
-  const confirmDisabled=invalidQuantity||manualBlocked||cardManualBlocked||!pendingReady||!!pendingSale||!quoteReady||busy||
+  const confirmDisabled=invalidQuantity||!pendingReady||!!pendingSale||!quoteReady||busy||
+    (freeSale ? !puedeAdministrar : manualBlocked||cardManualBlocked||
     (metodoPago==="point"&&!pointAvailable)||(metodoPago==="cash"&&(invalidCash||efectivoInsuficiente||efectivo<=0))||
-    (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed));
+    (metodoPago==="mixed"&&(!mixedParts||!mixedConfirmed)));
   const methodsUI=[{id:"cash",label:"Efectivo",icon:"banknote"},{id:"card",label:"Tarjeta",icon:"credit-card"},{id:"transfer",label:"Transferencia",icon:"landmark"}] as const;
   return (
     <>
@@ -106,16 +108,16 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
           {busy&&<div className="w-full"><Notice tone="info">{linkBusy?"Generando enlace de pago…":"Procesando el cobro. Espera la confirmación."}</Notice></div>}
         </div>}
         footer={<div className="flex flex-col gap-2">
-          {metodoPago==="payment_link" ? <div ref={setActionContainer}/> : <Button busy={procesandoCobro} disabled={confirmDisabled} className="min-h-12 w-full"
-            onClick={async()=>{await cobrarVenta(false,metodoPago==="mixed"?mixedParts??undefined:undefined,manualMeta(metodoPago,mixedParts,paymentMeta));}}>
-            {procesandoCobro?"Procesando cobro…":metodoPago==="cash"?"Confirmar cobro":metodoPago==="transfer"?`Confirmar transferencia ${formatoDinero(total)}`:metodoPago==="point"?`Enviar ${formatoDinero(total)} a Point`:`Confirmar pago ${formatoDinero(total)}`}
+          {!freeSale&&metodoPago==="payment_link" ? <div ref={setActionContainer}/> : <Button busy={procesandoCobro} disabled={confirmDisabled} className="min-h-12 w-full"
+            onClick={async()=>{await cobrarVenta(false,!freeSale&&metodoPago==="mixed"?mixedParts??undefined:undefined,freeSale?undefined:manualMeta(metodoPago,mixedParts,paymentMeta));}}>
+            {procesandoCobro?"Procesando venta…":freeSale?"Confirmar entrega sin cobro":metodoPago==="cash"?"Confirmar cobro":metodoPago==="transfer"?`Confirmar transferencia ${formatoDinero(total)}`:metodoPago==="point"?`Enviar ${formatoDinero(total)} a Point`:`Confirmar pago ${formatoDinero(total)}`}
           </Button>}
           <button type="button" onClick={cerrarCobro} disabled={busy} className="min-h-11 w-full rounded-lg text-sm font-semibold text-(--ui-muted) hover:bg-(--ui-panel) disabled:opacity-40">Cancelar</button>
         </div>}>
         {invalidQuantity&&<p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-red-700">Corrige las cantidades del carrito antes de cobrar.</p>}
         <fieldset disabled={busy||invalidQuantity} className="min-w-0 space-y-3">
           <legend className="sr-only">Método de pago</legend>
-          <div className="grid grid-cols-3 gap-2">
+          {freeSale?<Notice tone="info">{puedeAdministrar?"Cortesía: confirma la entrega sin recibir dinero. Se descontarán las existencias y se emitirá un ticket de $0.00.":"Solo un administrador o gerente puede confirmar una venta sin importe por cobrar."}</Notice>:<div className="grid grid-cols-3 gap-2">
             {methodsUI.map(m=>{
               const selected=m.id==="card"?cardSelected:metodoPago===m.id;
               return <button key={m.id} type="button" aria-pressed={selected}
@@ -125,12 +127,12 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
                 <span className="text-xl"><ActionIcon name={m.icon}/></span><span className="text-xs font-semibold sm:text-sm">{m.label}</span>
               </button>;
             })}
-          </div>
+          </div>}
           <div className="flex flex-wrap items-center justify-between gap-1">
-            <button type="button" aria-pressed={metodoPago==="mixed"} onClick={()=>setMetodoPago("mixed")}
+            {!freeSale&&<button type="button" aria-pressed={metodoPago==="mixed"} onClick={()=>setMetodoPago("mixed")}
               className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium hover:bg-(--ui-panel) ${metodoPago==="mixed"?"text-(--ui-success) bg-(--ui-success-bg)":"text-(--ui-muted)"}`}>
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20v-6m0 0 7-7m-7 7L5 7m0 0v5m0-5h5m9 0h-5m5 0v5"/></svg>Pago mixto
-            </button>
+            </button>}
             {puedeAdministrar&&<button type="button" aria-expanded={discountExpanded} onClick={()=>setDiscountOpen(v=>!v)}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-(--ui-muted) hover:bg-(--ui-panel)">
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 13l-7 7L3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></svg>
@@ -143,10 +145,10 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
               <select aria-label="Tipo de descuento manual" value={manualKind} onChange={e=>setManualKind(e.target.value as "percent"|"fixed")} className="min-w-0 rounded-lg border border-slate-200 bg-white p-2"><option value="percent">Porcentaje (%)</option><option value="fixed">Monto ($)</option></select>
               <input aria-label="Descuento manual" type="number" min="0" max={manualKind==="percent"?100:99999999} step="0.01" value={manualValue} onChange={e=>setManualValue(e.target.value)} placeholder="0" className="min-w-0 rounded-lg border border-slate-200 p-2"/>
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-(--ui-muted)">Solo piezas; se protege el costo y se comparan promociones.</p>{manualValue&&<button type="button" onClick={()=>{setManualValue("");setDiscountOpen(false);}} className="min-h-11 text-xs font-medium text-(--ui-error)">Quitar descuento</button>}</div>
+            <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-(--ui-muted)">Solo piezas. Se protege el costo salvo cortesías autorizadas del 100 %.</p>{manualValue&&<button type="button" onClick={()=>{setManualValue("");setDiscountOpen(false);}} className="min-h-11 text-xs font-medium text-(--ui-error)">Quitar descuento</button>}</div>
           </section>}
-          {cardLoading&&<p role="status" className="text-xs text-(--ui-muted)">Consultando opciones de tarjeta…</p>}
-          {cardSelected&&<section className="space-y-2">
+          {!freeSale&&cardLoading&&<p role="status" className="text-xs text-(--ui-muted)">Consultando opciones de tarjeta…</p>}
+          {!freeSale&&cardSelected&&<section className="space-y-2">
             {cardIntegrated&&<><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">Mercado Pago</p><span className="text-xs text-(--ui-success)">Disponible</span></div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {pointAvailable&&<Button tone="secondary" aria-pressed={metodoPago==="point"} onClick={()=>setMetodoPago("point")} className="min-w-0 text-left"><ActionIcon name="credit-card"/>Terminal Point</Button>}
@@ -163,7 +165,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
               {quoteReady&&pendingReady&&!procesandoCobro&&!pendingSale&&branchId==="eb45f107-9a13-4de0-8f5a-355e8d924c61"&&cart.length===1&&cart[0].id==="364d9d39-58e4-424c-94ca-7e50be441034"&&cart[0].quantity===1&&total===20&&discount===0&&<PointQaSale branch={branchId} product={cart[0].id}/>}
             </details>}
           </section>}
-          {metodoPago==="cash"&&<section className="space-y-2">
+          {!freeSale&&metodoPago==="cash"&&<section className="space-y-2">
             <label htmlFor="pos-cash-amount" className="block text-sm font-medium">Efectivo recibido</label>
             <input type="text" inputMode="decimal" autoFocus id="pos-cash-amount" value={efectivoRecibido} onChange={e=>setEfectivoRecibido(e.target.value)} placeholder="0.00" className="w-full rounded-xl border border-slate-200 px-3 py-2 text-2xl font-bold outline-none focus:border-green-500"/>
             {invalidCash&&<p role="alert" className="text-sm text-(--ui-error)">Ingresa un importe válido con hasta dos decimales.</p>}
@@ -176,13 +178,13 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
               <strong className={`text-xl ${efectivoInsuficiente&&efectivoRecibido?"text-(--ui-error)":"text-(--ui-success)"}`}>{invalidCash?"—":formatoDinero(efectivoInsuficiente?Math.max(0,total-efectivo):cambio)}</strong>
             </div></div>
           </section>}
-          {metodoPago==="mixed"&&<section className="space-y-2 rounded-lg border border-(--ui-border) p-3">
+          {!freeSale&&metodoPago==="mixed"&&<section className="space-y-2 rounded-lg border border-(--ui-border) p-3">
             <p className="text-sm text-(--ui-muted)">Divide el total entre dos o más métodos, sin cambio.</p>
             {paymentMethods.filter(m=>m!=="transfer"||paymentSettings?.transfer_enabled).map(m=><label key={m} className="flex items-center justify-between gap-3 text-sm">{paymentLabels[m]}<input aria-label={`Importe ${paymentLabels[m]}`} className="w-28 rounded-lg border p-2 text-right" inputMode="decimal" value={mixed[m]} placeholder="0.00" onChange={e=>{setMixed(v=>({...v,[m]:e.target.value}));setMixedConfirmed(false);}}/></label>)}
             {invalidMixed?<p role="alert" className="text-sm text-(--ui-error)">Usa un separador decimal y hasta dos decimales.</p>:<div className="flex flex-wrap justify-between gap-2 text-sm"><span>Asignado: {formatoDinero(mixedSum)}</span><strong>{mixedSum<=total?"Falta":"Excedente"}: {formatoDinero(Math.abs(total-mixedSum))}</strong></div>}
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={mixedConfirmed} disabled={!mixedParts} onChange={e=>setMixedConfirmed(e.target.checked)}/>Confirmo que recibí todos los importes indicados.</label>
           </section>}
-          {metodoPago==="transfer"&&<section className="space-y-2">
+          {!freeSale&&metodoPago==="transfer"&&<section className="space-y-2">
             <p className="text-sm text-(--ui-muted)">Confirma que recibiste la transferencia antes de registrar la venta.</p>
             <button type="button" aria-expanded={transferOpen} onClick={()=>setTransferOpen(v=>!v)} className="flex min-h-11 w-full items-center justify-between rounded-lg border border-(--ui-border) px-3 text-sm font-medium"><span>Enviar datos bancarios por WhatsApp</span><span aria-hidden="true">{transferOpen?"⌃":"⌄"}</span></button>
             {transferOpen&&<div className="space-y-2 rounded-lg border border-(--ui-border) p-3">
@@ -193,7 +195,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
               <p className="text-xs text-(--ui-muted)">Enviar los datos no registra la venta.</p>
             </div>}
           </section>}
-          {methods.length>0&&<section className="space-y-2">
+          {!freeSale&&methods.length>0&&<section className="space-y-2">
             {metodoPago==="card"&&<p className="text-sm text-(--ui-muted)">Confirma que recibiste el pago con tarjeta antes de continuar.</p>}
             {!policy&&<p role="status" className="text-sm">{policyError||"Consultando política de pagos…"} {policyError&&<button type="button" className="min-h-11 underline" onClick={()=>setPolicyRetry(n=>n+1)}>Reintentar</button>}</p>}
             {needsApproval&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Se requiere autorización de otro administrador o gerente para {formatoDinero(manualAmount)}. Solicítala y confirma después de su aprobación.</p>}
@@ -211,7 +213,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
           {cart.map(item=>{const line=quotedItem(item,quote);return line.changed?<p key={item.id} role="status" className="text-sm text-amber-800">{item.name} · Precio actualizado de {formatoDinero(item.sale_price)} a {formatoDinero(line.price)}.</p>:null;})}
           {!invalidQuantity&&<PromotionSummary manualInvalid={manualInvalid} quoteError={quoteError} onRetry={()=>setQuoteRetry(n=>n+1)} cartCount={cart.length} quoteReady={quoteReady} discount={discount} quote={quote} appliedManualKind={appliedManualKind} formatoDinero={formatoDinero}/>}
         </fieldset>
-        {metodoPago==="payment_link"&&linkAvailable&&<div className="mt-3"><CheckoutPanel actionContainer={actionContainer} draftId={draftId} assertDraftCurrent={assertDraftCurrent} onIntentSaved={onLinkIntent} branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={!invalidQuantity&&quoteReady&&!busy&&pendingReady&&!pendingSale&&linkAvailable} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/></div>}
+        {!freeSale&&metodoPago==="payment_link"&&linkAvailable&&<div className="mt-3"><CheckoutPanel actionContainer={actionContainer} draftId={draftId} assertDraftCurrent={assertDraftCurrent} onIntentSaved={onLinkIntent} branch={branchId} business={businessName} items={cart.map(item=>({product_id:item.id,quantity:item.quantity}))} concept={concept} total={total} kind={appliedManualKind} value={appliedManualValue} ready={!invalidQuantity&&quoteReady&&!busy&&pendingReady&&!pendingSale&&linkAvailable} admin={puedeAdministrar} onBusyChange={setLinkBusy} onCreated={id=>onLinkCreated(id,concept)}/></div>}
       </Modal>
     )}
     </>
