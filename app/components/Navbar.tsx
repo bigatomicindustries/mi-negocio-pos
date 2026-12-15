@@ -46,7 +46,7 @@ function Icon({ name }: { name: IconName }) {
 
 function isCurrent(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
-  if (href === "/configuracion") return ["/configuracion", "/sucursales", "/usuarios", "/dispositivos", "/plan"].some(route => pathname === route || pathname.startsWith(route + "/"));
+  if (href === "/configuracion") return ["/configuracion", "/sucursales", "/usuarios", "/dispositivos", "/plan", "/contingencia"].some(route => pathname === route || pathname.startsWith(route + "/"));
   return pathname === href || pathname.startsWith(href + "/");
 }
 
@@ -139,22 +139,23 @@ export default function Navbar() {
       { href: "/superadmin/contactos", name: "Contactos", icon: "badge" },
     ] },
   ] : [
-    { name: "General", items: [
+    { name: "Operación", items: [
+      { href: "/", name: "Inicio", icon: "home" },
       { href: "/ventas", name: "Nueva venta", icon: "cart" },
       { href: "/caja", name: "Caja", icon: "wallet" },
       { href: "/historial", name: "Historial de ventas", icon: "history" },
       { href: "/enlaces-de-pago", name: "Enlaces de pago", icon: "paymentLink" },
       { href: "/historial-cajas", name: "Historial de cajas", icon: "register" },
-      { href: "/reportes", name: "Reportes", icon: "report", visible: canAccessModule("reports") },
     ] },
-    { name: "Operación", items: [
+    { name: "Administración", items: [
+      { href: "/reportes", name: "Reportes", icon: "report", visible: canAccessModule("reports") },
       { href: "/inventario", name: "Inventario", icon: "box" },
       { href: "/transferencias", name: "Transferencias", icon: "arrows", visible: canAccessModule("transfers") },
       { href: "/compras", name: "Compras", icon: "truck", visible: canAccessModule("purchases") },
       { href: "/movimientos", name: "Movimientos", icon: "movement" },
       { href: "/promociones", name: "Promociones", icon: "tag", visible: canAccessModule("promotions") },
     ] },
-    { name: "Administración", items: [
+    { name: "Preferencias", items: [
       { href: "/configuracion", name: "Configuración", icon: "settings", visible: canAccessModule("settings") },
     ] },
   ];
@@ -182,7 +183,7 @@ export default function Navbar() {
       .pos-brand { display:flex; align-items:center; justify-content:center; text-align:center; gap:10px; min-width:0; flex:1; color:#22C55E; font-weight:800; font-size:15px; letter-spacing:.09em; text-transform:uppercase; }
       .pos-brand-mark { display:none; background:#123A25; border-radius:10px; color:var(--pos-success, #BBF7D0); width:38px; height:38px; align-items:center; justify-content:center; flex:none; letter-spacing:0; }
       .pos-brand .pos-side-text { overflow-wrap:anywhere; }
-      .pos-side-link { display:flex; align-items:center; gap:10px; min-height:40px; border-radius:9px; padding:9px 10px; color:var(--foreground-dark, #dbe5ef); font-weight:500; line-height:1.3; text-decoration:none; }
+      .pos-side-link { display:flex; align-items:center; gap:10px; min-height:44px; border-radius:9px; padding:8px 10px; color:var(--foreground-dark, #dbe5ef); font-weight:500; line-height:1.3; text-decoration:none; }
       .pos-side-link:hover,.pos-side-link:focus-visible { background:var(--pos-secondary, #243247); color:white; }
       .pos-side-link[aria-current="page"] { background:var(--pos-primary, #15803D); color:var(--pos-primary-text, white); font-weight:500; }
       .pos-platform { margin-bottom:10px; }
@@ -226,6 +227,7 @@ export default function Navbar() {
       .pos-desktop-toggle,.pos-mobile-only,.pos-mobile-more,.pos-mobile-group-toggle { display:none; }
       .pos-backdrop { display:none; }
       @media (min-width:1100px) {
+        .pos-expanded-branch-name { display:none !important; }
         body:has(#pos-sidebar) { padding-left:248px; }
         body:has(#pos-sidebar[data-collapsed="true"]) { padding-left:72px; }
         .pos-sidebar { z-index:45; cursor:pointer; }
@@ -265,7 +267,7 @@ export default function Navbar() {
         onClick={toggleSidebar}><Icon name="panel" /></button>
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
         aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={openMobile}><Icon name="menu" /></button>
-      {!inPlatform && <span className="pos-topbar-name" title={businessName}><span className="pos-business-name">{businessName}</span>{sucursalActiva && <><span className="hidden md:inline"> · {sucursalActiva.name}</span><span className="pos-mobile-branch-name">{sucursalActiva.name}</span></>}</span>}
+      {!inPlatform && <span className="pos-topbar-name" title={businessName}><span className="pos-business-name">{businessName}</span>{sucursalActiva && <><span className={`hidden md:inline ${canAccessModule("branchSelector") && sucursales.length > 1 && !collapsed ? "pos-expanded-branch-name" : ""}`}> · {sucursalActiva.name}</span><span className="pos-mobile-branch-name">{sucursalActiva.name}</span></>}</span>}
       {inPlatform && <span className="pos-topbar-name pos-mobile-only">Superadmin</span>}
       <nav className="pos-top-links" aria-label="Accesos principales">
         {inPlatform && <><Link href="/superadmin" className="pos-top-link pos-mobile-only" aria-current={pathname === "/superadmin" ? "page" : undefined} onClick={closeMobile}><Icon name="home"/><span>Inicio</span></Link><Link href="/superadmin/negocios" className="pos-top-link pos-mobile-only" aria-current={isCurrent(pathname, "/superadmin/negocios") ? "page" : undefined} onClick={closeMobile}><Icon name="store"/><span>Negocios</span></Link></>}
@@ -287,7 +289,7 @@ export default function Navbar() {
         <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); restoreMobileFocus(); }}><Icon name="close" /></button>
       </div>
       {esPlatformAdmin && !inPlatform && <div className="pos-platform">{navLink(platformItem)}</div>}
-      {!inPlatform && canAccessModule("branchSelector") && <><div className="pos-branch">
+      {!inPlatform && canAccessModule("branchSelector") && (sucursales.length > 1 || cargandoSucursales || !sucursalActiva) && <><div className="pos-branch">
         <span className="pos-branch-label">Sucursal actual</span>
         {cargandoSucursales ? <span className="pos-branch-name">Cargando…</span> : sucursalActiva && sucursales.length > 1 ?
           <select aria-label="Sucursal activa" value={sucursalActiva.id} onChange={event => cambiarSucursal(event.target.value)}>
