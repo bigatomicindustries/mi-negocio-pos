@@ -43,6 +43,12 @@ begin
    assert result->>'status'='synced' and result=public.offline_pos_v1(br,'sale',l,data);
  end loop;
  assert public.offline_pos_v1(br,'finish',l,jsonb_build_object('manifest',ids))->>'finished'='true';
+ result:=public.get_pos_cash_summary(c);
+ assert (result->>'cash_net')::numeric=15000;
+ assert (result->>'expected')::numeric=15100;
+ assert (result->>'net_income')::numeric=15000;
+ assert (result->>'net_cost')::numeric=5000;
+ assert (result->>'gross_profit')::numeric=10000;
  reset role;
  assert (select count(distinct client_operation_id)=1000 and count(*)=1000 and sum(total)=15000 and sum(paid_amount-change_due)=15000 from public.sales where cash_session_id=c);
  assert (select sum(stock)=10 from public.branch_inventory where branch_id=br);
