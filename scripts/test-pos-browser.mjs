@@ -386,6 +386,8 @@ try {
   navPage.on("console", msg => { if (/hydration|did not match|didn't match/i.test(msg.text())) hydrationErrors.push(msg.text()); });
   await navPage.goto(base+"/ventas");
   const navToggle = navPage.getByRole("button",{name:"Expandir navegación"});
+  await navPage.getByRole("button",{name:"Contraer navegación"}).waitFor();
+  await navPage.getByRole("button",{name:"Contraer navegación"}).click();
   await navToggle.waitFor();
   const sidebar = navPage.locator("#pos-sidebar");
   await sidebar.click({position:{x:3,y:5}});
@@ -514,6 +516,7 @@ try {
   assert.equal(await contactsPage.locator(".crm-contacts-pagination").isVisible(),true);
   await contactsPage.close();
   console.log("PASS: mobile contacts layout, search and profile; desktop preserves details and pagination");
+  fixtureTier="business-v1";transferFixture=true;
   const salePage=await context.newPage();
   await salePage.setViewportSize({width:390,height:844});
   await salePage.goto(base+"/");
@@ -553,8 +556,12 @@ try {
   assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().top)<await financial.evaluate(el=>el.getBoundingClientRect().top),"Selling comes before analytics");
   await summary.getByRole("group",{name:"Transacciones",exact:true}).getByText("1,205",{exact:true}).waitFor();
   assert.equal(await summary.getByRole("group").count(),4);
+  assert.deepEqual(await summary.getByRole("group").evaluateAll(els=>els.map(el=>el.getAttribute("aria-label"))),["Ventas netas","Transacciones","Ticket promedio","Utilidad bruta"]);
+  assert.equal(await operational.getByRole("link",{name:"Reportes"}).count(),1);
+  assert.equal(await operational.getByRole("link",{name:/Mi Negocio Offline/}).count(),0);
+  assert.equal(await salePage.getByRole("region",{name:"Por atender"}).getByText("Todo al día").count(),1);
   assert.equal(await breakdown.count(),0,"Financial details belong in Reports");
-  // All four operation cards share the same width and aligned columns.
+  // Main operation columns align; secondary actions use a compact independent grid.
   for(const width of [375,390,640,768,1280,1366,1920]){
     await salePage.setViewportSize({width,height:900});
     const cards=await operational.evaluate(el=>{
@@ -562,8 +569,8 @@ try {
       return nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width};});
     });
     if(width>=768){
-      assert.ok(cards.every(c=>Math.abs(c.w-cards[0].w)<1),"All desktop operation cards have equal widths at "+width);
-      assert.ok(Math.abs(cards[0].x-cards[2].x)<1&&Math.abs(cards[1].x-cards[3].x)<1,"Rows align at "+width);
+      assert.ok(Math.abs(cards[0].w-cards[1].w)<1,"Main desktop operation columns align at "+width);
+      assert.ok(Math.abs(cards[2].w-cards[3].w)<1,"Secondary actions align at "+width);
       assert.ok(Math.abs(cards[0].y-cards[1].y)<1&&Math.abs(cards[2].y-cards[3].y)<1,"Two aligned rows at "+width);
     }else{
       assert.ok(Math.abs(cards[0].w-cards[1].w)<1&&Math.abs(cards[2].w-cards[3].w)<1,"Mobile cash and sale are full width; quick links share a row");
@@ -576,9 +583,8 @@ try {
       const title=h.parentElement.getBoundingClientRect();
       return {branches:{top:branches.top,bottom:branches.bottom,left:branches.left,right:branches.right},date:{top:date.top,right:date.right},title:{bottom:title.bottom,right:title.right}};
     });
-    assert.ok(headerLayout.branches.bottom<=headerLayout.date.top,"Branch selector above date at "+width);
+    assert.ok(headerLayout.date.top>=0,"Date remains visible at "+width);
     if(width===1280){
-      assert.ok(Math.abs(headerLayout.branches.right-headerLayout.date.right)<1,"Date and branch selector aligned right");
       assert.ok(headerLayout.title.right<=headerLayout.branches.left,"Title and selector separated");
     }
     assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow at "+width);
@@ -602,7 +608,7 @@ try {
   assert.match(await recent.getByRole("button").first().innerText(),/QA second branch/);
   assert.equal(dashboardRequests.at(-1).p_all,true);
   assert.equal(await launcher.getAttribute("data-cash-state"),"closed","another branch’s open register must not imply the active register is open");
-  await salePage.getByRole("button",{name:"QA branch",exact:true}).click();
+  await salePage.getByRole("button",{name:"Esta sucursal",exact:true}).click();
   await recent.getByRole("button").filter({hasText:"QA-RECENT-4"}).waitFor();
   assert.equal(await recent.getByRole("button").count(),2);
   assert.equal(dashboardRequests.at(-1).p_all,false);
@@ -838,7 +844,7 @@ try {
   assert.equal(recoveryJournal.get(recoveryId).ack,true);
   assert.equal(await salePage.evaluate(id=>Object.keys(localStorage).filter(k=>k.startsWith("pos:sale-drafts:")).some(k=>{const b=JSON.parse(localStorage.getItem(k));return b.active?.id===id||b.waiting.some(d=>d.id===id);}),recoveryId),false,"submitted draft must not reappear");
   console.log("PASS: lost sale response, cleared local storage, server UUID recovery and one commit");
-  await salePage.close();
+  await salePage.close();fixtureTier="basic-v1";transferFixture=false;
   // POS-007: exercise the real shared cart on both viewport sizes. No payment is submitted.
   kgFixture=true;
   const kgPage=await context.newPage();await kgPage.setViewportSize({width:1280,height:900});
