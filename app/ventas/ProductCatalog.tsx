@@ -1,13 +1,13 @@
 "use client";
 import { Button, EmptyState, Notice, Skeleton } from "../components/ui";
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import BarcodeCamera from "./BarcodeCamera";
 import {quantityError,canIncrement,weightHint} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "sucursalActiva" | "cameraOpen" | "setCameraOpen" | "scanStatus" | "setScanStatus" | "cart" | "loading" | "error" | "catalogWarning" | "catalogPage" | "catalogHasMore" | "previousCatalogPage" | "nextCatalogPage" | "retryCatalog" | "search" | "setSearch" | "productosFiltrados" | "procesarEscaneo" | "agregarProducto" | "formatoDinero">;
+type Props = Pick<SalesController, "sucursalActiva" | "cameraOpen" | "setCameraOpen" | "scanStatus" | "setScanStatus" | "cart" | "loading" | "error" | "catalogWarning" | "catalogPage" | "catalogHasMore" | "previousCatalogPage" | "nextCatalogPage" | "retryCatalog" | "search" | "setSearch" | "productosFiltrados" | "procesarEscaneo" | "agregarProducto" | "formatoDinero"> & { afterSearch?: ReactNode };
 
-export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, productosFiltrados, procesarEscaneo, agregarProducto, formatoDinero }: Props) {
+export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, productosFiltrados, procesarEscaneo, agregarProducto, formatoDinero, afterSearch }: Props) {
   const searchRef = useRef<HTMLInputElement>(null);
   const hint = useId();
   useEffect(() => {
@@ -55,6 +55,7 @@ export default function ProductCatalog({ sucursalActiva, cameraOpen, setCameraOp
             </div>
             {scanStatus && <p role="status" className="mt-2 text-sm text-slate-700">{scanStatus}</p>}
             {cameraOpen && <BarcodeCamera onClose={() => setCameraOpen(false)} onCode={procesarEscaneo} />}
+            {afterSearch}
 
             {/* ERROR */}
 
