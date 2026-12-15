@@ -18,3 +18,17 @@ Base 6579aa64. Líneas anteriores al cambio. Prioridad P0 = riesgo de pérdida o
 |P3 tickets|public/offline-terminal/terminal.mjs 24–28|Faltan terminal y operador|Ampliar reimpresión local|Distinguir folio y UUID|Abierto|
 
 No migrar lib/pendingWebSale.ts, lib/pos-durable-operation.ts ni lib/pos-operation-lock.ts a otra cola sin conciliar primero sus operaciones. El protocolo prepare/confirm/ack de web y los cobros externos permanecen independientes.
+
+## Reevaluación de la rama
+
+|Hallazgo|Evidencia actual|Pendiente para cerrar|
+|---|---|---|
+|OFF-001|IndexedDB con durabilidad estricta, número de operación, movimiento de efectivo, producto y precio en el mismo registro cifrado. Chromium abortó una escritura sin cambios parciales.|Impuestos desglosados, disco lleno real, cortes eléctricos.|
+|OFF-002|Servidor serializa UUID web y sesión, compara solicitud y devuelve acuse con identidad, secuencia y total. 1,000 ventas repetidas sin duplicar en SQL.|Carreras entre móvil, web, operaciones nuevas y desconexiones reales.|
+|OFF-003|El servidor usa el precio de la reserva de piezas sin descuento en v2. DEV aceptó 15 tras subir a 18 y rechazó 10 enviado por el cliente.|Promociones, impuestos y peso. Verificar deriva de las funciones privadas antes de actualizar.|
+|OFF-004|Pruebas de guardas de cierre, stock y límite. Permanece el índice de una reserva por sucursal.|Multicaja simultánea y pruebas de cada ruta de inventario.|
+|OFF-005|Intención cifrada antes del RPC, reintento de apertura y cierre, descarte confirmado sin reserva y bloqueo de apertura tardía.|Renovación y transición entre versiones antiguas.|
+|OFF-006|Se verifica prefijo de UUID, secuencia y manifiesto final. Una copia restaurada no vende ni finaliza normalmente.|Copia perdida sin evidencia remota, clonación del perfil y procedimiento de revisión de excepciones.|
+|DEV y CI|URL y clave pública específicas de rama. Terminal y caché verificadas en preview. SQL y Chromium incluidos en CI.|Operación completa con identidad de prueba, validar funciones privilegiadas y pago externo en sandbox.|
+|POS, caché y tickets|Arranque frío en /ventas con shell público, carrito local independiente, escáner, suspensión, identificación y estado en ticket.|No transfiere carrito web. Prueba física de impresora y actualización con transacciones en curso.|
+|Permisos y caja|Guardas originales y frase local. La caja se abre y cierra en línea.|Autorización por dispositivo y rol, revocación al reconectar y ciclo de caja delegado.|
