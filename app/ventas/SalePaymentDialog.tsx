@@ -62,8 +62,8 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
   const manualAmount=manualPaymentAmount(metodoPago,total,mixedParts);
   const needsApproval=!!policy?.approval_threshold&&manualAmount>=policy.approval_threshold;
   const manualBlocked=methods.length>0&&(!policy||(policy.require_reference&&methods.some(m=>!paymentMeta[m]?.reference.trim())));
-  const discountExpanded=discountOpen||manualInvalid||!!manualValue;
-  const referencesExpanded=referenceOpen||!!policy?.require_reference||methods.some(m=>!!paymentMeta[m]?.reference||!!paymentMeta[m]?.evidence);
+  const discountExpanded=discountOpen||manualInvalid;
+  const referencesExpanded=referenceOpen||!!policy?.require_reference;
   const invalidCash=efectivoRecibido!==""&&parseTender(efectivoRecibido)===null;
   const invalidMixed=Object.values(mixed).some(v=>v!==""&&parseTender(v)===null);
   const mixedSum=Object.values(mixed).reduce((sum,v)=>sum+Math.round((parseTender(v)??0)*100),0)/100;
@@ -134,7 +134,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
             {puedeAdministrar&&<button type="button" aria-expanded={discountExpanded} onClick={()=>setDiscountOpen(v=>!v)}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-(--ui-muted) hover:bg-(--ui-panel)">
               <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M20 13l-7 7L3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></svg>
-              {manualValue?"Descuento":"Agregar descuento"}{manualValue&&<span className="text-(--ui-success)">{manualKind==="percent"?manualValue+"%":formatoDinero(Number(manualValue)||0)}</span>}
+              {manualValue?"Editar descuento":"Agregar descuento"}{manualValue&&<span className="text-(--ui-success)">{manualKind==="percent"?manualValue+"%":formatoDinero(Number(manualValue)||0)}</span>}
               <span aria-hidden="true">{discountExpanded?"⌃":"⌄"}</span>
             </button>}
           </div>
@@ -198,7 +198,7 @@ export default function SalePaymentDialog({ branchId, businessName, appliedManua
             {!policy&&<p role="status" className="text-sm">{policyError||"Consultando política de pagos…"} {policyError&&<button type="button" className="min-h-11 underline" onClick={()=>setPolicyRetry(n=>n+1)}>Reintentar</button>}</p>}
             {needsApproval&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Se requiere autorización de otro administrador o gerente para {formatoDinero(manualAmount)}. Solicítala y confirma después de su aprobación.</p>}
             <button type="button" aria-expanded={referencesExpanded} disabled={!!policy?.require_reference} onClick={()=>setReferenceOpen(v=>!v)} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-(--ui-border) px-3 text-sm font-medium">
-              {policy?.require_reference?"Referencia obligatoria":"Agregar referencia o comprobante"}<span aria-hidden="true">{referencesExpanded?"⌃":"⌄"}</span>
+              {policy?.require_reference?"Referencia obligatoria":methods.some(m=>!!paymentMeta[m]?.reference||!!paymentMeta[m]?.evidence)?"Editar referencia o comprobante":"Agregar referencia o comprobante"}<span aria-hidden="true">{referencesExpanded?"⌃":"⌄"}</span>
             </button>
             {referencesExpanded&&<div className="space-y-2 rounded-lg border border-(--ui-border) p-3">
               {methods.map(m=><div key={m} className="space-y-2">
