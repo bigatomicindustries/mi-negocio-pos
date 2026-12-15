@@ -328,7 +328,7 @@ try {
   assert.equal(await sidebar.locator('[aria-current="page"]').getAttribute("href"),"/ventas");
   await navPage.getByRole("button",{name:"Contraer navegación"}).press("Space");
   await navPage.setViewportSize({width:375,height:812});
-  const opener = navPage.getByRole("button",{name:"Abrir navegación"});
+  const opener = navPage.getByRole("button",{name:"Más opciones"});
   await opener.press("Enter");
   await navPage.getByRole("button",{name:"Cerrar navegación"}).waitFor();
   await navPage.keyboard.press("Escape");
