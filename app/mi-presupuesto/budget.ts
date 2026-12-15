@@ -9,26 +9,50 @@ export function savingsConcept(goalName?: string) {
   return ("Ahorro " + (goalName || "general")).toLocaleUpperCase("es-MX");
 }
 
+export const budgetZone = "America/Mexico_City";
+const clock = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: budgetZone, year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
 export function localDate(date: Date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return clock.format(date).replace(" ", "T");
 }
 
+function midnight(day: string) {
+  const wall = Date.parse(day + "T00:00:00Z");
+  let instant = wall;
+  for (let i = 0; i < 3; i++) {
+    const offset = wall - Date.parse(localDate(new Date(instant)) + ":00Z");
+    if (!offset) break;
+    instant += offset;
+  }
+  return new Date(instant).toISOString();
+}
+
+const civil = (date: Date) => date.toISOString().slice(0, 10);
 export function periodBounds(day: string, period: Period) {
-  const start = new Date(day + "T00:00:00");
-  if (period === "Semana") start.setDate(start.getDate() - (start.getDay() + 6) % 7);
-  if (period === "Mes" || period === "Año") start.setDate(1);
-  if (period === "Año") start.setMonth(0);
+  const start = new Date(day + "T00:00:00Z");
+  if (period === "Semana") start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7);
+  if (period === "Mes" || period === "Año") start.setUTCDate(1);
+  if (period === "Año") start.setUTCMonth(0);
   const end = new Date(start);
-  if (period === "Año") end.setFullYear(start.getFullYear() + 1);
-  else if (period === "Mes") end.setMonth(start.getMonth() + 1);
-  else end.setDate(start.getDate() + (period === "Semana" ? 5 : 1));
-  return { period_start: start.toISOString(), period_end: end.toISOString() };
+  if (period === "Año") end.setUTCFullYear(start.getUTCFullYear() + 1);
+  else if (period === "Mes") end.setUTCMonth(start.getUTCMonth() + 1);
+  else end.setUTCDate(start.getUTCDate() + (period === "Semana" ? 7 : 1));
+  const start_day = civil(start), end_day = civil(end);
+  return { start_day, end_day, period_start: midnight(start_day), period_end: midnight(end_day) };
 }
 
-export type Entry = { id: string; kind: Kind; amount: number; category: string; occurred_at: string; concept: string; method: string; date_only: string | null; card_id: string | null; goal_id: string | null };
+export type Operation = "income" | "expense" | "transfer" | "payment" | "legacy_payment" | "save" | "withdraw" | "adjustment";
+export type Entry = {
+  op?: Operation; source_id?: string | null; revision?: number; unreconciled?: boolean;
+  voided_at?: string | null; pending?: boolean; scheduled?: boolean;
+  flow?: number; source_delta?: number; card_delta?: number;
+  id: string; kind: Kind; amount: number; category: string; occurred_at: string; concept: string; method: string; date_only: string | null; card_id: string | null; goal_id: string | null };
 export type Goal = { id: string; name: string; target: number; saved: number; completed_at: string | null; icon_key?: string | null; color_key?: string | null };
 export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null; credit_payments?: { date: string; amount: number }[]; credit_charges?: { date: string; amount: number }[] };
-export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number };
+export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number; reserved: number; unresolved: number; today: string };
 
 // Recurring days are clamped to the last day of shorter months.
 function monthDay(month: string, day: number, offset = 0) {
@@ -72,13 +96,45 @@ export function paymentWindow(cutoff: number | null, payment: number | null, tod
   return { previousCutoff: monthDay(month, cutoff, offset - 1), cutoff: monthDay(month, cutoff, offset), due: monthDay(month, payment) };
 }
 
-export function isCreditPayment(entry: Pick<Entry, "kind" | "method" | "card_id" | "category">) {
+export function isCreditPayment(entry: Pick<Entry, "kind" | "method" | "card_id" | "category" | "op">) {
+  if (entry.op) return entry.op === "payment" || entry.op === "legacy_payment";
   return entry.kind === "Ingreso" && entry.method === "Tarjeta" && !!entry.card_id && entry.category === "Abono";
+}
+
+export function operationLabel(entry: Entry) {
+  if (isCreditPayment(entry)) return "Abono";
+  if (entry.op === "transfer") return "Transferencia";
+  if (entry.op === "withdraw") return "Retiro";
+  if (entry.op === "adjustment") return "Ajuste";
+  return entry.kind;
+}
+
+function reportable(entry: Entry) {
+  return !entry.pending && !entry.voided_at && !isCreditPayment(entry)
+    && entry.op !== "transfer" && entry.op !== "adjustment";
+}
+
+const centsOf = (amount: number) => Math.round(amount * 100);
+
+export function position(data: Summary) {
+  let debit = 0, debt = 0, surplus = 0;
+  for (const card of data.cards) {
+    const balance = centsOf(card.available);
+    if (card.card_type === "Débito") debit += balance;
+    else {
+      const used = centsOf(card.credit_limit ?? card.opening_available) - balance;
+      debt += Math.max(0, used);
+      surplus += Math.max(0, -used);
+    }
+  }
+  const free = centsOf(data.cash_available) + debit;
+  return { free: free / 100, debit: debit / 100, debt: debt / 100, surplus: surplus / 100,
+    net: (free + centsOf(data.reserved) + surplus - debt) / 100 };
 }
 
 // Apply payments to the oldest outstanding charge first; keep excess as credit.
 export function remainingCreditCharges(card: Card, today: string) {
-  const initial = Math.max(0, Math.round(((card.credit_limit ?? card.opening_available) - card.opening_available) * 100));
+  const initial = Math.max(0, centsOf(card.credit_limit ?? card.opening_available) - centsOf(card.opening_available));
   const lots = [{date: "", original: initial, remaining: initial}];
   let head = 0;
   let surplus = Math.max(0, Math.round((card.opening_available - (card.credit_limit ?? card.opening_available)) * 100));
@@ -117,23 +173,30 @@ export function cardMonthlyPayment(card: Card, today: string) {
     lot.date > cycle.previousCutoff && lot.date <= cycle.cutoff ? sum + lot.original - lot.remaining : sum, 0) : 0;
   const manualPaid = card.payment_due_date ? paidInWindow(paymentWindow(card.cutoff_day, payment, card.payment_due_date)) : 0;
   const manualBalance = Math.max(0, Math.round((card.payment_pending_amount ?? 0) * 100) - manualPaid);
-  const overdue = card.payment_due_date && card.payment_due_date.slice(0, 7) < month ? manualBalance : 0;
+  const manualWindow = card.payment_due_date ? paymentWindow(card.cutoff_day, payment, card.payment_due_date) : null;
+  const earlier = window ? lots.reduce((sum, lot) => {
+    if (!lot.date || lot.date > window.previousCutoff) return sum;
+    if (manualWindow && lot.date > manualWindow.previousCutoff && lot.date <= manualWindow.cutoff) return sum;
+    return sum + lot.remaining;
+  }, 0) : 0;
+  const pastManual = card.payment_due_date && card.payment_due_date < today ? manualBalance : 0;
+  const overdue = earlier + pastManual;
   if (manual) return { cents: manualBalance, overdue, source: "manual", projected: false, openingUnknown: false };
   if (!window || !Array.isArray(card.credit_charges)) return { cents: 0, overdue, source: "missing", projected: false, openingUnknown: false };
   const cents = lots.reduce((sum, lot) => lot.date > window.previousCutoff && lot.date <= window.cutoff ? sum + lot.remaining : sum, 0);
   const openingUnknown = lots[0].remaining > 0;
-  return { cents, overdue, source: "automatic", projected: today < window.cutoff, openingUnknown };
+  return { cents, overdue: overdue + (window.due < today ? cents : 0), source: "automatic", projected: today < window.cutoff, openingUnknown };
 }
 
 export function creditIndicators(cards: Card[], today: string) {
-  const credit = cards.filter(card => card.card_type === "Crédito" && !card.archived_at);
+  const credit = cards.filter(card => card.card_type === "Crédito" && (!card.archived_at || card.available < (card.credit_limit ?? card.opening_available)));
   let available = 0, debt = 0, limit = 0, pending = 0, overdue = 0, missingPayments = 0, missingLimits = 0;
   let automatic = 0, manual = 0, projected = 0, openingUnknown = 0;
   for (const card of credit) {
     const remaining = Math.round(card.available * 100);
     const cardLimit = Math.round((card.credit_limit ?? card.opening_available) * 100);
     if (card.credit_limit == null) missingLimits++;
-    available += Math.max(0, remaining);
+    if (!card.archived_at) available += Math.max(0, Math.min(remaining, cardLimit));
     limit += cardLimit;
     debt += Math.max(0, cardLimit - remaining);
     const result = cardMonthlyPayment(card, today);
@@ -157,11 +220,15 @@ export function summarize(entries: Entry[], cards: Pick<Card, "id" | "card_type"
   const spending = new Map<string, number>();
   for (const entry of entries) {
     const cents = Math.round(entry.amount * 100);
-    if (isCreditPayment(entry)) continue;
-    totals[entry.kind] += cents;
+    if (entry.pending || entry.voided_at) continue;
+    if (entry.flow != null) availableCents += centsOf(entry.flow);
+    else if (entry.op === "payment") availableCents -= cents;
+    if (!reportable(entry)) continue;
+    const signed = entry.op === "withdraw" ? -cents : cents;
+    totals[entry.kind] += signed;
     // Only cash and identified debit cards affect this period’s available amount.
     const liquid = entry.card_id ? entry.method === "Tarjeta" && debitCards.has(entry.card_id) : entry.method === "Efectivo";
-    if (liquid) availableCents += entry.kind === "Ingreso" ? cents : -cents;
+    if (entry.flow == null && (liquid || entry.kind === "Ahorro" && entry.source_id)) availableCents += entry.kind === "Ingreso" ? cents : -signed;
     if (entry.kind === "Gasto") spending.set(entry.category, (spending.get(entry.category) ?? 0) + cents);
   }
   return {
@@ -174,7 +241,8 @@ export function summarize(entries: Entry[], cards: Pick<Card, "id" | "card_type"
 }
 
 export function compareCashFlow(entries: Entry[], day: string, period: Period) {
-  const { period_start, period_end } = periodBounds(day, period);
+  const { start_day, end_day } = periodBounds(day, period);
+  const period_start = start_day + "T00:00:00Z", period_end = end_day + "T00:00:00Z";
   const end = new Date(period_end);
   const groups: { label: string; from: string; until: string; income: number; expense: number }[] = [];
 
@@ -182,25 +250,25 @@ export function compareCashFlow(entries: Entry[], day: string, period: Period) {
     const next = new Date(start);
     let label: string;
     if (period === "Año") {
-      next.setMonth(start.getMonth() + 3);
-      label = ["Ene–mar", "Abr–jun", "Jul–sep", "Oct–dic"][start.getMonth() / 3];
+      next.setUTCMonth(start.getUTCMonth() + 3);
+      label = ["Ene–mar", "Abr–jun", "Jul–sep", "Oct–dic"][start.getUTCMonth() / 3];
     } else if (period === "Mes") {
-      next.setDate(start.getDate() + 7);
+      next.setUTCDate(start.getUTCDate() + 7);
       if (next > end) next.setTime(end.getTime());
-      const last = new Date(next.getTime() - 1).getDate();
-      label = last === start.getDate() ? String(last) : `${start.getDate()}–${last}`;
+      const last = new Date(next.getTime() - 1).getUTCDate();
+      label = last === start.getUTCDate() ? String(last) : `${start.getUTCDate()}–${last}`;
     } else {
-      next.setDate(start.getDate() + 1);
+      next.setUTCDate(start.getUTCDate() + 1);
       label = start.toLocaleDateString("es-MX", period === "Día"
-        ? { day: "numeric", month: "short" } : { weekday: "short" });
+        ? { timeZone: "UTC", day: "numeric", month: "short" } : { timeZone: "UTC", weekday: "short" });
     }
-    groups.push({ label, from: localDate(start).slice(0, 10), until: localDate(next).slice(0, 10), income: 0, expense: 0 });
+    groups.push({ label, from: civil(start), until: civil(next), income: 0, expense: 0 });
     start = next;
   }
 
   // The RPC already selects this period, including entries with a date but no time.
   for (const entry of entries) {
-    if (entry.kind === "Ahorro" || isCreditPayment(entry)) continue;
+    if (entry.kind === "Ahorro" || !reportable(entry)) continue;
     const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0, 10);
     const group = groups.find(item => item.from <= date && date < item.until);
     if (group) group[entry.kind === "Ingreso" ? "income" : "expense"] += Math.round(entry.amount * 100);
@@ -220,7 +288,7 @@ export function monthlyIndicators(entries: Entry[], day: string, period: Period,
   let expense = 0, income = 0, dayExpense = 0;
   for (const entry of entries) {
     const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0, 10);
-    if (!elapsed || date.slice(0, 7) !== month || date > cutoff) continue;
+    if (!reportable(entry) || !elapsed || date.slice(0, 7) !== month || date > cutoff) continue;
     const cents = Math.round(entry.amount * 100);
     if (entry.kind === "Gasto") {
       expense += cents;
@@ -236,21 +304,21 @@ export function monthlyIndicators(entries: Entry[], day: string, period: Period,
 
 // Rolling seven calendar days, independent of the summary period filter.
 export function dailySpendingBounds(today: string){
-  const end = new Date(today+"T00:00:00");
-  end.setDate(end.getDate()+1);
-  const start = new Date(today+"T00:00:00");
-  start.setDate(start.getDate()-6);
-  return {period_start:start.toISOString(),period_end:end.toISOString(),start_day:localDate(start).slice(0,10),end_day:localDate(end).slice(0,10)};
+  const end = new Date(today+"T00:00:00Z");
+  const start = new Date(end);
+  end.setUTCDate(end.getUTCDate()+1);
+  start.setUTCDate(start.getUTCDate()-6);
+  return {period_start:midnight(civil(start)),period_end:midnight(civil(end)),start_day:civil(start),end_day:civil(end)};
 }
 
 export function dailySpending(entries: Entry[], today: string){
   const groups = Array.from({length:7},(_,i)=>{
-    const date = new Date(today+"T12:00:00");
-    date.setDate(date.getDate()+i-6);
-    return {date:localDate(date).slice(0,10),cents:0};
+    const date = new Date(today+"T12:00:00Z");
+    date.setUTCDate(date.getUTCDate()+i-6);
+    return {date:civil(date),cents:0};
   });
   for(const entry of entries){
-    if(entry.kind!=="Gasto") continue;
+    if(!reportable(entry) || entry.kind!=="Gasto") continue;
     const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0,10);
     const group=groups.find(g=>g.date===date);
     if(group) group.cents+=Math.round(entry.amount*100);
