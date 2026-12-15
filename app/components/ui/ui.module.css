@@ -73,3 +73,16 @@
   .skeleton > div::before, .skeleton > div::after { animation: pulse 1.4s ease-in-out infinite alternate; }
 }
 @keyframes pulse { to { opacity: .45; } }
+
+/* Optional split checkout layout: only the middle section scrolls. */
+.dialog.splitDialog { width: min(38rem, calc(100vw - 2rem)); overflow: hidden; }
+.dialogLayout { display: flex; flex-direction: column; max-height: 92dvh; min-height: 0; }
+.dialogHeader, .dialogFooter { flex: none; background: var(--ui-surface); padding: .65rem 1.25rem; }
+.dialogHeader { border-bottom: 1px solid var(--ui-border); }
+.dialogFooter { border-top: 1px solid var(--ui-border); }
+.dialogBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; margin-inline: .35rem; padding: .9rem .9rem; }
+@media (max-width: 767px) {
+  .dialogLayout { max-height: calc(min(94dvh, 100dvh - env(safe-area-inset-top, 0px) - .5rem) - max(.75rem, env(safe-area-inset-bottom, 0px)) - 2px); }
+  .dialogHeader, .dialogFooter { padding: .5rem .9rem; }
+  .dialogBody { padding: .75rem .55rem; }
+}
