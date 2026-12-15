@@ -22,13 +22,13 @@ test("el mes respeta las fechas sin hora, los centavos y el último día bisiest
   assert.deepEqual(totals.ranking, [{ name: "Hogar", amount: 9, percent: 100 }]);
 });
 
-test("la semana del filtro puede cruzar de año y termina el viernes", () => {
+test("la semana del filtro puede cruzar de año y termina el domingo", () => {
   const entries = [
     entry("Gasto", 50, "2026-12-27"), entry("Ingreso", 100, "2026-12-28"),
     entry("Gasto", 20, "2027-01-01"), entry("Ingreso", 80, "2027-01-02"),
   ];
   const groups = compareCashFlow(entries, "2027-01-01", "Semana");
-  assert.deepEqual(groups.map(group => [group.income, group.expense]), [[100,0], [0,0], [0,0], [0,0], [0,20]]);
+  assert.deepEqual(groups.map(group => [group.income, group.expense]), [[100,0], [0,0], [0,0], [0,0], [0,20], [80,0], [0,0]]);
 });
 
 test("el día y los trimestres comparan ingresos y gastos sin incluir el ahorro", () => {
@@ -73,7 +73,7 @@ test("disponible solo incluye efectivo y débito, sin alterar ingresos, gastos n
   assert.equal(summarize([movements[4], movements[5], movements[6]], cards).available, 0);
 });
 
-test("indicadores de crédito excluyen débito y tarjetas archivadas, ponderan el límite y distinguen vencimientos", () => {
+test("indicadores de crédito excluyen débito e incluyen deuda archivada, ponderan el límite y distinguen vencimientos", () => {
   const cards = [
     { card_type:"Crédito", credit_limit:1000, available:600, payment_due_date:"2026-12-02", payment_pending_amount:200 },
     { card_type:"Crédito", credit_limit:3000, available:2700, payment_due_date:"2026-12-28", payment_pending_amount:300 },
@@ -84,11 +84,11 @@ test("indicadores de crédito excluyen débito y tarjetas archivadas, ponderan e
   ];
   const t = creditIndicators(cards, "2026-12-07");
   assert.equal(t.available,4300);
-  assert.equal(t.debt,1800);
-  assert.equal(t.utilization,30);
+  assert.equal(t.debt,6799);
+  assert.equal(t.utilization,6799*100/11000);
   assert.equal(t.pending,500);
-  assert.equal(t.overdue,100);
-  assert.equal(t.missingPayments,2); // Both the overdue and future records lack a configured cycle.
+  assert.equal(t.overdue,300);
+  assert.equal(t.missingPayments,3);
   assert.equal(creditIndicators([], "2026-12-07").pending,0);
   assert.equal(creditIndicators([], "2026-12-07").utilization,null);
   const unknown = creditIndicators([{card_type:"Crédito", credit_limit:null, opening_available:100, available:50}], "2026-12-07");
@@ -125,7 +125,7 @@ test("pagos del mes se asignan por ciclo de corte y no por mes de compra", () =>
   assert.equal(cardMonthlyPayment({...card,payment_due_date:"2026-12-22",payment_pending_amount:10},"2026-12-07").cents,1000);
   assert.equal(cardMonthlyPayment({...card,payment_due_date:"2026-12-22",payment_pending_amount:0},"2026-12-07").cents,0);
   assert.equal(cardMonthlyPayment({...card,payment_due_date:"2026-12-22",payment_pending_amount:10},"2027-01-07").cents,17500);
-  assert.equal(creditIndicators([card,{...card,card_type:"Débito"},{...card,archived_at:"2026-11-01"}],"2026-12-07").pending,175);
+  assert.equal(creditIndicators([card,{...card,card_type:"Débito"},{...card,archived_at:"2026-11-01"}],"2026-12-07").pending,350);
   assert.equal(creditIndicators([{...card,payment_day:null}],"2026-12-07").missingPayments,1);
   assert.equal(cardMonthlyPayment({...card,credit_charges:[]},"2026-12-07").cents,0);
   assert.equal(cardMonthlyPayment({...card,opening_available:900},"2026-12-07").openingUnknown,true);

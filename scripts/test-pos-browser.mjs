@@ -41,7 +41,7 @@ const confirmedSaleId="10000000-0000-4000-8000-000000000091";
 const confirmedItemId="10000000-0000-4000-8000-000000000092";
 const savedLine={id:confirmedItemId,name:"QA product",product_id:product,quantity:1,unit_price:15,unit_cost:5,subtotal:15,sale_unit:"piece"};
 const budgetEntries = [160,400,140].map((amount,i) => {
-  const day = new Date(); day.setDate(day.getDate() + i - 2);
+  const day = new Date(new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Mexico_City"}).format(new Date())+"T12:00:00"); day.setDate(day.getDate() + i - 2);
   const date = [day.getFullYear(),String(day.getMonth()+1).padStart(2,"0"),String(day.getDate()).padStart(2,"0")].join("-");
   return {id:"qa-budget-"+i,kind:"Gasto",amount,category:["Transporte","Alimentos","Otros"][i],occurred_at:date+"T12:00:00Z",date_only:date,concept:"QA gasto",method:"Efectivo",card_id:null,goal_id:null};
 });
@@ -106,7 +106,8 @@ try {
     if(path==="/rest/v1/crm_contactos" && req.method()==="HEAD") return route.fulfill({status:200,headers:{...headers,"content-range":"0-0/1"},body:""});
     if(path==="/rest/v1/rpc/crm_indicadores_negocio") return send({counts:{},amounts:{},agenda:{counts:{},rows:[]}});
     if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
-    if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
+    if(path==="/rest/v1/rpc/personal_budget_overview") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:-200,reserved:0,unresolved:0,today:budgetEntries[2].date_only});
+    if(path==="/rest/v1/rpc/personal_budget_history") return send([]);
     if(path==="/rest/v1/purchases"){
       if(branchPurchaseFixture){
         const id=url.searchParams.get("branch_id")?.slice(3);

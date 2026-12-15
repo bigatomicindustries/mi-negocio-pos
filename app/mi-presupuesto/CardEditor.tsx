@@ -80,7 +80,7 @@ export default function CardEditor({ card, owner, onClose, onSave, today }: {
       if (startedOutside && isBackdrop(event)) closeFromBackdrop();
     }}>
     <div className="bank-card-dialog-scroll">
-    <div className="row"><h2 id="card-editor-title">{confirm ? "Eliminar tarjeta" : "Editar tarjeta"}</h2>
+    <div className="row"><h2 id="card-editor-title">{confirm ? "Archivar tarjeta" : "Editar tarjeta"}</h2>
       <button type="button" onClick={onClose} disabled={busy} aria-label="Cerrar">✕</button></div>
     <form onSubmit={submit}><fieldset disabled={busy}>
       <div hidden={confirm}><BankSelect bank={bank} onBank={id=>{setBank(id);setColor(null);}}/><label>Nombre personalizado<input name="name" defaultValue={card.name} maxLength={60} placeholder={bankFor("",bank).name}/></label>
@@ -89,10 +89,10 @@ export default function CardEditor({ card, owner, onClose, onSave, today }: {
         <label>Día de corte mensual{!credit && " (opcional)"}<input name="cutoff" type="number" min="1" max="31" step="1" value={cutoff} onChange={e => setCutoff(e.target.value)} required={credit && !confirm} /></label>
         {credit && <label>Día límite de pago mensual (opcional)<input name="payment_day" type="number" min="1" max="31" step="1" inputMode="numeric" placeholder="1–31" value={payment} onChange={e => setPayment(e.target.value)} /></label>}
         <CardColorPicker bank={bank} color={color} onColor={setColor}/></div>
-      {confirm && <p>¿Eliminar «{card.name}» de Mis tarjetas? Los gastos registrados se conservarán en el historial.</p>}
+      {confirm && <p>¿Archivar «{card.name}»? Se conservarán los saldos, las deudas y el historial.</p>}
       <div className="editor-actions">
-        <button type="button" onClick={() => { setConfirm(!confirm); setError(""); }}>{confirm ? "Volver" : "Eliminar tarjeta"}</button>
-        <button type="submit" className={confirm ? "danger" : "primary"} formNoValidate={confirm}>{busy ? "Guardando…" : confirm ? "Confirmar eliminación" : "Guardar cambios"}</button>
+        <button type="button" onClick={() => { setConfirm(!confirm); setError(""); }}>{confirm ? "Volver" : "Archivar tarjeta"}</button>
+        <button type="submit" className={confirm ? "danger" : "primary"} formNoValidate={confirm}>{busy ? "Guardando…" : confirm ? "Confirmar archivo" : "Guardar cambios"}</button>
       </div>
     </fieldset></form><p role="status">{error}</p>
     </div>

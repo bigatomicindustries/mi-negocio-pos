@@ -699,3 +699,41 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   .budget .ring-slice { transition:stroke-width .15s ease; }
   .budget .flow-pair i { animation:budget-daily-grow .38s cubic-bezier(.2,.75,.25,1) both; transition:box-shadow .15s ease; }
 }
+
+.budget .ledger-balances {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: .9rem;
+  padding: 1rem;
+  border: 1px solid var(--budget-line);
+  border-radius: 1rem;
+  background: var(--pos-surface, white);
+  margin-block: .85rem;
+}
+.budget .ledger-balances dt { color: var(--muted); font-size: .82rem; }
+.budget .ledger-balances dd { font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.budget .archived-cards { display: grid; gap: .65rem; margin-block-start: 1.5rem; }
+.budget .archived-cards button { text-align: left; min-height: 44px; overflow-wrap: anywhere; }
+.budget .ledger-dialog { overflow-y: auto; overscroll-behavior: contain; }
+.budget .ledger-dialog :is(input,select) { min-width: 0; max-width: 100%; min-height: 44px; }
+.budget .ledger-dialog fieldset { min-width: 0; }
+.budget .movement-description { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  .budget .ledger-balances { grid-template-columns: repeat(6, minmax(0,1fr)); }
+}
+@media (max-width: 38rem) {
+  .budget .ledger-balances { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .budget .ledger-dialog :is(input,select) { font-size: 1rem; }
+}
+@media (max-width: 34rem) {
+  .budget .daily-plot { min-width: 0; gap: .25rem; }
+  .budget .daily-date { font-size: .72rem; }
+  .budget .daily-axis { font-size: .66rem; }
+  .budget .daily-amount, .budget .daily-date small { display:none; }
+  .budget .daily-scroll { padding-inline: .25rem; }
+  .budget .daily-insight { padding-inline: .65rem; }
+}
+@media (max-width: 22rem) {
+  .budget .daily-axis { display:none; }
+  .budget .daily-date { font-size:.69rem; }
+}

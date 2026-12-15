@@ -9,8 +9,9 @@ import PeriodControls from "./PeriodControls";
 import MovementDetail from "./MovementDetail";
 import MovementForm from "./MovementForm";
 import BudgetDashboard from "./BudgetDashboard";
-import { dailySpendingBounds, isCreditPayment, kinds, localDate, money, periodBounds, type Kind, type Period, type Summary } from "./budget";
+import { budgetZone, entryDay, kinds, localDate, money, periodBounds, type Period, type Summary, type Entry } from "./budget";
 import { goalIcons, goalColors, goalIconKeys, goalColorKeys, suggestGoalAppearance, goalColorStyle, resolveGoalAppearance, GoalIcon, GoalIdentity, type GoalIconKey, type GoalColorKey } from "./goal-appearance";
+import { post } from "./post";
 import "./budget.css";
 
 const views = ["Inicio", "Metas", "Tarjetas", "Historial"] as const;
@@ -38,12 +39,12 @@ function PersonalBudget({ owner }: { owner: string }) {
 
   const [day, setDay] = useState(() => localDate(new Date()).slice(0, 10));
   const [period, setPeriod] = useState<Period>("Mes");
-  const [filter, setFilter] = useState<Kind | "Todos" | "Abono">("Todos");
+  const [filter, setFilter] = useState("Todos");
   const [historySearch, setHistorySearch] = useState("");
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data: Summary | null } | null>(null);
-  const [monthlyResult, setMonthlyResult] = useState<{ key: string; entries: Summary["entries"] | null } | null>(null);
-  const [dailyResult, setDailyResult] = useState<{ key: string; entries: Summary["entries"] | null } | null>(null);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyResult, setHistoryResult] = useState<{ key: string; entries: Entry[] | null } | null>(null);
   const [today, setToday] = useState(() => localDate(new Date()).slice(0, 10));
   const goalDialog = useRef<HTMLDialogElement>(null);
   const goalPending = useRef(false);
@@ -57,17 +58,16 @@ function PersonalBudget({ owner }: { owner: string }) {
   const selectedColor = manualColor ?? suggestion.color;
   const [goalBusy, setGoalBusy] = useState(false);
   const [goalNotice, setGoalNotice] = useState("");
-  const key = [day, period, revision].join("/");
-  const refresh = () => setRevision(n => n + 1);
+  const key = [day, period, revision, today].join("/");
+  const refresh = () => { setHistoryPage(0); setRevision(n => n + 1); };
 
   useEffect(() => {
     let active = true;
     async function read() {
       try {
-        const bounds = periodBounds(day, period);
-        const { data, error } = await supabase.rpc("personal_budget_details", {
-          ...bounds, start_day: localDate(new Date(bounds.period_start)).slice(0, 10),
-          end_day: localDate(new Date(bounds.period_end)).slice(0, 10),
+        const { start_day, end_day } = periodBounds(day, period);
+        const { data, error } = await supabase.rpc("personal_budget_overview", {
+          start_day, end_day, reference_day: day,
         });
         if (active) setResult({ key, data: error ? null : data });
       } catch {
@@ -78,29 +78,23 @@ function PersonalBudget({ owner }: { owner: string }) {
     return () => { active = false; };
   }, [key, day, period]);
 
-  // Day and week results contain only part of the reference month.
-  // Reuse the existing authorized RPC to fetch the complete month separately.
-  const monthDay = day.slice(0, 7) + "-01";
-  const monthKey = monthDay + "/" + revision;
-  const needsMonth = period === "Día" || period === "Semana";
+  const historyKey = JSON.stringify([key, historySearch, filter, historyPage]);
   useEffect(() => {
-    if (!needsMonth) return;
+    if (view !== "Historial") return;
     let active = true;
-    async function readMonth() {
+    const timer = setTimeout(async () => {
       try {
-        const bounds = periodBounds(monthDay, "Mes");
-        const { data, error } = await supabase.rpc("personal_budget_details", {
-          ...bounds, start_day: monthDay,
-          end_day: localDate(new Date(bounds.period_end)).slice(0, 10),
+        const { start_day, end_day } = periodBounds(day, period);
+        const { data, error } = await supabase.rpc("personal_budget_history", {
+          start_day, end_day, filter_name: filter, search_text: historySearch.trim(), page_number: historyPage,
         });
-        if (active) setMonthlyResult({ key: monthKey, entries: error ? null : data?.entries ?? null });
+        if (active) setHistoryResult({ key: historyKey, entries: !error && Array.isArray(data) ? data : null });
       } catch {
-        if (active) setMonthlyResult({ key: monthKey, entries: null });
+        if (active) setHistoryResult({ key: historyKey, entries: null });
       }
-    }
-    void readMonth();
-    return () => { active = false; };
-  }, [needsMonth, monthDay, monthKey]);
+    }, historySearch ? 200 : 0);
+    return () => { active = false; clearTimeout(timer); };
+  }, [historyKey, view, day, period, historySearch, filter, historyPage]);
 
   // The seven-day chart always ends today, even across month/year boundaries.
   useEffect(() => {
@@ -109,22 +103,6 @@ function PersonalBudget({ owner }: { owner: string }) {
     window.addEventListener("focus", update);
     return () => { window.clearInterval(timer); window.removeEventListener("focus", update); };
   }, []);
-  const dailyKey = today + "/" + revision;
-  useEffect(() => {
-    if (view !== "Inicio") return;
-    let active = true;
-    async function readDaily() {
-      try {
-        const { data, error } = await supabase.rpc("personal_budget_details", dailySpendingBounds(today));
-        if (active) setDailyResult({ key: dailyKey, entries: error || !Array.isArray(data?.entries) ? null : data.entries });
-      } catch {
-        if (active) setDailyResult({ key: dailyKey, entries: null });
-      }
-    }
-    void readDaily();
-    return () => { active = false; };
-  }, [today, dailyKey, view]);
-
   function openGoal() {
     if (goalBusy || goalPending.current) return;
     goalBackdropPressed.current = false;
@@ -158,11 +136,10 @@ function PersonalBudget({ owner }: { owner: string }) {
     setGoalBusy(true);
     setGoalNotice("");
     try {
-      const { error } = await supabase.from("personal_goals").insert({
-        owner_id: owner, name: String(fields.get("name")).trim(), target: fields.get("target"),
+      await post(owner, {
+        action: "goal", name: String(fields.get("name")).trim(), target: fields.get("target"),
         icon_key: selectedIcon, color_key: selectedColor,
       });
-      if (error) throw error;
       form.reset();
       goalDialog.current?.close();
       setGoalNotice("Meta creada. Puedes seleccionarla al registrar un ahorro.");
@@ -176,9 +153,7 @@ function PersonalBudget({ owner }: { owner: string }) {
     setGoalBusy(true);
     setGoalNotice("");
     try {
-      const { error } = await supabase.from("personal_goals").update({ completed_at: new Date().toISOString() })
-        .eq("id", id).eq("owner_id", owner).select("id").single();
-      if (error) throw error;
+      await post(owner, { action: "complete", id });
       setGoalNotice("Meta guardada en el historial.");
       refresh();
     } catch {
@@ -187,16 +162,17 @@ function PersonalBudget({ owner }: { owner: string }) {
   }
 
   const data = result?.key === key ? result.data : null;
-  const normalized = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX");
-  const history = data?.entries.filter(entry => (filter === "Todos" || (isCreditPayment(entry) ? filter === "Abono" : entry.kind === filter))
-    && normalized([entry.concept, entry.category, entry.method, entry.kind, data.cards.find(card => card.id === entry.card_id)?.name, data.goals.find(goal => goal.id === entry.goal_id)?.name, isCreditPayment(entry) ? "Abono" : ""].join(" ")).includes(normalized(historySearch.trim())));
+  const { start_day, end_day } = periodBounds(day, period);
+  const entries = data?.entries.filter(e => e.date_only && e.date_only >= start_day && e.date_only < end_day) ?? [];
+  const page = historyResult?.key === historyKey ? historyResult.entries : undefined;
+  const history = page?.slice(0, 25);
   const historyGroups = new Map<string, NonNullable<typeof history>>();
   for (const entry of history ?? []) {
-    const date = entry.date_only ?? localDate(new Date(entry.occurred_at)).slice(0,10);
+    const date = entryDay(entry);
     const group = historyGroups.get(date) ?? [];
     group.push(entry); historyGroups.set(date, group);
   }
-  const periodControls = <PeriodControls period={period} day={day} onPeriod={setPeriod} onDay={setDay} />;
+  const periodControls = <PeriodControls period={period} day={day} onPeriod={v => {setPeriod(v); setHistoryPage(0);}} onDay={v => {setDay(v); setHistoryPage(0);}} />;
   const loadStatus = result?.key === key
     ? <p role="alert">No se pudo cargar tu presupuesto. <button onClick={refresh}>Reintentar</button></p>
     : <p role="status">Cargando presupuesto…</p>;
@@ -214,15 +190,13 @@ function PersonalBudget({ owner }: { owner: string }) {
     <section className="budget-home" hidden={view !== "Inicio"} aria-labelledby="budget-summary-title">
       <div className="dashboard-heading">
         <h2 id="budget-summary-title">Resumen del periodo</h2>
-        <MovementForm cards={result?.data?.cards.filter(card => !card.archived_at) ?? []}
-          goals={result?.data?.goals.filter(goal => !goal.completed_at) ?? []} owner={owner} onSave={refresh} />
+        <MovementForm cards={data?.cards ?? []}
+          goals={data?.goals ?? []} owner={owner} onSave={refresh} />
       </div>
       {periodControls}
-      {data ? <BudgetDashboard entries={data.entries} cards={data.cards} period={period} day={day}
-        monthlyEntries={needsMonth ? monthlyResult?.key === monthKey ? monthlyResult.entries : null : data.entries}
-        monthlyLoading={needsMonth && monthlyResult?.key !== monthKey} onRetryMonth={refresh}
-        dailyEntries={dailyResult?.key === dailyKey ? dailyResult.entries : null}
-        dailyLoading={dailyResult?.key !== dailyKey} today={today} /> : loadStatus}
+      {data ? <BudgetDashboard entries={entries} cards={data.cards} period={period} day={day} summary={data}
+        monthlyEntries={data.entries} monthlyLoading={false} onRetryMonth={refresh}
+        dailyEntries={data.entries} dailyLoading={false} today={data.today} /> : loadStatus}
     </section>
     <section className="panel" hidden={view !== "Metas"}><div className="goal-heading">
         <h2>Mis metas de ahorro</h2>
@@ -278,29 +252,37 @@ function PersonalBudget({ owner }: { owner: string }) {
       {data && !data.goals.some(goal => goal.completed_at) && <p>Aún no hay metas cumplidas.</p>}
       {data?.goals.filter(goal => goal.completed_at).sort((a,b) => b.completed_at!.localeCompare(a.completed_at!)).map(goal =>
         <div className="row entry" key={goal.id}><div><GoalIdentity goal={goal} />
-          <small>Cumplida el {new Date(goal.completed_at!).toLocaleDateString("es-MX")}</small></div>
+          <small>Cumplida el {new Date(goal.completed_at!).toLocaleDateString("es-MX", {timeZone:budgetZone})}</small></div>
           <span>{money(goal.saved)} de {money(goal.target)}</span></div>)}
     </section>
     <div hidden={view !== "Tarjetas"}>
       {data && <CreditIndicators cards={data.cards} today={today} />}
       <section className="panel">
-        {data ? <CardsPanel owner={owner} cards={data.cards.filter(card => !card.archived_at)} onSave={refresh} today={today} /> : loadStatus}
+        {data ? <CardsPanel owner={owner} cards={data.cards} onSave={refresh} today={today} /> : loadStatus}
       </section>
     </div>
     <section className="panel budget-history" hidden={view !== "Historial"}><h2>Historial de movimientos</h2>
-          <label className="history-search">Buscar movimientos<input type="search" placeholder="Concepto, categoría o tarjeta…" value={historySearch} onChange={event => setHistorySearch(event.target.value)} /></label>
+          <label className="history-search">Buscar movimientos<input type="search" placeholder="Concepto, categoría o tarjeta…" value={historySearch} maxLength={160} onChange={event => { setHistorySearch(event.target.value); setHistoryPage(0); }} /></label>
           <div className="history-filters">
-            <div className="choices">{(["Todos", ...kinds, "Abono"] as const).map(item => <button key={item} aria-pressed={item === filter} onClick={() => setFilter(item)}>{item}</button>)}</div>
+            <div className="choices">{(["Todos", ...kinds, "Abono", "Transferencia", "Ajuste", "Programados", "Revertidos"] as const).map(item => <button key={item} aria-pressed={item === filter} onClick={() => {setFilter(item); setHistoryPage(0);}}>{item}</button>)}</div>
             {periodControls}
           </div>
           {!data && loadStatus}
+          {page === undefined && view === "Historial" && <p role="status">Cargando historial…</p>}
+          {page === null && <p role="alert">No se pudo cargar el historial. <button onClick={refresh}>Reintentar</button></p>}
           {history?.length === 0 && <div className="budget-empty"><span aria-hidden="true">↔</span><h3>Sin movimientos</h3><p>No hay resultados para este periodo y filtro.</p></div>}
           {[...historyGroups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, entries]) => <section className="history-day" key={date}>
             <h3><span>{date === today ? "Hoy · " : ""}{new Date(date + "T12:00:00").toLocaleDateString("es-MX",{day:"numeric",month:"long",year:"numeric"})}</span><small>{entries.length} {entries.length === 1 ? "movimiento" : "movimientos"}</small></h3>
             {entries.map(entry => <MovementDetail key={entry.id} entry={entry} owner={owner}
               category={entry.kind === "Ahorro" ? data?.goals.find(g => g.id === entry.goal_id)?.name ?? "Ahorro general" : entry.category}
-              card={data?.cards.find(card => card.id === entry.card_id)?.name} onSave={refresh} />)}
+              card={data?.cards.find(card => card.id === entry.card_id)?.name}
+              source={data?.cards.find(card => card.id === entry.source_id)?.name} onSave={refresh} />)}
           </section>)}
+          {(historyPage > 0 || (page?.length ?? 0) > 25) && <nav className="row" aria-label="Páginas del historial">
+            <button disabled={!page || historyPage === 0} onClick={() => setHistoryPage(n => n - 1)}>Anterior</button>
+            <span>Página {historyPage + 1}</span>
+            <button disabled={!page || page.length <= 25} onClick={() => setHistoryPage(n => n + 1)}>Siguiente</button>
+          </nav>}
     </section>
   </main>;
 }

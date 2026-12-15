@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compareCashFlow, dailySpending, localDate, money, monthlyIndicators, summarize, type Card, type Entry, type Period } from "./budget";
+import { compareCashFlow, dailySpending, money, position, type Summary, monthlyIndicators, summarize, type Card, type Entry, type Period } from "./budget";
 
 const categoryColors: Record<string, string> = {
   Alimentos: "var(--chart-food)", Transporte: "var(--chart-transport)", Entretenimiento: "var(--chart-leisure)",
@@ -10,7 +10,7 @@ const categoryColors: Record<string, string> = {
 const metrics = [
   { key: "income", label: "Ingresos", icon: "M18 6 6 18m0-9v9h9" },
   { key: "expense", label: "Gastos", icon: "M6 18 18 6m-9 0h9v9" },
-  { key: "savings", label: "Ahorro apartado", icon: "M5 9h14v11H5zM4 6h16v3H4zm5 7h6" },
+  { key: "savings", label: "Ahorro neto del periodo", icon: "M5 9h14v11H5zM4 6h16v3H4zm5 7h6" },
   { key: "available", label: "Disponible del periodo", icon: "M3 7h17v13H3zM3 7V5l13-3v5m4 5h-5v4h5" },
 ] as const;
 
@@ -20,10 +20,8 @@ function percentLabel(percent: number) {
 
 function SpendingChart({ ranking, expense }: Pick<ReturnType<typeof summarize>, "ranking" | "expense">) {
   const [selectedName, setSelectedName] = useState<string | null>(null);
-  let position = 0;
-  const slices = ranking.filter(item => Number.isFinite(item.percent) && item.percent > 0).map(item => {
-    const start = position;
-    position += item.percent;
+  const slices = ranking.filter(item => Number.isFinite(item.percent) && item.percent > 0).map((item, index, valid) => {
+    const start = valid.slice(0, index).reduce((sum, slice) => sum + slice.percent, 0);
     const gap = ranking.length > 1 ? Math.min(.65, item.percent * .18) : 0;
     return { ...item, color: categoryColors[item.name] ?? categoryColors.Otros, start: start + gap / 2, length: Math.max(0, item.percent - gap) };
   });
@@ -120,10 +118,9 @@ function ComparisonChart({ entries, period, day }: DashboardProps) {
 
 type DashboardProps = { entries: Entry[]; period: Period; day: string };
 
-function MonthlyIndicators({ entries, day, period, loading, onRetry }: {
-  entries: Entry[] | null; day: string; period: Period; loading: boolean; onRetry: () => void;
+function MonthlyIndicators({ entries, day, period, loading, onRetry, today }: {
+  entries: Entry[] | null; today: string; day: string; period: Period; loading: boolean; onRetry: () => void;
 }) {
-  const today = localDate(new Date()).slice(0, 10);
   const info = entries === null ? null : monthlyIndicators(entries, day, period, today);
   const monthLabel = new Date(day.slice(0, 7) + "-01T12:00:00").toLocaleDateString("es-MX", { month: "long", year: "numeric" });
   const dateLabel = info?.elapsed ? new Date(info.cutoff + "T12:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "short" }) : "";
@@ -212,17 +209,28 @@ function DailySpendingChart({ entries, today, loading, onRetry }: {
   </section>;
 }
 
-export default function BudgetDashboard({ entries, cards, period, day, monthlyEntries, monthlyLoading, onRetryMonth, dailyEntries, dailyLoading, today }: DashboardProps & {
-  cards: Card[];
+export default function BudgetDashboard({ summary, entries, cards, period, day, monthlyEntries, monthlyLoading, onRetryMonth, dailyEntries, dailyLoading, today }: DashboardProps & {
+  summary: Summary; cards: Card[];
   monthlyEntries: Entry[] | null; monthlyLoading: boolean; onRetryMonth: () => void;
   dailyEntries: Entry[] | null; dailyLoading: boolean; today: string;
 }) {
   const totals = summarize(entries, cards);
+  const balances = position(summary);
+  const balance = (Math.round(totals.income * 100) - Math.round(totals.expense * 100)) / 100;
+  const accounts = [
+    ["Efectivo", summary.cash_available], ["Débito", balances.debit], ["Ahorro reservado", summary.reserved],
+    ["Deuda pendiente", balances.debt], ["Saldo a favor", balances.surplus], ["Patrimonio neto", balances.net],
+  ] as const;
   return <>
     <section className="budget-hero" aria-label="Disponibilidad del periodo">
-      <div className="budget-hero-main"><span className="budget-hero-label">Disponible del periodo</span><strong>{money(totals.available)}</strong><small>Solo efectivo y tarjetas de débito identificadas.</small></div>
-      <div className="budget-hero-side"><span>Balance de ingresos y gastos</span><strong data-negative={totals.income - totals.expense < 0}>{money(totals.income - totals.expense)}</strong><small>Ingresos menos gastos, incluidas compras a crédito.</small></div>
+      <div className="budget-hero-main"><span className="budget-hero-label">Disponible acumulado</span><strong>{money(balances.free)}</strong><small>Flujo del periodo {money(totals.available)} · Efectivo y débito libres.</small></div>
+      <div className="budget-hero-side"><span>Balance de ingresos y gastos</span><strong data-negative={balance < 0}>{money(balance)}</strong><small>Ingresos menos gastos, incluidas compras a crédito.</small></div>
     </section>
+    <dl className="ledger-balances" aria-label="Saldos actuales">
+      {accounts.map(([name, amount]) => <div key={name}><dt>{name}</dt><dd>{money(amount)}</dd></div>)}
+    </dl>
+    {!!summary.unresolved && <p role="status">Hay {summary.unresolved} movimientos sin cuenta identificada. Los saldos son provisionales hasta conciliarlos.</p>}
+    {cards.some(card => card.card_type === "Crédito" && card.credit_limit == null) && <p>Deuda y patrimonio estimados por falta de límite de crédito.</p>}
     <dl className="budget-metrics overview-metrics">{metrics.filter(metric => metric.key !== "available").map(metric => <div className={`metric metric-${metric.key}`} key={metric.key}>
       <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={metric.icon} /></svg>
@@ -230,7 +238,7 @@ export default function BudgetDashboard({ entries, cards, period, day, monthlyEn
       <dd>{money(totals[metric.key])}
       </dd>
     </div>)}</dl>
-    <MonthlyIndicators entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
+    <MonthlyIndicators today={today} entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
     <div className="budget-charts">
       <SpendingChart key={period + day} ranking={totals.ranking} expense={totals.expense} />
       <ComparisonChart key={period + day} entries={entries} day={day} period={period} />

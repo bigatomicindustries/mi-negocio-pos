@@ -1,11 +1,11 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { supabase } from "@/lib/supabase";
+import { post } from "./post";
 import CardEditor from "./CardEditor";
 import CardActivity from "./CardActivity";
 import { BankSelect, CardColorPicker, CardFace, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
-import { paymentCycle, type Card } from "./budget";
+import { money, paymentCycle, type Card } from "./budget";
 
 function isCardBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
   if (event.target !== event.currentTarget) return false;
@@ -19,9 +19,9 @@ function CardTile({ card, onEdit, onOpen }: { card: Card; onEdit: () => void; on
   const percent = total > 0 ? Math.min(100, Math.max(0, 100 * card.available / total)) : used === 0 ? 100 : 0;
   return <article className="styled-bank-card">
     <button type="button" className="card-open" aria-label={`Ver movimientos de ${card.name}`} aria-haspopup="dialog" onClick={onOpen} />
-    <button type="button" className="card-edit-shortcut" aria-label={`Editar tarjeta ${card.name}`} title="Editar tarjeta" aria-haspopup="dialog" onClick={onEdit}>
+    {!card.archived_at && <button type="button" className="card-edit-shortcut" aria-label={`Editar tarjeta ${card.name}`} title="Editar tarjeta" aria-haspopup="dialog" onClick={onEdit}>
       <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m16 4 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>
-    </button>
+    </button>}
     <CardFace name={card.name} bank={bankFor(card.name,card.bank_id).id} color={colorFor(card.color_id)} type={card.card_type} available={card.available} cutoff={card.cutoff_day} availabilityPercent={percent} usedAmount={card.card_type === "Crédito" ? Math.max(0, used) : undefined} />
   </article>;
 }
@@ -77,12 +77,11 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
         setNotice("Indica días de corte y de pago válidos (1 a 31) para registrar el vencimiento.");
         return;
       }
-      const { error } = await supabase.from("personal_cards").insert({
-        owner_id: owner, name: String(values.get("name")).trim() || bankFor("",bank).name, card_type: type, bank_id: bank, color_id: color,
+      await post(owner, {
+        action: "card", name: String(values.get("name")).trim() || bankFor("",bank).name, card_type: type, bank_id: bank, color_id: color,
         credit_limit: limit, opening_available: available, cutoff_day: values.get("cutoff") || null,
         payment_day: payment,
       });
-      if (error) throw error;
       form.reset();
       setType("Crédito");
       dialog.current?.close();
@@ -131,7 +130,14 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
       </div>
     </dialog>
     {!cards.length && <div className="budget-empty"><span aria-hidden="true">▤</span><h3>Tus tarjetas en un solo lugar</h3><p>Agrega una tarjeta para consultar su saldo y sus movimientos.</p><button type="button" className="primary" onClick={openCard} disabled={busy}>Agregar tarjeta</button></div>}
-    <div className="personal-cards">{cards.map(card => <CardTile key={card.id} card={card} onOpen={() => setActivityId(card.id)} onEdit={() => setEditing(card)} />)}</div>
+    <div className="personal-cards">{cards.filter(c => !c.archived_at).map(card => <CardTile key={card.id} card={card} onOpen={() => setActivityId(card.id)} onEdit={() => setEditing(card)} />)}</div>
+    {cards.some(c => c.archived_at) && <section className="archived-cards">
+      <h3>Tarjetas archivadas</h3>
+      <p>Consulta sus movimientos aquí. Puedes pagar las deudas desde Nuevo movimiento → Abono.</p>
+      {cards.filter(c => c.archived_at).map(c => <button type="button" key={c.id} onClick={() => setActivityId(c.id)}>
+        {c.name} · {c.card_type === "Crédito" ? "Deuda " + money(Math.max(0, (c.credit_limit ?? c.opening_available) - c.available)) : "Saldo " + money(c.available)}
+      </button>)}
+    </section>}
     {activityCard && <CardActivity key={activityCard.id} card={activityCard} owner={owner} today={today} onClose={() => setActivityId(null)} />}
     {editing && <CardEditor card={editing} owner={owner} today={today} onClose={() => setEditing(null)} onSave={onSave} />}
   </>;

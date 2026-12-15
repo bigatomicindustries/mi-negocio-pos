@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { isCreditPayment, money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
+import { entryDateLabel, operationLabel, money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
 import { CardFace, bankFor, colorFor } from "./bank-appearance";
 import { MovementCategoryIcon } from "./movement-appearance";
 
@@ -32,12 +32,10 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
     let active = true;
     async function load() {
       try {
-        const start = page * PAGE_SIZE;
-        const { data, error } = await supabase.from("personal_entries")
-          .select("id,kind,amount,category,occurred_at,concept,method,date_only,card_id,goal_id")
-          .eq("owner_id", owner).eq("card_id", card.id)
-          .order("occurred_at", { ascending: false }).order("id", { ascending: false })
-          .range(start, start + PAGE_SIZE);
+        const { data, error } = await supabase.rpc("personal_budget_history", {
+          start_day: "1000-01-01", end_day: "9999-01-01", account_id: card.id,
+          filter_name: "Todos", search_text: "", page_number: page,
+        });
         if (error) throw error;
         const rows = (data ?? []) as Entry[];
         if (active) setResult({ key, entries: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE, error: false });
@@ -70,7 +68,7 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
           <CardFace name={card.name} bank={bankFor(card.name,card.bank_id).id} color={colorFor(card.color_id)} type={card.card_type} available={card.available} cutoff={card.cutoff_day} />
           <dl className="card-activity-facts">
             <div><dt>{credit ? (card.credit_limit == null ? "Crédito inicial registrado" : "Límite de crédito") : "Saldo inicial"}</dt><dd>{money(limit)}</dd></div>
-            {credit && <div><dt>Crédito utilizado</dt><dd>{money(used)}</dd></div>}
+            {credit && <div><dt>{used < 0 ? "Saldo a favor" : "Crédito utilizado"}</dt><dd>{money(Math.abs(used))}</dd></div>}
             <div><dt>{credit ? "Crédito disponible" : "Saldo disponible"}</dt><dd>{money(card.available)}</dd></div>
             {card.cutoff_day != null && <div><dt>Día de corte</dt><dd>{card.cutoff_day}</dd></div>}
             {credit && <div><dt>Próximo vencimiento</dt><dd>{cycle ? paymentDateLabel(cycle.nextDue) : "Sin configurar"}</dd></div>}
@@ -82,11 +80,12 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
           current.error ? <div role="alert" className="card-activity-empty">No se pudieron cargar los movimientos. <button type="button" onClick={() => setRetry(n => n + 1)}>Reintentar</button></div> :
           current.entries.length === 0 ? <p className="card-activity-empty">{page === 0 ? "No hay movimientos registrados para esta tarjeta." : "No hay más movimientos."}</p> :
           <ul className="card-activity-list">{current.entries.map(entry => {
-            const date = entry.date_only ? new Date(entry.date_only + "T12:00:00").toLocaleDateString("es-MX", {dateStyle:"medium"}) : new Date(entry.occurred_at).toLocaleString("es-MX",{dateStyle:"medium",timeStyle:"short"});
+            const delta = entry.source_id === card.id ? entry.source_delta : entry.card_delta;
+            const date = entryDateLabel(entry);
             return <li className="card-activity-entry" key={entry.id}>
               <MovementCategoryIcon kind={entry.kind} category={entry.category}/>
-              <div className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{isCreditPayment(entry) ? "Abono a tarjeta" : entry.kind + " · " + entry.category}</small><small>{date}</small></div>
-              <strong data-kind={entry.kind}>{entry.kind === "Ingreso" ? "+" : "−"}{money(Number(entry.amount))}</strong>
+              <div className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{operationLabel(entry)}{entry.pending && " · Programado"}{entry.unreconciled && " · Sin conciliar"}</small><small>{date}</small></div>
+              <strong data-kind={(delta ?? 0) > 0 ? "Ingreso" : "Gasto"}>{(delta ?? 0) > 0 ? "+" : "−"}{money(Number(entry.amount))}</strong>
             </li>;
           })}</ul>}
           {(page > 0 || current?.hasMore) && <nav className="row card-activity-pagination" aria-label="Páginas de movimientos">

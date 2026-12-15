@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { supabase } from "@/lib/supabase";
-import { categories, isCreditPayment, localDate, money, savingsConcept, type Entry } from "./budget";
+import { BudgetError, post } from "./post";
+import { entryClock, categories, operationLabel, entryDateLabel, money, savingsConcept, type Entry } from "./budget";
 import { MovementCategoryIcon } from "./movement-appearance";
 
 function isMovementBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
@@ -11,10 +11,10 @@ function isMovementBackdrop(event: { currentTarget: HTMLDialogElement; target: E
   return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
 }
 
-export default function MovementDetail({ entry, owner, category, card, onSave }: {
-  entry: Entry; owner: string; category: string; card?: string; onSave: () => void;
+export default function MovementDetail({ entry, owner, category, card, source, onSave }: {
+  entry: Entry; owner: string; category: string; card?: string; source?: string; onSave: () => void;
 }) {
-  const local = localDate(new Date(entry.occurred_at));
+  const local = entryClock(entry.occurred_at);
   const [date, setDate] = useState(entry.date_only ?? local.slice(0, 10));
   const [time, setTime] = useState(entry.date_only ? "" : local.slice(11));
   const [amount, setAmount] = useState(String(entry.amount));
@@ -48,19 +48,17 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
       || Array.from(modal.querySelectorAll("input")).some(input => input.validity.badInput);
     if (!dirty) modal.close();
   }
-  async function remove() {
-    if (busy || pending.current || !confirmDelete) return;
+  async function change(action: "reverse" | "restore" | "confirm") {
+    if (busy || pending.current || (action === "reverse" && !confirmDelete)) return;
     pending.current = true;
     setBusy(true);
     setNotice("");
     try {
-      const { error } = await supabase.from("personal_entries").delete()
-        .eq("id", entry.id).eq("owner_id", owner).select("id").single();
-      if (error) throw error;
+      await post(owner, {action, id: entry.id, revision: entry.revision});
       dialog.current?.close();
       onSave();
-    } catch {
-      setNotice("No se pudo confirmar la eliminación. Revisa el historial antes de volver a intentar.");
+    } catch (err) {
+      setNotice(err instanceof BudgetError ? err.message : "No se pudo confirmar el cambio. Revisa el historial.");
     } finally { pending.current = false; setBusy(false); }
   }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -76,32 +74,32 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
     setNotice("");
     try {
       const dateChanged = date !== (entry.date_only ?? local.slice(0, 10)) || time !== (entry.date_only ? "" : local.slice(11));
-      const { error } = await supabase.from("personal_entries").update({
-        amount,
-        ...(entry.kind === "Gasto" ? { category: selectedCategory } : {}),
-        ...(dateChanged ? {
-          occurred_at: new Date(date + "T" + (time || "12:00")).toISOString(),
-          date_only: time ? null : date,
-        } : {}),
-      }).eq("id", entry.id).eq("owner_id", owner).select("id").single();
-      if (error) throw error;
+      await post(owner, {
+        action: "edit", id: entry.id, revision: entry.revision, amount,
+        ...(entry.op === "expense" ? { category: selectedCategory } : {}),
+        ...(dateChanged ? { date, time: time || null } : {}),
+      });
       dialog.current?.close();
       onSave();
-    } catch {
-      setNotice("No se pudieron guardar los cambios del movimiento. Revisa los datos e inténtalo de nuevo.");
+    } catch (err) {
+      setNotice(err instanceof BudgetError ? err.message : "No se pudieron guardar los cambios del movimiento. Revisa los datos e inténtalo de nuevo.");
     } finally { pending.current = false; setBusy(false); }
   }
-  const title = entry.kind === "Ahorro" ? savingsConcept(entry.goal_id ? category : undefined)
-    : entry.concept || (entry.kind === "Gasto" ? entry.category : entry.kind);
-  const labelDate = entry.date_only
-    ? new Date(entry.date_only + "T12:00").toLocaleDateString("es-MX", {dateStyle:"medium"}) + " · --:--"
-    : new Date(entry.occurred_at).toLocaleString("es-MX", {dateStyle:"medium", timeStyle:"short"});
+  const label = operationLabel(entry);
+  const title = entry.concept || (entry.op === "save" ? savingsConcept(entry.goal_id ? category : undefined)
+    : entry.op === "expense" ? entry.category : label);
+  const route = entry.unreconciled ? "Pendiente de conciliación" + (card ? " → " + card : "")
+    : entry.op === "payment" || entry.op === "transfer" ? (source ?? "Efectivo") + " → " + (card ?? "Efectivo")
+    : entry.op === "save" ? (source ?? "Efectivo") + " → " + category
+    : entry.op === "withdraw" ? category + " → " + (source ?? "Efectivo")
+    : card ?? entry.method;
+  const labelDate = entryDateLabel(entry);
   return <div className="entry movement-detail">
     <button type="button" className="movement-open" onClick={open} aria-haspopup="dialog">
       <MovementCategoryIcon kind={entry.kind} category={category} />
       <span className="movement-description"><b>{title}</b>
-      <small>{isCreditPayment(entry) ? "Abono" : entry.kind} · {entry.method}{card && " · " + card}</small><small>{labelDate}</small></span>
-      <strong data-kind={entry.kind}>{entry.kind === "Gasto" ? "−" : "+"}{money(entry.amount)}</strong></button>
+      <small>{entry.voided_at ? "Revertido · " : entry.pending ? "Programado · " : ""}{label} · {route}</small><small>{labelDate}</small></span>
+      <strong data-kind={label}>{entry.op === "expense" ? "−" : entry.op === "income" ? "+" : ""}{money(entry.amount)}</strong></button>
     <dialog ref={dialog} className="card-editor" aria-labelledby={`movement-title-${entry.id}`}
       onCancel={e => { if (busy || pending.current) e.preventDefault(); }} onClose={() => { backdropPressed.current = false; setEditing(false); }}
       onPointerDown={event => { backdropPressed.current = event.isPrimary && event.button === 0 && isMovementBackdrop(event); }}
@@ -111,25 +109,27 @@ export default function MovementDetail({ entry, owner, category, card, onSave }:
         backdropPressed.current = false;
         if (startedOutside && isMovementBackdrop(event)) closeFromBackdrop();
       }}>
-      {editing && <><div className="row"><h2 id={`movement-title-${entry.id}`}>{confirmDelete ? "Eliminar registro" : "Editar movimiento"}</h2>
+      {editing && <><div className="row"><h2 id={`movement-title-${entry.id}`}>{entry.voided_at ? "Movimiento revertido" : confirmDelete ? "Revertir registro" : "Editar movimiento"}</h2>
         <button type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>✕</button></div>
       <p><b>{title}</b> · {money(entry.amount)}</p>
     {entry.kind === "Ahorro" && entry.concept && entry.concept !== title && <p>{entry.concept}</p>}
-    {confirmDelete ? <>
-      <p>¿Eliminar este movimiento del historial? Se actualizarán los saldos correspondientes.</p>
+    <p>{route}</p>
+    {entry.voided_at ? <button disabled={busy} onClick={() => change("restore")}>Restaurar movimiento</button> : confirmDelete ? <>
+      <p>¿Revertir el movimiento? Se ajustarán los saldos y podrás restaurarlo en Revertidos.</p>
       <div className="editor-actions">
         <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Volver</button>
-        <button type="button" className="danger" disabled={busy} onClick={remove}>{busy ? "Eliminando…" : "Confirmar eliminación"}</button>
+        <button type="button" className="danger" disabled={busy} onClick={() => change("reverse")}>{busy ? "Revirtiendo…" : "Confirmar reversión"}</button>
       </div></> : <form onSubmit={save}><fieldset disabled={busy}>
       <label>Monto (MXN)<input required type="number" inputMode="decimal" min="0.01" max="999999999999.99" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
-      {entry.kind === "Gasto" ? <label>Categoría<select required value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
+      {entry.op === "expense" ? <label>Categoría<select required value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
         {!categories.includes(entry.category) && <option value={entry.category}>{entry.category}</option>}
         {categories.map(name => <option key={name} value={name}>{name}</option>)}
       </select></label> : <label>Categoría<input readOnly value={category} /></label>}
       <label>Fecha del movimiento<input required type="date" value={date} onChange={e => setDate(e.target.value)} /></label>
-      <label>Hora (opcional)<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
+      <label>Hora de Ciudad de México (opcional)<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
       {time && <button type="button" onClick={() => setTime("")}>Quitar hora</button>}
-      <div className="editor-actions"><button type="button" onClick={() => { setNotice(""); setConfirmDelete(true); }}>Eliminar registro</button>
+      {entry.scheduled && <button type="button" onClick={() => change("confirm")}>Confirmar movimiento programado</button>}
+      <div className="editor-actions"><button type="button" onClick={() => { setNotice(""); setConfirmDelete(true); }}>Revertir registro</button>
       <button type="submit" className="primary">{busy ? "Guardando…" : "Guardar cambios"}</button></div>
     </fieldset></form>}<p role="status">{notice}</p></>}
     </dialog>
