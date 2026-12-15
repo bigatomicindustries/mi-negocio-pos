@@ -34,6 +34,15 @@ begin
   raise exception 'legacy bypass' using errcode='XX000';
  exception when insufficient_privilege then null;end;
  set constraints public.af005_guard_manual_sale deferred;
+ -- A caller cannot claim Point without a paid order and evade the policy.
+ begin
+  args2:=(args-'p_payments')||jsonb_build_object('p_client_operation_id',op2,'p_payment_method','card','p_point',true,'p_terminal_id','fake-terminal');
+  perform public.prepare_recoverable_web_sale(args2);
+  perform public.confirm_recoverable_web_sale(br,op2);
+  set constraints public.af005_guard_manual_sale immediate;
+  raise exception 'unverified Point bypass' using errcode='XX000';
+ exception when insufficient_privilege or no_data_found then null;end;
+ set constraints public.af005_guard_manual_sale deferred;
  assert public.request_manual_payment_approval(jsonb_set(args,'{p_payment_method}','"cash"')-'p_payments')->>'status'='not_required';
  begin perform public.prepare_recoverable_web_sale(args);raise exception 'reference bypass' using errcode='XX000';exception when invalid_parameter_value then null;end;
  args:=args||jsonb_build_object('p_manual_payment_meta',jsonb_build_object('card',jsonb_build_object('reference','AUTH-123','evidence','QA receipt')));
