@@ -558,6 +558,8 @@ try {
   await draftSelector.selectOption(branch);
   await draftPage.close();fixtureTier="basic-v1";transferFixture=false;
   console.log("PASS AF-004: active and waiting carts isolated across actual branch changes");
+  // Subsequent single-branch assertions apply only to requests after the branch-switch exercise.
+  catalogRequests.length=0;
 
   const pagination=salePage.getByRole("navigation",{name:"Paginación del catálogo"});
   await pagination.getByRole("button",{name:"Siguiente"}).click();
@@ -684,7 +686,7 @@ try {
   salePage.once("dialog",dialog=>dialog.accept());
   await manualConfirm.click();
   await manualConfirm.waitFor();
-  await manualConfirm.isEnabled();
+  await salePage.waitForFunction(()=>[...document.querySelectorAll("button")].some(b=>b.textContent?.includes("Confirmar pago")&&!b.disabled));
   assert.equal(manualApprovalAttempts.at(-1).p_manual_payment_meta.card.reference,"QA-AUTH-005");
   assert.equal(saleAttempts.length,1);
   await payment.getByRole("button",{name:"Cancelar",exact:true}).click();
