@@ -17,7 +17,7 @@ export default function VentaWorkspace({ onRequestClose, onSaleCommitted }: Sale
   return <VentaSucursal key={JSON.stringify([negocio?.id, perfil?.id, sucursalActiva?.id])} sucursalActiva={sucursalActiva} cargandoSucursales={cargandoSucursales} onRequestClose={onRequestClose} onSaleCommitted={onSaleCommitted} />;
 }
 function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales"> & SaleWorkspaceProps) {
-  const { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose } = useSalesController(props);
+  const { pointTerminal, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose, draftReady, draftBlocked, draftInventoryError, setDraftInventoryRetry, draftError, retryDrafts, activeDraft, waitingDrafts, parkDraft, resumeDraft, discardDraft, assertDraftCurrent, claimLinkDraft } = useSalesController(props);
 
   const [openRecoveryId,setOpenRecoveryId]=useState<string|null>(null);
   const pendingId=pendingSale?.args.p_client_operation_id;
@@ -34,6 +34,13 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         </PageHeader>
         </div>
 
+        <section aria-label="Borradores de venta" className="mt-4 rounded-xl border border-(--ui-border) bg-white p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Ventas en espera ({waitingDrafts.length})</h2><p className="text-sm text-(--ui-muted)">{draftError?"No se pudo guardar o leer el borrador.":!draftReady?"Cargando borradores…":activeDraft?"Borrador guardado en este navegador.":"Los carritos se guardan en este navegador por sucursal y cajero."}</p></div><button type="button" disabled={!activeDraft||!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onClick={parkDraft} className="rounded-lg border px-3 py-2 font-semibold disabled:opacity-40">Poner venta en espera</button></div>
+          {draftError&&<p role="alert" className="text-sm text-red-700">{draftError} <button type="button" onClick={retryDrafts} className="underline">Volver a leer borradores</button></p>}
+          {draftInventoryError&&<p role="alert" className="text-sm text-amber-800">{draftInventoryError} <button type="button" onClick={()=>setDraftInventoryRetry(n=>n+1)} className="underline">Reintentar existencias</button></p>}
+          {activeDraft&&draftBlocked&&!draftError&&!draftInventoryError&&<p role="status" className="text-sm">Verificando existencias del borrador…</p>}
+          {waitingDrafts.length>0&&<ul className="divide-y">{waitingDrafts.map(d=><li key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2"><div className="min-w-0"><p className="font-medium truncate">{d.cart.map(i=>i.name).join(", ")}</p><p className="text-xs text-(--ui-muted)">{d.cart.length} partida(s) · {new Date(d.updatedAt).toLocaleString("es-MX")}</p></div><div className="flex gap-2"><button type="button" disabled={!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onClick={()=>resumeDraft(d.id)} className="rounded border px-3 py-2 text-sm font-semibold disabled:opacity-40">Recuperar venta</button><button type="button" aria-label={"Eliminar venta en espera "+d.id.slice(0,8)} disabled={!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onClick={()=>discardDraft(d.id)} className="rounded border px-3 py-2 text-sm disabled:opacity-40">Eliminar</button></div></li>)}</ul>}
+        </section>
         <CheckoutRecoveryPanel branch={sucursalActiva?.id??""} business={negocio?.name??""}/>
         {pendingStorageError && (
           <div role="alert" className="mt-4 rounded-xl border border-red-300 bg-red-50 p-4 text-red-800">
@@ -53,7 +60,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
 
         {/* CONTENIDO */}
 
-        <div inert={procesandoCobro} className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)]">
+        <div inert={procesandoCobro||!draftReady||!!pendingSale} className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)]">
 
           {/* ===================== */}
           {/* PRODUCTOS */}
@@ -133,12 +140,15 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         branchId={sucursalActiva?.id??""}
         businessName={negocio?.name??""}
         appliedManualValue={appliedManualValue}
-        onLinkCreated={()=>{cerrarCobro();vaciarCarrito();window.dispatchEvent(new Event("checkout-recovery"));}}
+        draftId={activeDraft?.id??""}
+        assertDraftCurrent={assertDraftCurrent}
+        onLinkIntent={claimLinkDraft}
+        onLinkCreated={()=>{cerrarCobro();window.dispatchEvent(new Event("checkout-recovery"));}}
         pointTerminal={pointTerminal}
         puedeAdministrar={puedeAdministrar}
         procesandoCobro={procesandoCobro}
         pendingSale={pendingSale}
-        pendingReady={pendingReady}
+        pendingReady={pendingReady&&draftReady}
         cart={cart}
         mostrarPago={mostrarPago}
         invalidQuantity={invalidQuantity}

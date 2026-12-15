@@ -504,10 +504,6 @@ try {
   await launcher.click();
   await quickSale.getByRole("button",{name:"Agregar",exact:true}).first().click();
   const closeSale=quickSale.getByRole("button",{name:"Cerrar nueva venta"});
-  salePage.once("dialog", dialog => dialog.dismiss());
-  await closeSale.click();
-  assert.equal(await quickSale.isVisible(),true);
-  salePage.once("dialog", dialog => dialog.accept());
   await closeSale.click();
   await quickSale.waitFor({state:"detached"});
   assert.equal(new URL(salePage.url()).pathname,"/");
@@ -521,6 +517,18 @@ try {
   await salePage.waitForURL("**/ventas");
   assert.equal(await quickSale.count(),0);
   await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  await salePage.getByRole("button",{name:"Poner venta en espera"}).click();
+  await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  await salePage.reload();
+  await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  await salePage.getByRole("button",{name:"Recuperar venta",exact:true}).click();
+  await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  await salePage.reload();
+  await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  await salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
+  await salePage.getByRole("heading",{name:"Ventas en espera (0)"}).waitFor();
+  console.log("PASS AF-004: quick-sale close, waiting sale, reload, restore and explicit clear");
   const pagination=salePage.getByRole("navigation",{name:"Paginación del catálogo"});
   await pagination.getByRole("button",{name:"Siguiente"}).click();
   await salePage.getByText("6 productos en esta página",{exact:true}).waitFor();
@@ -652,6 +660,7 @@ try {
   await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
   assert.equal(saleAttempts.length,2,"server recovery must not execute a second sale");
   assert.equal(recoveryJournal.get(recoveryId).ack,true);
+  assert.equal(await salePage.evaluate(id=>Object.keys(localStorage).filter(k=>k.startsWith("pos:sale-drafts:")).some(k=>{const b=JSON.parse(localStorage.getItem(k));return b.active?.id===id||b.waiting.some(d=>d.id===id);}),recoveryId),false,"submitted draft must not reappear");
   console.log("PASS: lost sale response, cleared local storage, server UUID recovery and one commit");
   await salePage.close();
   // POS-007: exercise the real shared cart on both viewport sizes. No payment is submitted.
