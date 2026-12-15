@@ -65,6 +65,7 @@ try {
   let fixtureRole = "admin";
   let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
   const incidentEvents=[];
+  let freeFixture=false;
   let manualFixture=false; let cashEntries=0; let reportsDashboardFixture=false;
   let pointFixture=null, linkFixture=false;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
@@ -167,6 +168,7 @@ try {
       const q=req.postDataJSON();quoteAttempts.push(q);
       const lines=q.p_items.map(i=>({product_id:i.product_id,quantity:i.quantity,unit_price:serverPrice,base_price:serverPrice,subtotal:serverPrice*i.quantity}));
       const total=lines.reduce((sum,i)=>sum+i.subtotal,0);
+      if(freeFixture&&q.p_manual_kind==="percent"&&q.p_manual_value===100)return send({subtotal:total,total:0,discount:total,promotions:[{id:null,name:"Cortesía autorizada (100%)",discount:total}],lines:lines.map(l=>({...l,unit_price:0,subtotal:0}))});
       return send({subtotal:total,total,discount:0,promotions:[],lines});
     }
     if(path==="/rest/v1/rpc/list_recoverable_web_sales") {
@@ -238,6 +240,7 @@ try {
       if(r.status==="pending"){
         const q=r.args;saleAttempts.push(q);saleStock--;
         r.response={sale_id:confirmedSaleId,number:"QA-CHECKOUT",created_at:"2026-12-10T12:00:00Z",total:15,subtotal:15,discount:0,paid_amount:q.p_paid_amount,change_due:5,payment_method:q.p_payment_method,promotions:[],lines:[{product_id:product,quantity:1}]};
+        if(freeFixture){assert.equal(q.p_expected_total,0);assert.equal(q.p_paid_amount,0);assert.equal(q.p_payment_method,"cash");assert.ok(!q.p_point&&!q.p_payments&&!q.p_manual_payment_meta);r.response={...r.response,total:0,discount:15,paid_amount:0,change_due:0};}
         r.status="committed";
         if(loseSaleResponse){loseSaleResponse=false;return route.abort("failed");}
       }
@@ -247,7 +250,7 @@ try {
       recoveryJournal.get(req.postDataJSON().p_operation_id).ack=true;
       return send(true);
     }
-    if(path==="/rest/v1/sale_items")return list([{...savedLine,sale_id:confirmedSaleId}]);
+    if(path==="/rest/v1/sale_items")return list([{...savedLine,...(freeFixture?{unit_price:0,subtotal:0}:{}),sale_id:confirmedSaleId}]);
     if(path==="/rest/v1/rpc/get_pos_till_history"){
       const q=req.postDataJSON();
       const time="2026-12-10T12:00:00Z";
@@ -428,6 +431,29 @@ try {
   await audit.evaluate(()=>localStorage.clear());await audit.close();
   recoveryJournal.clear();rejectCash=false;serverPrice=15;
   console.log("PASS: repricing, mixed decimal comma and new draft after confirmed cash rejection");
+
+  // AF-02 is exercised before unrelated report/navigation regressions.
+  freeFixture=true;const savedStock=saleStock,attemptCount=saleAttempts.length;
+  const courtesy=await context.newPage({viewport:{width:1280,height:900}});
+  await courtesy.goto(base+"/ventas");
+  await courtesy.getByRole("heading",{name:"QA product",exact:true}).waitFor();
+  await courtesy.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  await courtesy.locator("aside").filter({hasText:"Carrito"}).getByRole("button",{name:/Cobrar .*15/}).click();
+  const freeDialog=courtesy.getByRole("dialog",{name:"Cobrar venta"});
+  await freeDialog.getByRole("button",{name:"Agregar descuento"}).click();
+  await freeDialog.getByRole("spinbutton",{name:"Descuento manual"}).fill("100");
+  const deliver=freeDialog.getByRole("button",{name:"Confirmar entrega sin cobro"});
+  await deliver.waitFor();assert.ok(await deliver.isEnabled());
+  assert.equal(await freeDialog.getByLabel("Efectivo recibido").count(),0);
+  assert.equal(await freeDialog.getByRole("button",{name:"Tarjeta",exact:true}).count(),0);
+  await deliver.click();
+  const freeTicket=courtesy.getByRole("dialog",{name:"Venta completada"});
+  await freeTicket.getByText("Entrega sin cobro · Cortesía").waitFor();
+  assert.equal(saleAttempts.length,attemptCount+1);assert.equal(saleStock,savedStock-1);
+  assert.equal(saleAttempts.at(-1).p_manual_value,100);
+  await courtesy.evaluate(()=>localStorage.clear());await courtesy.close();
+  recoveryJournal.clear();saleAttempts.length=attemptCount;saleStock=savedStock;freeFixture=false;
+  console.log("PASS AF-02: authorized zero-total checkout, no payment tender, inventory and ticket");
 
   const navPage = await context.newPage({viewport:{width:1366,height:850},reducedMotion:"reduce"});
   const hydrationErrors = [];

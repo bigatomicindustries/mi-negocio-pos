@@ -371,9 +371,11 @@ function cerrarVentaCompletada() {
 
 async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta?:ManualPaymentMeta) {
   if (!retry && invalidQuantity) { alert("Corrige las cantidades inválidas del carrito antes de cobrar."); return; }
-  if(!retry&&metodoPago==="cash"&&(efectivoInsuficiente||efectivo<=0))return;
-  if(!retry&&metodoPago==='mixed' &&!mixedParts)return;
-  if (!retry && metodoPago === "payment_link") return;
+  const freeSale=quoteReady&&total===0;
+  if(!retry&&freeSale&&!puedeAdministrar){alert("Solo un administrador o gerente puede confirmar una venta sin importe por cobrar.");return;}
+  if(!retry&&!freeSale&&metodoPago==="cash"&&(efectivoInsuficiente||efectivo<=0))return;
+  if(!retry&&!freeSale&&metodoPago==='mixed' &&!mixedParts)return;
+  if (!retry && !freeSale && metodoPago === "payment_link") return;
   if (cobroEnCurso.current || !pendingReady || !pendingKey || !sucursalActiva) return;
   if (!retry && (cart.length === 0 || !quoteReady || !activeDraft || draftBlocked)) {
     alert("Espera a que se verifique el precio de la venta.");
@@ -410,11 +412,11 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
         args: {
           p_client_operation_id: activeDraft.id,
           p_items: cart.map(item => ({ product_id: item.id, quantity: item.quantity })),
-          p_paid_amount: metodoPago === "cash" ? efectivo : total,
-          p_payment_method: metodoPago === "point" || metodoPago === "payment_link" ? "card" : metodoPago,
-          ...(metodoPago === "mixed" && {p_payments:mixedParts}),
-          ...(paymentMeta&&Object.keys(paymentMeta).length>0&&{p_manual_payment_meta:paymentMeta}),
-          ...(metodoPago === "point" && {p_point: true as const, p_terminal_id: pointTerminal ?? ""}),
+          p_paid_amount: freeSale ? 0 : metodoPago === "cash" ? efectivo : total,
+          p_payment_method: freeSale ? "cash" : metodoPago === "point" || metodoPago === "payment_link" ? "card" : metodoPago,
+          ...(!freeSale&&metodoPago === "mixed" && {p_payments:mixedParts}),
+          ...(!freeSale&&paymentMeta&&Object.keys(paymentMeta).length>0&&{p_manual_payment_meta:paymentMeta}),
+          ...(!freeSale&&metodoPago === "point" && {p_point: true as const, p_terminal_id: pointTerminal ?? ""}),
           p_branch_id: branchId,
           p_expected_total: total,
           p_manual_kind: appliedManualKind,
@@ -625,7 +627,7 @@ function enviarTicketWhatsApp() {
   }
 
   const metodo =
-    ventaCompletada.payment_method === "mixed" ? "Mixto" : ventaCompletada.payment_method === "cash"
+    ventaCompletada.total===0&&ventaCompletada.paid_amount===0 ? "Sin cobro (cortesía)" : ventaCompletada.payment_method === "mixed" ? "Mixto" : ventaCompletada.payment_method === "cash"
       ? "Efectivo"
       : ventaCompletada.payment_method === "card"
       ? "Tarjeta"
