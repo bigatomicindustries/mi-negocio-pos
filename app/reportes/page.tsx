@@ -31,7 +31,7 @@ function Section({title,children,subtitle}:{title:string;children:React.ReactNod
 function Fold({title,children,summary,initialOpen=false}:{title:string;children:React.ReactNode;summary?:string;initialOpen?:boolean}){return <details className="min-w-0 rounded-xl border border-(--ui-border) bg-(--ui-surface)" open={initialOpen||undefined}><summary className="report-disclosure flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3"><span className="min-w-0"><span className="block text-sm font-semibold">{title}</span>{summary&&<span className="mt-0.5 block text-xs text-(--ui-muted)">{summary}</span>}</span><svg aria-hidden="true" className="report-chevron shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg></summary><div className="border-t border-(--ui-border) p-3 sm:p-4">{children}</div></details>}
 function Methodology({children}:{children:React.ReactNode}){return <details className="mt-3 text-xs text-(--ui-muted)"><summary className="cursor-pointer py-2 font-medium">Ver metodología</summary><div className="mt-1 leading-relaxed">{children}</div></details>}
 function CompactTable({head,rows}:{head:string[];rows:(string|number)[][]}){const [expanded,setExpanded]=useState(false);return <><Table head={head} rows={expanded?rows:rows.slice(0,5)}/>{rows.length>5&&<Button tone="secondary" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)} className="mt-3 w-full">{expanded?"Mostrar menos":`Ver todas (${rows.length})`}</Button>}</>}
-type ChartRow={label:string;value:number};
+type ChartRow={label:string;value:number;detail?:string};
 function TrendChart({rows,label}:{rows:ChartRow[];label:string}){
  const [active,setActive]=useState<number|null>(null);
  if(!rows.length)return <p className="py-6 text-sm text-(--ui-muted)">Sin operaciones en este periodo.</p>;
@@ -41,17 +41,17 @@ function TrendChart({rows,label}:{rows:ChartRow[];label:string}){
  const ticks=high===low?[0]:[...new Set([high,0,low,...(low===0?[high/2]:high===0?[low/2]:[])])].sort((a,b)=>b-a);
  const chosen=active!==null?rows[active]:null;const labelStep=Math.max(1,Math.ceil(rows.length/5));
  return <div className="min-w-0" role="group" aria-label={label}>
-  <div className="mb-1 flex min-h-8 flex-wrap items-center justify-between gap-2 text-xs text-(--ui-muted)"><span>{chosen?chosen.label:rows.every(r=>r.value===0)?"Sin importe en el periodo":"Selecciona una barra para consultar el importe"}</span>{chosen&&<strong className="tabular-nums text-(--ui-success)">{money(chosen.value)}</strong>}</div>
+  <div className="mb-1 flex min-h-8 flex-wrap items-center justify-between gap-2 text-xs text-(--ui-muted)"><span>{chosen?(chosen.detail??chosen.label):rows.every(r=>r.value===0)?"Sin importe en el periodo":"Selecciona una barra para consultar el importe"}</span>{chosen&&<strong className={"tabular-nums "+(chosen.value<0?"text-(--ui-error)":"text-(--ui-success)")}>{money(chosen.value)}</strong>}</div>
   <svg viewBox={`0 0 ${W} ${H}`} width="100%" className="block overflow-visible" role="group" aria-label={label+" · gráfica de barras"}>
   {ticks.map(v=><g key={v}><line x1={L} x2={W-R} y1={high===low?baseline:y(v)} y2={high===low?baseline:y(v)} stroke="var(--ui-border)" strokeDasharray={v===0?undefined:"4 4"}/><text x={L-6} y={(high===low?baseline:y(v))+4} textAnchor="end" fontSize="12" fill="var(--ui-muted)">{new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",notation:"compact",maximumFractionDigits:1}).format(v)}</text></g>)}
-  {rows.map((r,i)=>{const x=L+i*step;const h=Math.abs(y(r.value)-baseline);return <g key={i} role="button" tabIndex={0} aria-label={r.label+": "+money(r.value)} aria-pressed={active===i} onClick={()=>setActive(i)} onFocus={()=>setActive(i)} onMouseEnter={()=>setActive(i)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setActive(i);}}} className="cursor-pointer outline-none"><title>{r.label}: {money(r.value)}</title><rect x={x} y={T} width={step} height={plotH} fill={active===i?"var(--ui-border)":"transparent"} opacity={active===i ? .45 : 1}/><rect x={x+step*.15} y={r.value===0?baseline-1:Math.min(y(r.value),baseline)} width={Math.max(.8,step*.7)} height={r.value===0?1:h} rx={Math.min(3,step*.12)} fill={r.value<0?"var(--ui-error)":r.value===0?"var(--ui-border)":"var(--ui-success)"}/>{(i%labelStep===0||i===rows.length-1&&rows.length%labelStep>1)&&<text x={x+step/2} y={H-12} textAnchor="middle" fontSize="11" fill="var(--ui-muted)">{r.label}</text>}</g>})}
+  {rows.map((r,i)=>{const x=L+i*step;const h=Math.abs(y(r.value)-baseline);return <g key={i} role="button" tabIndex={0} aria-label={(r.detail??r.label)+": "+money(r.value)} aria-pressed={active===i} onClick={()=>setActive(i)} onFocus={()=>setActive(i)} onMouseEnter={()=>setActive(i)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setActive(i);}}} className="cursor-pointer outline-none"><title>{r.detail??r.label}: {money(r.value)}</title><rect x={x} y={T} width={step} height={plotH} fill={active===i?"var(--ui-border)":"transparent"} opacity={active===i ? .45 : 1}/><rect x={x+step*.15} y={r.value===0?baseline-1:Math.min(y(r.value),baseline)} width={Math.max(.8,step*.7)} height={r.value===0?1:h} rx={Math.min(3,step*.12)} fill={r.value<0?"var(--ui-error)":r.value===0?"var(--ui-border)":"var(--ui-success)"}/>{(i%labelStep===0||i===rows.length-1&&rows.length%labelStep>1)&&<text x={x+step/2} y={H-12} textAnchor="middle" fontSize="11" fill="var(--ui-muted)">{r.label}</text>}</g>})}
   </svg>
  </div>
 }
 function dailyChartRows(days:Day[]):ChartRow[]{
  if(days.length<=31)return days.map(d=>({label:dayLabel(d.day),value:d.net}));
  const size=days.length>186?14:7;const result:ChartRow[]=[];
- for(let i=0;i<days.length;i+=size){const chunk=days.slice(i,i+size);result.push({label:dayLabel(chunk[0].day),value:chunk.reduce((sum,d)=>sum+d.net,0)});}
+ for(let i=0;i<days.length;i+=size){const chunk=days.slice(i,i+size);result.push({label:dayLabel(chunk[0].day),detail:dayLabel(chunk[0].day)+" – "+dayLabel(chunk[chunk.length-1].day),value:chunk.reduce((sum,d)=>sum+d.net,0)});}
  return result;
 }
 function RankingBars({rows,format=money}:{rows:ChartRow[];format?:(n:number)=>string}){
@@ -177,7 +177,8 @@ export default function ReportsPage() {
           <Metric label="Ticket promedio" value={money(s.average_ticket)} detail={number(s.tickets)+(s.tickets===1?" ticket":" tickets")+" · antes de devoluciones"} comparison={compareText(s.average_ticket,prev?.summary.average_ticket)}/>
           <Metric label="Valor de inventario actual" value={money(s.inventory_value)} detail="A costo vigente · no depende del periodo"/>
         </div>
-        {hasAlerts&&<div role="status" className="rounded-lg border border-(--ui-border) p-3 text-sm"><strong className="text-(--ui-warning)">Por atender</strong><div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{alertCount>0&&<a href="#registro-financiero" className="underline">{number(alertCount)} movimientos sin clasificar ({money(income?.unclassified_cash_amount??0)})</a>}{Math.abs(pending)>0.005&&<a href="/historial" className="underline">{money(pending)} en pagos manuales pendientes o en revisión</a>}</div></div>}
+        {hasAlerts&&<div role="status" className="rounded-lg border border-(--ui-border) p-3 text-sm"><strong className="text-(--ui-warning)">Por atender</strong><div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{alertCount>0&&<a href="#registro-financiero" onClick={()=>{const el=document.querySelector<HTMLDetailsElement>("#registro-financiero > details");if(el)el.open=true;}} className="underline">{number(alertCount)} movimientos sin clasificar ({money(income?.unclassified_cash_amount??0)})</a>}{Math.abs(pending)>0.005&&<a href="/historial" className="underline">{money(pending)} en pagos manuales pendientes o en revisión</a>}</div></div>}
+        {typeof s.sales_reconciliation_difference==="number"&&s.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {money(s.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
         {Math.abs(s.line_difference)>0.01&&<p role="status" className="rounded-xl border border-amber-300 p-3 text-sm text-amber-800">Hay una diferencia de {money(s.line_difference)} entre los totales de ventas y las partidas históricas. La rentabilidad por producto puede no conciliar con el resumen.</p>}
       </section>
       <section aria-label="Tendencias" className="space-y-3">
@@ -200,7 +201,7 @@ export default function ReportsPage() {
       </section>
       <section aria-label="Finanzas y operación" className="space-y-3">
         <h2 className="text-lg font-semibold">Finanzas y operación</h2>
-        <Fold title="Estado de resultados estimado" summary={income?"Utilidad neta estimada: "+money(income.net):"No disponible"}>
+        <Fold title="Estado de resultados estimado" summary={income?"Utilidad neta estimada: "+money(income.net)+" · resultado provisional":"No disponible"}>
           {income?<><div className="grid gap-4 lg:grid-cols-2"><div>{statementRows(income).map(r=><FinancialRow key={r.label} label={r.label} value={r.value} total={r.total}/>)}</div><div className="space-y-3"><Metric label="Utilidad neta estimada" value={money(income.net)} detail="Después de gastos financieros e impuesto sobre la renta registrados."/><Table head={["Categoría registrada","Importe"]} rows={Object.entries(income.categories).map(([k,v])=>[resultCategories[k as ResultCategory]??k,money(Number(v))])}/></div></div><Methodology>Resultado gerencial provisional: depende de los conceptos registrados; no es un estado fiscal ni una contabilidad completa. Las comisiones manuales se reconocen en la fecha de liquidación. Los costos y mermas conservan la metodología del POS; impuestos, gastos y comisiones externas requieren captura. No se deducen compras de inventario ni devoluciones dos veces.</Methodology></>:<p>Estado de resultados no disponible.</p>}
         </Fold>
         <Fold title="Rentabilidad y desglose financiero" summary={"Costo neto: "+money(s.cost)+" · Utilidad comercial: "+availableMoney(gross.commercial.value)}>
@@ -230,7 +231,7 @@ export default function ReportsPage() {
             <FinancialRow label={gross.commercial.label} value={gross.commercial.value} total/>
           </div>
         </div>
-        {typeof s.sales_reconciliation_difference==="number"&&s.sales_reconciliation_difference!==0&&<p role="alert" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Las cabeceras históricas presentan una diferencia de {money(s.sales_reconciliation_difference)} entre subtotales, descuentos y totales registrados. Las ventas netas se calculan con el total registrado.</p>}
+        
         <Methodology>Las devoluciones se reconocen en la fecha del reembolso. El ticket promedio es antes de devoluciones; la utilidad bruta comercial no descuenta gastos operativos, impuestos ni comisiones. La utilidad bruta ajustada descuenta únicamente los impuestos indirectos registrados. El saldo de caja se calcula por separado.</Methodology>
       </section>
 
