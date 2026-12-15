@@ -60,6 +60,7 @@ try {
   let manualFixture=false; let cashEntries=0;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
+  const productWrites = [];
   const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
@@ -91,6 +92,20 @@ try {
     if(path==="/rest/v1/rpc/crm_buscar_contactos_negocio") { const q=req.postDataJSON().p_query; const row={id:"qa-contact",nombre:"Contacto de prueba",apellido:null,empresa:null,direccion:null,notas:null,updated_at:"2026-01-01T12:00:00Z",crm_contacto_medios:[{tipo:"telefono",valor:"5550102030"}]}; return send(q && !row.nombre.toLowerCase().includes(q.toLowerCase())?{total:0,rows:[]}:{total:1,rows:[row]}); }
     if(path==="/rest/v1/rpc/personal_budget_details") return send({cards:[],entries:budgetEntries,goals:[],general:0,cash_available:0});
     if(path==="/rest/v1/purchases") return list(purchases);
+    if (manualFixture && ["/rest/v1/rpc/create_product","/rest/v1/rpc/update_product"].includes(path)) {
+      const a = req.postDataJSON();
+      productWrites.push(a);
+      const old = inventoryRows.find(row => row.id === a.p_product_id);
+      assert.equal(a.p_branch_id,branch);
+      const row = {
+        id: a.p_product_id ?? quickKg, name: a.p_name, barcode: a.p_barcode, sale_unit: a.p_sale_unit,
+        stock: old?.stock ?? a.p_initial_stock, minimum_stock: a.p_minimum_stock,
+        cost_price: a.p_cost_price, sale_price: a.p_sale_price,
+      };
+      if (old) Object.assign(old,row);
+      else inventoryRows.push(row);
+      return send(row);
+    }
     if(path==="/rest/v1/rpc/create_product"){
       const a=req.postDataJSON();quickProductAttempts.push(a);
       assert.ok(["piece","kg"].includes(a.p_sale_unit));
@@ -1004,7 +1019,7 @@ try {
   await budgetPage.close();
   manualFixture=true;fixtureTier="business-v1";fixtureRole="admin";
   const inv=await context.newPage();
-  inv.on("dialog",d=>d.accept());
+  inv.on("dialog",d=>{ throw new Error("Unexpected native confirmation: "+d.type()); });
   await inv.goto(base+"/inventario");
   await inv.getByRole("heading",{name:"Inventario",exact:true}).waitFor({timeout:45000});
   await inv.getByText("QA replenishment",{exact:true}).waitFor();
@@ -1013,9 +1028,63 @@ try {
   await inv.getByRole("button",{name:"Agotados",exact:true}).click();
   assert.equal(await inv.getByText("QA replenishment",{exact:true}).count(),0);
   await inv.getByRole("button",{name:"Todos",exact:true}).click();
+  for (const width of [375,768,1366,1920]) {
+    await inv.setViewportSize({width,height:812});
+    assert.ok(await inv.evaluate(() => document.body.scrollWidth <= innerWidth + 1));
+    const table = inv.getByRole("region",{name:"Productos y existencias"});
+    assert.ok(await table.evaluate(el => el.getBoundingClientRect().right <= innerWidth + 1));
+  }
+  await inv.setViewportSize({width:375,height:812});
+  await inv.getByRole("button",{name:/Nuevo producto/}).press("Enter");
+  const form = inv.getByRole("dialog",{name:"Nuevo producto"});
+  await form.getByRole("button",{name:"Crear producto"}).click();
+  await form.getByRole("alert").getByText("Escribe el nombre del producto.").waitFor();
+  await form.getByLabel("Nombre",{exact:true}).fill("QA granel nuevo");
+  await form.getByLabel("Código de barras").fill("QA-NUEVO");
+  await form.getByLabel("Costo",{exact:true}).fill("12");
+  await form.getByLabel("Precio de venta").fill("25");
+  await form.getByLabel("Stock inicial").fill("1.25");
+  await form.getByRole("button",{name:"Crear producto"}).click();
+  await form.getByText("Los productos por pieza deben usar cantidades enteras.").waitFor();
+  assert.equal(productWrites.length,0);
+  await form.getByLabel("Unidad de venta").selectOption("kg");
+  await form.getByLabel("Stock mínimo").fill("0.125");
+  await form.locator("form").evaluate(el => { el.requestSubmit(); el.requestSubmit(); });
+  await inv.getByText("Producto creado.",{exact:true}).waitFor();
+  assert.equal(productWrites.length,1);
+  assert.equal(productWrites[0].p_initial_stock,1.25);
+  const searchProduct = inv.getByRole("searchbox",{name:"Buscar producto"});
+  await searchProduct.fill("QA-NUEVO");
+  const created = inv.getByRole("row").filter({hasText:"QA granel nuevo"});
+  await created.getByRole("button",{name:"Editar"}).click();
+  const editor = inv.getByRole("dialog",{name:"Editar producto"});
+  await editor.getByRole("button",{name:"Eliminar producto"}).click();
+  const remove = inv.getByRole("alertdialog",{name:"Eliminar producto"});
+  await remove.waitFor();
+  assert.ok(await remove.getByRole("button",{name:"Cancelar"}).evaluate(el => document.activeElement === el));
+  await inv.keyboard.press("Escape");
+  await remove.waitFor({state:"detached"});
+  assert.ok(await editor.getByRole("button",{name:"Eliminar producto"}).evaluate(el => document.activeElement === el));
+  await editor.getByLabel("Nombre",{exact:true}).fill("QA granel editado");
+  await editor.getByRole("button",{name:"Guardar cambios"}).click();
+  await inv.getByText("Producto actualizado.",{exact:true}).waitFor();
+  assert.equal(productWrites.length,2);
+  assert.equal(productWrites[1].p_product_id,quickKg);
+  assert.equal(productWrites[1].p_sale_unit,"kg");
+  assert.equal(productWrites[1].p_minimum_stock,0.125);
+  await searchProduct.fill("editado");
+  await inv.getByText("QA granel editado",{exact:true}).waitFor();
+  await searchProduct.fill("");
+  console.log("PASS: responsive inventory, create, duplicate guard, edit, cancel removal and search");
   await inv.getByRole("row").filter({hasText:"QA replenishment"}).getByRole("button",{name:"Existencias",exact:true}).click();
   await inv.locator("#cantidad-existencias").fill("1");
   await inv.getByRole("button",{name:"Registrar movimiento",exact:true}).click();
+  const confirmStock = inv.getByRole("alertdialog",{name:"Revisar movimiento"});
+  await confirmStock.getByText(/Resultado estimado: 4 pzas/).waitFor();
+  await inv.keyboard.press("Escape");
+  assert.equal(manualAttempts.length,0);
+  await inv.getByRole("button",{name:"Registrar movimiento",exact:true}).click();
+  await confirmStock.getByRole("button",{name:"Confirmar movimiento",exact:true}).click();
   await inv.getByRole("button",{name:"Confirmar movimiento pendiente"}).waitFor();
   await inv.reload();
   await inv.getByRole("button",{name:"Confirmar movimiento pendiente"}).click();
