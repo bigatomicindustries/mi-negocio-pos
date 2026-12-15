@@ -725,3 +725,15 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   .budget .ledger-balances { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .budget .ledger-dialog :is(input,select) { font-size: 1rem; }
 }
+@media (max-width: 34rem) {
+  .budget .daily-plot { min-width: 0; gap: .25rem; }
+  .budget .daily-date { font-size: .72rem; }
+  .budget .daily-axis { font-size: .66rem; }
+  .budget .daily-amount, .budget .daily-date small { display:none; }
+  .budget .daily-scroll { padding-inline: .25rem; }
+  .budget .daily-insight { padding-inline: .65rem; }
+}
+@media (max-width: 22rem) {
+  .budget .daily-axis { display:none; }
+  .budget .daily-date { font-size:.69rem; }
+}

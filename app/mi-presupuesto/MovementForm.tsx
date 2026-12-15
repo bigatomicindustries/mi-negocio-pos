@@ -28,7 +28,7 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
     ? cards.filter(c => c.card_type === "Crédito" && (!c.archived_at || c.available < (c.credit_limit ?? c.opening_available)))
     : operation === "expense" ? cards.filter(c => !c.archived_at) : debit;
   const options = (items: Card[]) => items.map(c => <option key={c.id} value={c.id}>
-    {c.name} · {c.card_type}{c.archived_at ? " · Archivada" : ""} · {money(c.available)}
+    {c.name} · {c.card_type}{c.archived_at ? " · Archivada" : ""} · {c.card_type === "Crédito" && operation === "payment" ? "Deuda " + money(Math.max(0, (c.credit_limit ?? c.opening_available) - c.available)) : money(c.available)}
   </option>);
 
   async function save(event: FormEvent<HTMLFormElement>) {
