@@ -770,3 +770,11 @@ html:has(dialog[open][aria-modal="true"]) { overflow: hidden; }
 }
 .pos-home .pos-quick-links a { min-height: 52px; }
 .pos-home .pos-operation-panel .pos-cash-card { min-width: 0; }
+
+/* Reports layout only: reuse the existing light/dark theme tokens. */
+.pos-reports .report-disclosure::-webkit-details-marker { display: none; }
+.pos-reports details[open] > .report-disclosure .report-chevron { transform: rotate(180deg); }
+.pos-reports .report-disclosure:focus-visible { outline: 2px solid var(--ui-success); outline-offset: -3px; border-radius: .65rem; }
+.pos-reports summary { overflow-wrap: anywhere; }
+.pos-reports svg g[role="button"]:focus-visible > rect:first-of-type { stroke: var(--ui-success); stroke-width: 2; }
+.pos-reports table td, .pos-reports table th { vertical-align: top; }
