@@ -66,3 +66,22 @@ test("cancelar conserva ticket y no permite enviarlo de nuevo",async()=>{
  assert.equal(next.sales[0].status,"refunded");
  assert.equal(await reconcileOne(next,ids[5],()=>assert.fail()),next);
 });
+
+import {cancelPendingSale,withStatus} from "../public/offline-terminal/core.mjs";
+test("cancelación con cola obsoleta: venta ya conciliada no autoriza devolver efectivo",async()=>{
+ const s=withStatus(record().state,ids[5],"synced");
+ await assert.rejects(cancelPendingSale(s,ids[5],()=>assert.fail("no enviar")) , /flujo de devoluciones/);
+});
+test("cancelación repetida o venta ausente nunca autoriza devolver efectivo",async()=>{
+ const s=withStatus(record().state,ids[5],"refunded");
+ await assert.rejects(cancelPendingSale(s,ids[5],()=>assert.fail("no enviar")), /no lo devuelvas dos veces/);
+ await assert.rejects(cancelPendingSale(s,ids[6],()=>assert.fail("no enviar")), /ya no está/);
+});
+test("cancelación explícita persiste el resultado real, incluso si el servidor ya concilió",async()=>{
+ const s=record().state;
+ const canceled=await cancelPendingSale(s,ids[5],async(action)=>{assert.equal(action,"refund");return {status:"refunded"}});
+ assert.equal(canceled.sales[0].status,"refunded");
+ const committed=await cancelPendingSale(s,ids[5],async()=>({status:"synced",serverId:ids[6]}));
+ assert.equal(committed.sales[0].status,"synced");
+ await assert.rejects(cancelPendingSale(s,ids[5],async()=>({status:"pending"})), /Sin confirmación/);
+});

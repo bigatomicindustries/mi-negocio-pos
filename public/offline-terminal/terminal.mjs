@@ -1,6 +1,6 @@
 import {assertCartCurrent,unlockVault,saveVault,refreshVault,exclusive,recordCash,cents,encryptedBackup} from "./core.mjs";
 const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n/100);
-const labels={refunded:"Cancelada · devolver efectivo",queued:"Pendiente",sending:"En envío",committed_needs_ack:"Confirmada por reconocer",synced:"Conciliada",review:"En revisión"};
+const labels={refunded:"Cancelada · verificar devolución",queued:"Pendiente",sending:"En envío",committed_needs_ack:"Confirmada por reconocer",synced:"Conciliada",review:"En revisión"};
 const prod=location.hostname==="pos.mybusiness.mx";
 if(!prod)$("notice").textContent="DEV · Solo pruebas. No recibas efectivo real.";
 let handle=null,cart={},busy=false,cacheReady=false,idleTimer;
@@ -8,7 +8,7 @@ function message(s){$("status").textContent=s}
 function network(){$("net").textContent=navigator.onLine?"Red disponible":"Sin conexión"}
 window.addEventListener("online",network);window.addEventListener("offline",network);network();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("./sw.js",{scope:"./"}).then(()=>navigator.serviceWorker.ready).then(async()=>{
- const cache=await caches.open("mi-negocio-offline-terminal-v3");
+ const cache=await caches.open("mi-negocio-offline-terminal-v4");
  for(const asset of ["index.html","terminal.mjs","core.mjs","manifest.webmanifest","icon.svg"]){
    if(!await cache.match(new URL(asset,location.href)))throw Error("Caché incompleta");
  }

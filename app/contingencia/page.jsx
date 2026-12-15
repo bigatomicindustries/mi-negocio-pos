@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { makeSnapshot, hasVault, createVault, unlockVault, saveVault, refreshVault, exclusive, pending, reconcileOne, readBackup } from "../../public/offline-terminal/core.mjs";
+import { makeSnapshot, hasVault, createVault, unlockVault, saveVault, refreshVault, exclusive, pending, reconcileOne, cancelPendingSale, readBackup } from "../../public/offline-terminal/core.mjs";
 
 const environment=process.env.NEXT_PUBLIC_SUPABASE_URL==="https://jfprzmxwrkbufsbqwvnc.supabase.co" ? "prod" :
   process.env.NEXT_PUBLIC_SUPABASE_URL==="https://pablbrladwjuczhazsms.supabase.co" ? "dev" : null;
@@ -90,16 +90,21 @@ function Terminal({scope}){
  }
  async function sync(h,refundId){
    if(!h||h.state.finished)throw Error("Desbloquea la terminal activa.");
+   if(refundId){
+     const next=await cancelPendingSale(h.state,refundId,rpc);
+     await save(h,next);
+     if(next.sales.find(s=>s.id===refundId).status==="synced")throw Error("Ya se registró en el POS. Cualquier devolución debe tramitarse ahí.");
+     setMessage("Cancelación confirmada. Verifica que el efectivo no haya sido devuelto antes; conserva el comprobante.");
+     return;
+   }
    const errors=[];
    for(const sale of pending(h.state)){
-     if(refundId&&sale.id!==refundId)continue;
      let next;
-     try{next=await reconcileOne(h.state,sale.id,rpc,refundId?"refund":"sale")}
+     try{next=await reconcileOne(h.state,sale.id,rpc)}
      catch(e){errors.push(e.message);continue}
      await save(h,next);
-     if(refundId&&next.sales.find(s=>s.id===refundId).status==="synced")throw Error("Ya se registró en el POS. Cualquier devolución debe tramitarse ahí.");
    }
-   setMessage(errors.length?"Pendientes: "+errors[0]:refundId?"Cancelación confirmada. Devuelve el efectivo y conserva el comprobante.":"Conciliación terminada. Verifica los folios.");
+   setMessage(errors.length?"Pendientes: "+errors[0]:"Conciliación terminada. Verifica los folios.");
  }
  async function finish(h){
    if(!h||pending(h.state).length)throw Error("Concilia los pendientes antes de finalizar.");
@@ -146,7 +151,7 @@ function Terminal({scope}){
  {active&&<><div className="flex flex-wrap gap-2"><button className={primary} disabled={busy} onClick={()=>run(sync)}>Conciliar ventas</button>
  <button className={button} disabled={busy||queue.length>0} onClick={()=>run(finish)}>Finalizar y liberar</button></div>
  <label className="block"><input type="checkbox" checked={auto} onChange={e=>setAuto(e.target.checked)}/> Reintentar al recuperar la red con esta página abierta y desbloqueada</label></>}
- {local.sales.map(s=><div key={s.id} className="border-t pt-3"><b>{money(s.total)} · {s.status==="synced"?"Folio "+(s.serverNumber||s.serverId):s.status==="refunded"?"Cancelada · devolver efectivo":"Pendiente"}</b>
+ {local.sales.map(s=><div key={s.id} className="border-t pt-3"><b>{money(s.total)} · {s.status==="synced"?"Folio "+(s.serverNumber||s.serverId):s.status==="refunded"?"Cancelada · verificar devolución":"Pendiente"}</b>
  <p className="break-all text-sm">{when(s.createdAt)} · {s.id}</p><p>{s.lines.map(l=>l.quantity+" × "+l.name).join(", ")}</p>
  {queue.includes(s)&&<button className={button} disabled={busy} onClick={()=>{if(confirm("¿Cancelar definitivamente esta venta pendiente de "+money(s.total)+"? Devuelve el efectivo únicamente tras confirmar la cancelación en el servidor."))run(h=>sync(h,s.id))}}>Cancelar venta pendiente</button>}</div>)}</section>}
  {remote?.active&&!active&&Date.parse(remote.expires)<Date.now()&&<details className={panel}><summary>Recuperación por pérdida de equipo</summary><p>Solo si no hay forma de recuperar la terminal. Revisa antes los respaldos y el efectivo. Las operaciones locales sin conciliar ya no podrán sincronizarse.</p>

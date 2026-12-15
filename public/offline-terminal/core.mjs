@@ -188,3 +188,17 @@ export async function readBackup(data,pass){
   // Restored records may be reconciled, never used to sell more stock.
   return {...state,stopped:true};
 }
+
+// Cancellation is an explicit operation, never inferred from an empty/stale queue.
+// Read the current state under the caller's lock, and persist the server outcome
+// before giving any cash handling instruction.
+export async function cancelPendingSale(state,id,send){
+  const sale=state.sales.find(v=>v.id===id);
+  if(!sale)throw Error("La venta ya no está en esta terminal. Revisa el historial antes de devolver efectivo.");
+  if(sale.status==="synced")throw Error("La venta ya fue registrada en el POS. Usa el flujo de devoluciones del POS.");
+  if(sale.status==="refunded")throw Error("La venta ya está cancelada. Verifica si el efectivo se devolvió; no lo devuelvas dos veces.");
+  const next=await reconcileOne(state,id,send,"refund");
+  const result=next.sales.find(v=>v.id===id);
+  if(!result||!["refunded","synced"].includes(result.status))throw Error("Cancelación sin confirmar. No devuelvas el efectivo.");
+  return next;
+}
