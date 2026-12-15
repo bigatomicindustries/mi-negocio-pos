@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {cents,makeSnapshot,recordCash,syncSale,assertSameScope} from "../public/offline-terminal/core.mjs";
+const ids=Array.from({length:8},(_,i)=>"00000000-0000-4000-8000-"+String(i+1).padStart(12,"0"));
+const scope={environment:"dev",userId:ids[0],businessId:ids[1],branchId:ids[2],cashId:ids[3]};
+const now=10_000_000;
+const base=()=>makeSnapshot(scope,[{id:ids[4],name:"Test",barcode:"ABC",stock:3,price:1250}],now);
+const record=(s=base())=>recordCash(s,[{product_id:ids[4],quantity:2}],3000,now+1,ids[5]);
+function fixture(){
+ let s=record().state,prepared=0,confirmed=0,acked=0,own=false;
+ const quote={total:25,discount:0,lines:[{product_id:ids[4],quantity:2,unit_price:12.5}]};
+ const api={scope:async()=>scope,find:async()=>own,quote:async()=>quote,
+  prepare:async a=>{assert.equal(a.p_client_operation_id,ids[5]);prepared++;own=true},
+  confirm:async a=>{assert.equal(a.p_client_operation_id,ids[5]);confirmed++;return {status:"committed",response:{sale_id:ids[6],total:25,number:"DEV-1"}}},
+  ack:async()=>{acked++}};
+ return {api,quote,get:()=>s,save:async n=>{s=n},counts:()=>({prepared,confirmed,acked})};
+}
+test("centavos exactos y fracciones inválidas",()=>{assert.equal(cents("12.50"),1250);assert.throws(()=>cents("0.001"))});
+test("venta local modifica una copia del inventario y total",()=>{const original=base(),{state,sale}=record(original);assert.equal(sale.total,2500);assert.equal(state.catalog[0].stock,1);assert.equal(original.catalog[0].stock,3);assert.equal(sale.paid-sale.total,500)});
+test("no permite stock ni efectivo insuficiente",()=>{const s=base();assert.throws(()=>recordCash(s,[{product_id:ids[4],quantity:4}],5000,now+1,ids[5]));assert.throws(()=>recordCash(s,[{product_id:ids[4],quantity:2}],200,now+1,ids[5]));assert.equal(s.catalog[0].stock,3)});
+test("rechaza duplicados y autorización vencida",()=>{assert.throws(()=>recordCash(base(),[{product_id:ids[4],quantity:1},{product_id:ids[4],quantity:1}],5000,now+1,ids[5]));assert.throws(()=>recordCash(base(),[{product_id:ids[4],quantity:1}],5000,now+8*3600000,ids[5]))});
+test("aislamiento de usuario y caja",()=>{assert.throws(()=>assertSameScope(scope,{...scope,cashId:ids[7]}));assert.throws(()=>assertSameScope(scope,{...scope,userId:ids[7]}))});
+test("conciliación y reintento de operación sincronizada",async()=>{const f=fixture();await syncSale(f.get(),ids[5],f.api,f.save);assert.equal(f.get().sales[0].status,"synced");assert.equal(f.counts().prepared,1);await syncSale(f.get(),ids[5],f.api,f.save);assert.equal(f.counts().prepared,1)});
+test("pérdida de conexión después de preparar conserva UUID",async()=>{const f=fixture(),prep=f.api.prepare;f.api.prepare=async a=>{await prep(a);throw Error("network")};await assert.rejects(syncSale(f.get(),ids[5],f.api,f.save));assert.equal(f.get().sales[0].status,"sending");await syncSale(f.get(),ids[5],f.api,f.save);assert.equal(f.counts().prepared,1);assert.equal(f.get().sales[0].status,"synced")});
+test("ACK perdido se reintenta sin confirmar de nuevo",async()=>{const f=fixture(),ack=f.api.ack;f.api.ack=async a=>{await ack(a);throw Error("network")};await assert.rejects(syncSale(f.get(),ids[5],f.api,f.save));assert.equal(f.get().sales[0].status,"committed_needs_ack");f.api.ack=ack;await syncSale(f.get(),ids[5],f.api,f.save);assert.equal(f.counts().confirmed,1);assert.equal(f.get().sales[0].status,"synced")});
+test("precio cambiado bloquea preparación",async()=>{const f=fixture();f.quote.total=26;await assert.rejects(syncSale(f.get(),ids[5],f.api,f.save));assert.equal(f.counts().prepared,0);assert.equal(f.get().sales[0].status,"queued")});
+test("rechazo se conserva y no se reconoce automáticamente",async()=>{const f=fixture();f.api.confirm=async()=>({status:"rejected",message:"Sin stock"});await assert.rejects(syncSale(f.get(),ids[5],f.api,f.save));assert.equal(f.get().sales[0].status,"review");assert.equal(f.counts().acked,0)});
