@@ -256,7 +256,7 @@ export default function Navbar() {
         onClick={toggleSidebar}><Icon name="panel" /></button>
       <button type="button" ref={mobileToggle} className="pos-toggle pos-mobile-toggle" aria-label="Abrir navegación"
         aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={openMobile}><Icon name="menu" /></button>
-      {!inPlatform && <span className="pos-topbar-name" title={businessName}>{businessName}{sucursalActiva && <span className="hidden md:inline"> · {sucursalActiva.name}</span>}</span>}
+      {!inPlatform && <span className="pos-topbar-name" title={businessName}><span className="pos-business-name">{businessName}</span>{sucursalActiva && <><span className="hidden md:inline"> · {sucursalActiva.name}</span><span className="pos-mobile-branch-name">{sucursalActiva.name}</span></>}</span>}
       {inPlatform && <span className="pos-topbar-name pos-mobile-only">Superadmin</span>}
       <nav className="pos-top-links" aria-label="Accesos principales">
         {inPlatform && <><Link href="/superadmin" className="pos-top-link pos-mobile-only" aria-current={pathname === "/superadmin" ? "page" : undefined} onClick={closeMobile}><Icon name="home"/><span>Inicio</span></Link><Link href="/superadmin/negocios" className="pos-top-link pos-mobile-only" aria-current={isCurrent(pathname, "/superadmin/negocios") ? "page" : undefined} onClick={closeMobile}><Icon name="store"/><span>Negocios</span></Link></>}

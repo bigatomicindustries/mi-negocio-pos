@@ -186,7 +186,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   }
 
   return (
-    <main className="min-h-screen bg-background px-6 py-6 text-foreground">
+    <main className="pos-home min-h-screen bg-background px-6 py-6 text-foreground">
       <div className="mx-auto max-w-6xl">
         <PageHeader title="Punto de venta" description={<>
           {all && <strong className="mr-2 rounded-md bg-(--ui-info-bg) px-2 py-1 text-(--ui-info)">Vista global</strong>}
@@ -194,7 +194,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
         </>}>
           <div className="flex min-w-0 flex-col items-start gap-1 md:items-end">
             {puedeAdministrar && (
-              <div role="group" aria-label="Vista de sucursales" className="flex max-w-full flex-wrap gap-2">
+              <div role="group" aria-label="Vista de sucursales" className="pos-scope-controls flex max-w-full flex-wrap gap-2">
                 <Button tone="secondary" aria-pressed={all} onClick={() => setVistaDashboard("all")}>Todas las sucursales</Button>
                 <Button tone="secondary" className="min-w-0 wrap-anywhere" aria-pressed={!all} onClick={() => setVistaDashboard("branch")}>
                   {sucursalActiva?.name ?? "Sucursal actual"}
@@ -226,7 +226,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
               </Link>
               {!cashOpen&&<p className="pos-sale-cash-note text-center text-xs text-(--ui-muted)">{cashClosed?"Abre la caja antes de cobrar.":"Consulta el estado de caja antes de cobrar."}</p>}
             </div>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--ui-border) bg-(--ui-surface) px-4 py-3" aria-label="Estado de caja de la sucursal activa" role="group">
+            <div className="pos-cash-card flex flex-wrap items-center justify-between gap-2 rounded-xl border border-(--ui-border) bg-(--ui-surface) px-4 py-3" aria-label="Estado de caja de la sucursal activa" role="group">
               <div className="min-w-0 wrap-anywhere">
                 <p className={`flex items-center gap-2 font-semibold ${cashOpen ? "text-(--ui-success)" : "text-(--ui-warning)"}`}>
                   <ActionIcon name="banknote"/>{cashOpen ? "Caja abierta" : cashClosed ? "Caja cerrada" : "Estado no disponible"}
@@ -236,13 +236,13 @@ const [ventaSeleccionada, setVentaSeleccionada] =
               <Link href="/caja" className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 font-semibold hover:bg-(--ui-panel)">
                 {cashClosed ? "Abrir caja" : cashOpen ? "Ver caja" : "Consultar caja"}
               </Link>
-              {cashOpen && !all && activeCash && <div className="flex w-full flex-wrap justify-between gap-2 text-xs text-(--ui-muted)">
+              {cashOpen && !all && activeCash && <div className="pos-cash-details flex w-full flex-wrap justify-between gap-2 text-xs text-(--ui-muted)">
+                <span className="pos-cash-expected md:order-last">Efectivo esperado: <strong className="text-foreground">{formatoDinero(efectivoEsperadoCaja)}</strong></span>
                 <span>Fondo: {formatoDinero(Number(activeCash.opening_amount))}</span><span>Ventas: {current?.cash_sales_count ?? 0}</span>
-                <span>Efectivo esperado: <strong className="text-foreground">{formatoDinero(efectivoEsperadoCaja)}</strong></span>
               </div>}
             </div>
           </div>
-          <div aria-label="Acciones rápidas" className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div aria-label="Acciones rápidas" className="pos-quick-links mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
             <Link href="/historial" className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-2 transition hover:border-green-300 hover:bg-slate-50">
               <span className="pos-icon-box flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-green-50"><ActionIcon name="receipt"/></span><span className="min-w-0 flex-1"><strong className="block text-sm font-semibold text-slate-900">Historial de ventas</strong><small className="hidden text-xs text-(--ui-muted) md:block">Tickets, devoluciones y conciliación</small></span><span aria-hidden="true" className="text-slate-400">›</span>
             </Link>

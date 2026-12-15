@@ -328,7 +328,7 @@ try {
   assert.equal(await sidebar.locator('[aria-current="page"]').getAttribute("href"),"/ventas");
   await navPage.getByRole("button",{name:"Contraer navegación"}).press("Space");
   await navPage.setViewportSize({width:375,height:812});
-  const opener = navPage.getByRole("button",{name:"Abrir navegación"});
+  const opener = navPage.getByRole("button",{name:"Más opciones"});
   await opener.press("Enter");
   await navPage.getByRole("button",{name:"Cerrar navegación"}).waitFor();
   await navPage.keyboard.press("Escape");
@@ -457,7 +457,7 @@ try {
   assert.equal(await launcher.getByText("Nueva venta",{exact:true}).count(),1,"one visible title in all layouts");
   assert.equal(await launcher.evaluate(el=>getComputedStyle(el).backgroundImage),"none");
   assert.equal(await launcher.innerText(),"Nueva venta");
-  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().height>=76));
+  assert.ok(await launcher.evaluate(el=>el.getBoundingClientRect().height>=56&&el.getBoundingClientRect().height<=76));
   const salePanel=operational.getByRole("group",{name:"Registrar una venta"});
   await salePanel.getByText("Abre la caja antes de cobrar.",{exact:true}).waitFor();
   assert.equal(await launcher.locator(".pos-sale-cash-note").count(),0,"cash instructions stay outside button");
@@ -488,12 +488,13 @@ try {
       const nodes=[el.querySelector('[aria-label="Registrar una venta"]'),el.querySelector('[aria-label="Estado de caja de la sucursal activa"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/historial"]'),el.querySelector('[aria-label="Acciones rápidas"] a[href="/inventario"]')];
       return nodes.map(node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width};});
     });
-    assert.ok(cards.every(c=>Math.abs(c.w-cards[0].w)<1),"All operation cards have equal widths at "+width);
     if(width>=768){
+      assert.ok(cards.every(c=>Math.abs(c.w-cards[0].w)<1),"All desktop operation cards have equal widths at "+width);
       assert.ok(Math.abs(cards[0].x-cards[2].x)<1&&Math.abs(cards[1].x-cards[3].x)<1,"Rows align at "+width);
       assert.ok(Math.abs(cards[0].y-cards[1].y)<1&&Math.abs(cards[2].y-cards[3].y)<1,"Two aligned rows at "+width);
     }else{
-      assert.ok(cards.every(c=>Math.abs(c.x-cards[0].x)<1)&&cards.every((c,i)=>i===0||c.y>cards[i-1].y),"Cards stack on narrow screens");
+      assert.ok(Math.abs(cards[0].w-cards[1].w)<1&&Math.abs(cards[2].w-cards[3].w)<1,"Mobile cash and sale are full width; quick links share a row");
+      assert.ok(cards[1].y>cards[0].y&&cards[2].y>cards[1].y&&Math.abs(cards[2].y-cards[3].y)<1&&cards[3].x>cards[2].x,"Mobile operational layout");
     }
     const headerLayout=await salePage.getByRole("heading",{name:"Punto de venta",exact:true}).evaluate(h=>{
       const header=h.closest("header");
@@ -509,7 +510,7 @@ try {
     }
     assert.ok(await salePage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),"No page overflow at "+width);
   }
-  console.log("PASS: four equal-width operation cards at mobile, tablet and desktop sizes");
+  console.log("PASS: compact mobile operations and aligned desktop cards");
   await salePage.setViewportSize({width:1280,height:900});
   assert.equal(await summary.getByRole("group").count(),4);
   const boxes=await summary.getByRole("group").evaluateAll(els=>els.map(el=>({y:el.getBoundingClientRect().y,height:el.getBoundingClientRect().height})));
@@ -1177,8 +1178,13 @@ try {
   await budgetPage.setViewportSize({width:390,height:844});
   assert.equal(await budgetPage.locator(".pos-top-links").evaluate(el => getComputedStyle(el).position), "fixed");
   assert.equal(await budgetPage.locator(".pos-mobile-more").isVisible(), true);
+  assert.equal(await budgetPage.locator(".pos-mobile-toggle").isVisible(), false);
+  const selectedTab=budgetPage.locator(".pos-top-links [aria-current]");
+  assert.equal(await selectedTab.count(),1);
+  assert.equal(await selectedTab.evaluate(el=>getComputedStyle(el).color),await budgetPage.evaluate(()=>{const e=document.createElement("span");e.style.color="var(--ui-success)";document.body.append(e);const color=getComputedStyle(e).color;e.remove();return color;}));
   await budgetPage.locator(".pos-mobile-more").click();
   assert.equal(await budgetPage.locator("#pos-sidebar").getAttribute("data-mobile-open"), "true");
+  await budgetPage.waitForFunction(()=>{const r=document.querySelector("#pos-sidebar").getBoundingClientRect();return Math.abs(r.bottom-innerHeight)<2&&Math.abs(r.width-innerWidth)<2;});
   await budgetPage.locator(".pos-mobile-group-toggle").first().click();
   assert.equal(await budgetPage.locator(".pos-mobile-group-toggle").first().getAttribute("aria-expanded"), "false");
   await budgetPage.keyboard.press("Escape");

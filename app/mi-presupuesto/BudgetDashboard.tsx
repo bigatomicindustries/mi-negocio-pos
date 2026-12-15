@@ -221,7 +221,7 @@ export default function BudgetDashboard({ entries, cards, period, day, monthlyEn
   return <>
     <section className="budget-hero" aria-label="Disponibilidad del periodo">
       <div className="budget-hero-main"><span className="budget-hero-label">Disponible del periodo</span><strong>{money(totals.available)}</strong><small>Solo efectivo y tarjetas de débito identificadas.</small></div>
-      <div className="budget-hero-side"><span>Balance de ingresos y gastos</span><strong>{money(totals.income - totals.expense)}</strong><small>Ingresos menos gastos, incluidas compras a crédito.</small></div>
+      <div className="budget-hero-side"><span>Balance de ingresos y gastos</span><strong data-negative={totals.income - totals.expense < 0}>{money(totals.income - totals.expense)}</strong><small>Ingresos menos gastos, incluidas compras a crédito.</small></div>
     </section>
     <dl className="budget-metrics overview-metrics">{metrics.filter(metric => metric.key !== "available").map(metric => <div className={`metric metric-${metric.key}`} key={metric.key}>
       <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"

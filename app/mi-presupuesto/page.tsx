@@ -202,7 +202,7 @@ function PersonalBudget({ owner }: { owner: string }) {
     : <p role="status">Cargando presupuesto…</p>;
   return <main ref={budgetRef} className="budget">
     <div className="budget-heading">
-      <div><h1>Mi Presupuesto</h1><p className="subtitle">Planifica tus ingresos, controla tus gastos y administra tu presupuesto.</p></div>
+      <div><h1>Mi Presupuesto</h1><p className="subtitle">Controla tus ingresos, gastos y metas.</p></div>
       <nav className="budget-nav" aria-label="Secciones de Mi Presupuesto">
         {views.map(item => <button type="button" key={item} aria-pressed={item === view}
           onClick={() => {
