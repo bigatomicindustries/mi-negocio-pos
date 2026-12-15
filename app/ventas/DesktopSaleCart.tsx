@@ -6,16 +6,16 @@ import CartQuantityInput from "./CartQuantityInput";
 import {quantityError,canIncrement,weightHint,quotedItem} from "./sales-cart-rules";
 import type { SalesController } from "./useSalesController";
 
-type Props = Pick<SalesController, "cart" | "invalidQuantity" | "cambiarCantidadKg" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "aumentarCantidad" | "disminuirCantidad" | "eliminarProducto" | "vaciarCarrito" | "total" | "discount" | "totalProductos" | "abrirCobro" | "formatoDinero">;
+type Props = Pick<SalesController, "cart" | "invalidQuantity" | "cambiarCantidadKg" | "setQuoteRetry" | "quote" | "quoteError" | "quoteReady" | "manualInvalid" | "appliedManualKind" | "aumentarCantidad" | "disminuirCantidad" | "eliminarProducto" | "vaciarCarrito" | "total" | "discount" | "totalProductos" | "abrirCobro" | "formatoDinero" | "parkDraft"> & { parkDisabled: boolean };
 
-export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidadKg, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, total, discount, totalProductos, abrirCobro, formatoDinero }: Props) {
+export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidadKg, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, parkDraft, parkDisabled, total, discount, totalProductos, abrirCobro, formatoDinero }: Props) {
   return (
           <aside className="hidden lg:block">
             <div className="rounded-2xl border border-slate-100 bg-white shadow-sm lg:sticky lg:top-20">
 
               {/* HEADER CARRITO */}
 
-              <div className="flex items-center justify-between border-b border-slate-100 p-6">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-slate-100 p-6">
 
                 <div>
                   <h2 className="text-xl font-bold">
@@ -30,12 +30,15 @@ export default function DesktopSaleCart({ cart, invalidQuantity, cambiarCantidad
                 </div>
 
                 {cart.length > 0 && (
-                  <button
-                    onClick={vaciarCarrito}
-                    className="min-h-11 text-sm font-medium text-(--ui-error)"
-                  >
-                    Vaciar
-                  </button>
+                  <div className="flex flex-wrap items-center gap-x-3">
+                    <button type="button" aria-label="Poner venta en espera" onClick={parkDraft} disabled={parkDisabled}
+                      className="min-h-11 text-sm font-medium text-(--ui-success) hover:underline focus-visible:outline-2 disabled:opacity-40">
+                      Poner en espera
+                    </button>
+                    <button type="button" onClick={vaciarCarrito} className="min-h-11 text-sm font-medium text-(--ui-error)">
+                      Vaciar
+                    </button>
+                  </div>
                 )}
               </div>
 
