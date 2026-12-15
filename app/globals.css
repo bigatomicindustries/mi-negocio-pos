@@ -763,3 +763,10 @@ html:has(dialog[open][aria-modal="true"]) { overflow: hidden; }
 @media screen and (max-width: 360px) {
   :root body .budget .budget-home .reference-parts label { display: grid; }
 }
+
+/* Operational home: layout only; existing theme tokens remain authoritative. */
+@media (min-width: 768px) {
+  :root body .pos-home .pos-seller-cta { min-height: 92px; }
+}
+.pos-home .pos-quick-links a { min-height: 52px; }
+.pos-home .pos-operation-panel .pos-cash-card { min-width: 0; }
