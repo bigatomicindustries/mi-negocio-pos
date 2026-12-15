@@ -1,6 +1,8 @@
 "use client";
 import { supabase } from "@/lib/supabase";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Button } from "../components/ui";
 import Link from "next/link";
 import { checkoutPhone } from "@/lib/checkoutShare";
 import { checkoutAction } from "../enlaces-de-pago/CheckoutCard";
@@ -23,6 +25,7 @@ type Props = {
   assertDraftCurrent:(id:string)=>void;
   onIntentSaved:(id:string)=>void;
   onBusyChange?: (busy: boolean) => void;
+  actionContainer?: HTMLElement | null;
 };
 export default function CheckoutPanel(p: Props) {
   const [customer, setCustomer] = useState(""),
@@ -97,6 +100,9 @@ export default function CheckoutPanel(p: Props) {
     }
   }
 
+  const generateButton = <Button disabled={busy || !enabled || !p.ready || pending} onClick={create} className="w-full min-h-12">
+    {busy ? "Generando…" : "Generar enlace de pago"}
+  </Button>;
   return (
     <div className="space-y-3">
       <p className="text-sm">{p.concept}</p>
@@ -145,13 +151,7 @@ export default function CheckoutPanel(p: Props) {
           />
         </label>
       </div>
-      <button
-        disabled={busy || !enabled || !p.ready || pending}
-        onClick={create}
-        className="w-full rounded-xl bg-green-700 p-3 font-semibold text-white disabled:opacity-40"
-      >
-        {busy ? "Generando…" : "Generar enlace de pago"}
-      </button>
+      {p.actionContainer ? createPortal(generateButton,p.actionContainer) : generateButton}
       {pending && <p role="status">Recupera la solicitud pendiente desde Nueva venta antes de generar otro enlace. Cierra este diálogo para continuar.</p>}
       {error && (
         <p role="alert">

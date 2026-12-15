@@ -66,6 +66,7 @@ try {
   let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
   const incidentEvents=[];
   let manualFixture=false; let cashEntries=0;
+  let pointFixture=null, linkFixture=false;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
   const productWrites = [];
@@ -84,7 +85,8 @@ try {
     if(path==="/rest/v1/rpc/get_manual_payment_policy") return send(manualPolicyFixture?{require_reference:true,approval_threshold:10}:{require_reference:false,approval_threshold:null});
     if(path==="/rest/v1/rpc/request_manual_payment_approval"){manualApprovalAttempts.push(req.postDataJSON().p_args);return send({status:manualPolicyFixture?"pending":"not_required"});}
     if(path==="/rest/v1/rpc/list_manual_payment_approvals") return send([]);
-    if(path==="/rest/v1/rpc/checkout_point_terminal") return send(null);
+    if(path==="/rest/v1/rpc/checkout_point_terminal") return send(pointFixture);
+    if(path==="/rest/v1/rpc/checkout_link_connection") return send({enabled:linkFixture});
     if(path==="/rest/v1/rpc/list_checkout_creation_recovery") return send([]);
     if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:fixtureRole,active:true,business_id:business});
     if(path==="/rest/v1/businesses") return send({id:business,name:"QA business",slug:"qa",active:true});
@@ -357,6 +359,52 @@ try {
   await auditCart.getByText("$44.00",{exact:true}).first().waitFor();
   await auditCart.getByRole("button",{name:/Cobrar .*44/}).click();
   const auditPayment=audit.getByRole("dialog",{name:"Cobrar venta"});
+  // Checkout-specific smoke tests run before the unrelated access/navigation suite.
+  await auditPayment.getByLabel("Efectivo recibido").waitFor();
+  await auditPayment.getByRole("button",{name:"Exacto",exact:true}).click();
+  assert.equal(await auditPayment.getByLabel("Efectivo recibido").inputValue(),"44.00");
+  assert.equal(await auditPayment.getByRole("spinbutton",{name:"Descuento manual",exact:true}).count(),0);
+  await auditPayment.getByRole("button",{name:"Agregar descuento"}).click();
+  await auditPayment.getByRole("spinbutton",{name:"Descuento manual",exact:true}).waitFor();
+  await auditPayment.getByRole("button",{name:"Agregar descuento"}).click();
+  assert.equal(await auditPayment.getByRole("spinbutton",{name:"Descuento manual",exact:true}).count(),0);
+  await auditPayment.getByRole("button",{name:"Tarjeta",exact:true}).click();
+  assert.equal(await auditPayment.getByRole("button",{name:"Enlace de pago",exact:true}).count(),0);
+  await auditPayment.getByRole("button",{name:"Agregar referencia o comprobante"}).click();
+  await auditPayment.getByRole("textbox",{name:/Referencia Tarjeta/}).waitFor();
+  await auditPayment.getByRole("button",{name:"Cancelar",exact:true}).click();
+  pointFixture="QA-POINT";linkFixture=true;
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).click();
+  await auditPayment.getByRole("button",{name:"Tarjeta",exact:true}).click();
+  const pointOption=auditPayment.getByRole("button",{name:"Terminal Point",exact:true});
+  await pointOption.waitFor();
+  assert.equal(await pointOption.getAttribute("aria-pressed"),"true");
+  await auditPayment.getByRole("button",{name:"Enlace de pago",exact:true}).click();
+  await auditPayment.locator("footer").getByRole("button",{name:"Generar enlace de pago",exact:true}).waitFor();
+  assert.equal(await auditPayment.getByRole("button",{name:/Confirmar pago/}).count(),0);
+  await auditPayment.getByRole("button",{name:"Cancelar",exact:true}).click();
+  pointFixture=null;
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).click();
+  await auditPayment.getByRole("button",{name:"Tarjeta",exact:true}).click();
+  await auditPayment.locator("footer").getByRole("button",{name:"Generar enlace de pago",exact:true}).waitFor();
+  assert.equal(await auditPayment.getByRole("button",{name:"Terminal Point",exact:true}).count(),0);
+  await auditPayment.getByRole("button",{name:"Cancelar",exact:true}).click();
+  linkFixture=false;
+  manualPolicyFixture=true;
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).click();
+  await auditPayment.getByRole("button",{name:"Tarjeta",exact:true}).click();
+  await auditPayment.getByRole("textbox",{name:/Referencia Tarjeta/}).waitFor();
+  assert.equal(await auditPayment.getByRole("button",{name:/Confirmar pago/}).isDisabled(),true);
+  await auditPayment.getByText(/Se requiere autorización de otro administrador/).waitFor();
+  await auditPayment.getByRole("button",{name:"Cancelar",exact:true}).click();
+  manualPolicyFixture=false;
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).click();
+  for(const width of [375,768,1280]){
+    await audit.setViewportSize({width,height:812});
+    assert.ok(await auditPayment.evaluate(el=>{const body=el.querySelector("[data-dialog-scroll]"),footer=el.querySelector("footer"),header=el.querySelector("header");if(!body||!footer||!header)return false;const before=footer.getBoundingClientRect().top;body.scrollTop=body.scrollHeight;const r=el.getBoundingClientRect();return r.top>=-1&&r.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1&&getComputedStyle(el).overflowY==="hidden"&&getComputedStyle(body).overflowY==="auto"&&Math.abs(footer.getBoundingClientRect().top-before)<1;}),"Split checkout fits and keeps actions visible at "+width);
+  }
+  await audit.setViewportSize({width:1280,height:900});
+  console.log("PASS checkout UX: exact cash, optional discount and reference, manual approval, all card connection states, internal scroll and fixed footer");
   await auditPayment.getByRole("button",{name:"Pago mixto"}).click();
   await auditPayment.getByLabel("Importe Efectivo").pressSequentially("0,10");
   await auditPayment.getByLabel("Importe Tarjeta").fill("34");
@@ -784,9 +832,15 @@ try {
   await cashField.pressSequentially("20,50");
   await payment.getByText("$5.50",{exact:true}).first().waitFor();
   await cashField.fill("2,00");
-  await payment.getByText("El efectivo recibido es insuficiente.",{exact:true}).waitFor();
+  await payment.getByText("Falta por recibir",{exact:true}).waitFor();
+  await payment.getByText("$13.00",{exact:true}).waitFor();
+  await payment.getByRole("button",{name:"Exacto",exact:true}).click();
+  assert.equal(await cashField.inputValue(),"15.00");
   await cashField.fill("");
   console.log("PASS: closed till preserves cart, decimal comma cash and change");
+  await payment.getByRole("button",{name:"Tarjeta",exact:true}).click();
+  assert.equal(await payment.getByRole("button",{name:"Enlace de pago",exact:true}).count(),0);
+  await payment.getByText("Herramientas de prueba Point",{exact:true}).click();
   await payment.getByRole("button",{name:/Terminal Point · PRUEBA/}).click();
   const lab=salePage.getByRole("dialog",{name:"Cobro Point de prueba"});
   await lab.getByRole("button",{name:"Enviar cobro de prueba"}).click();
@@ -817,6 +871,7 @@ try {
       const r = el.getBoundingClientRect();
       return r.top >= -1 && r.bottom <= innerHeight+1 && el.scrollWidth <= el.clientWidth+1;
     }), "Payment fits viewport "+width);
+    assert.ok(await payment.evaluate(el=>{const body=el.querySelector("[data-dialog-scroll]"),footer=el.querySelector("footer"),header=el.querySelector("header");if(!body||!footer||!header)return false;const before=footer.getBoundingClientRect().top;body.scrollTop=body.scrollHeight;return getComputedStyle(el).overflowY==="hidden"&&getComputedStyle(body).overflowY==="auto"&&Math.abs(footer.getBoundingClientRect().top-before)<1&&header.getBoundingClientRect().bottom<=body.getBoundingClientRect().top+1;}),"Checkout uses internal scrolling and a fixed footer");
   }
   await salePage.setViewportSize({width:1280,height:900});
   await payment.getByRole("button",{name:"Cancelar",exact:true}).focus();
@@ -827,6 +882,8 @@ try {
   console.log("PASS: keyboard search, payment focus, dirty dismissal and responsive dialog");
   const confirmQuoteButton=payment.getByRole("button",{name:"Confirmar cobro",exact:true});
   const manualDiscount=payment.getByRole("spinbutton",{name:"Descuento manual",exact:true});
+  assert.equal(await manualDiscount.count(),0);
+  await payment.getByRole("button",{name:"Agregar descuento"}).click();
   const quoteBeforeBurst=quoteAttempts.length;
   // Three actual input edits within the debounce window.
   await manualDiscount.fill("1");
@@ -866,10 +923,30 @@ try {
   console.log("PASS: server-side catalog search, pagination and selective stock refresh");
   console.log("PASS: checkout through separated payment and completed ticket dialogs");
   // AF-005: no sale or cart consumption while a manual payment needs approval.
+  // Availability changes the UI, never submits a charge by selecting a method.
+  await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+  pointFixture="QA-POINT";linkFixture=true;
+  await payButton.click();
+  await payment.getByRole("button",{name:"Tarjeta",exact:true}).click();
+  await payment.getByRole("button",{name:"Terminal Point",exact:true}).waitFor();
+  assert.equal(await payment.getByRole("button",{name:"Terminal Point",exact:true}).getAttribute("aria-pressed"),"true");
+  await payment.getByRole("button",{name:"Enlace de pago",exact:true}).click();
+  await payment.getByRole("button",{name:"Generar enlace de pago",exact:true}).waitFor();
+  assert.equal(await payment.locator("footer").getByRole("button",{name:"Generar enlace de pago",exact:true}).count(),1);
+  assert.equal(saleAttempts.length,1);
+  await payment.getByRole("button",{name:"Cancelar",exact:true}).click();
+  pointFixture=null;
+  await payButton.click();
+  await payment.getByRole("button",{name:"Tarjeta",exact:true}).click();
+  await payment.getByRole("button",{name:"Generar enlace de pago",exact:true}).waitFor();
+  assert.equal(await payment.getByRole("button",{name:"Terminal Point",exact:true}).count(),0);
+  await payment.getByRole("button",{name:"Cancelar",exact:true}).click();
+  linkFixture=false;
+  await salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
   manualPolicyFixture=true;
   await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
   await payButton.click();
-  await payment.getByRole("button",{name:/Tarjeta Confirmación manual/}).click();
+  await payment.getByRole("button",{name:"Tarjeta",exact:true}).click();
   const refInput=payment.getByRole("textbox",{name:/Referencia Tarjeta/});
   await payment.getByText(/Se requiere autorización de otro administrador/).waitFor();
   const manualConfirm=payment.getByRole("button",{name:/Confirmar pago/});
