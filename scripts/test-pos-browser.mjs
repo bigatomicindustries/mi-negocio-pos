@@ -668,6 +668,26 @@ try {
   await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
   await salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
   await salePage.getByRole("region",{name:"Borradores de venta"}).waitFor({state:"detached"});
+  // A long queue stays compact but every saved sale remains reachable.
+  for(let count=1;count<=4;count++){
+    await salePage.getByRole("button",{name:"Agregar",exact:true}).first().click();
+    await salePage.locator("aside").getByRole("button",{name:"Poner venta en espera"}).click();
+    await desktopWaiting.getByRole("heading",{name:`Ventas en espera (${count})`}).waitFor();
+  }
+  assert.equal(await desktopWaiting.getByRole("listitem").count(),3);
+  const moreWaiting=desktopWaiting.getByRole("button",{name:"Ver todas (+1)",exact:true});
+  assert.equal(await moreWaiting.getAttribute("aria-expanded"),"false");
+  await moreWaiting.click();
+  assert.equal(await desktopWaiting.getByRole("listitem").count(),4);
+  await desktopWaiting.getByRole("button",{name:"Mostrar menos",exact:true}).click();
+  assert.equal(await desktopWaiting.getByRole("listitem").count(),3);
+  for(let count=3;count>=0;count--){
+    salePage.once("dialog",dialog=>dialog.accept());
+    await desktopWaiting.getByRole("button",{name:/Eliminar venta en espera/}).first().click();
+    if(count)await desktopWaiting.getByRole("heading",{name:`Ventas en espera (${count})`}).waitFor();
+    else await desktopWaiting.waitFor({state:"detached"});
+  }
+  console.log("PASS: waiting sales list preview, expansion, collapse and removal");
   console.log("PASS AF-004: quick-sale close, waiting sale, reload, restore and explicit clear");
   // A different branch must never open the first cashier's draft.
   fixtureTier="business-v1";transferFixture=true;
