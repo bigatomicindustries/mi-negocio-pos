@@ -7,9 +7,9 @@ let temporary: boolean | undefined;
 function snapshot() {
   if (temporary !== undefined) return temporary;
   try {
-    return localStorage.getItem(key) !== "expanded";
+    return localStorage.getItem(key) === "collapsed";
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -38,6 +38,6 @@ function setCollapsed(value: boolean) {
 }
 
 export function useSidebar() {
-  const collapsed = useSyncExternalStore(subscribe, snapshot, () => true);
+  const collapsed = useSyncExternalStore(subscribe, snapshot, () => false);
   return [collapsed, setCollapsed] as const;
 }
