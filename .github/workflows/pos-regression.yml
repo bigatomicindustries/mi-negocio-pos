@@ -91,6 +91,10 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214223200_af_005_verified_point_exemption.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214224000_af_006_financial_incidents.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215030000_pos_audit_integrity_13.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215224850_af_03_closed_sale_regularization.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215224915_af_03_disambiguate_regularization.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215224937_af_03_regularization_variable_names.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215225024_af_03_cash_overage_reclassification.sql
       - name: Real SQL integration tests (final migrated schema)
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_mobile_compatibility.sql
