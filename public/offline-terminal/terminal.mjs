@@ -1,4 +1,4 @@
-import {assertCartCurrent,unlockVault,saveVault,refreshVault,exclusive,recordCash,cents,encryptedBackup} from "./core.mjs";
+import {suspendCart,recoverCart,assertCartCurrent,unlockVault,saveVault,refreshVault,exclusive,recordCash,cents,encryptedBackup} from "./core.mjs";
 const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n/100);
 const labels={refunded:"Cancelada · verificar devolución",queued:"Pendiente",sending:"En envío",committed_needs_ack:"Confirmada por reconocer",synced:"Conciliada",review:"En revisión"};
 const prod=location.hostname==="pos.mybusiness.mx";
@@ -9,7 +9,7 @@ function network(){$("net").textContent=navigator.onLine?"Red disponible":"Sin c
 window.addEventListener("online",network);window.addEventListener("offline",network);network();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("/offline-terminal/sw.js",{scope:"/offline-terminal/",updateViaCache:"none"}).then(()=>navigator.serviceWorker.ready).then(async()=>{
  const sales=location.pathname.startsWith("/ventas");
- const cache=await caches.open(sales?"mi-negocio-ventas-v5":"mi-negocio-offline-terminal-v5");
+ const cache=await caches.open(sales?"mi-negocio-ventas-v6":"mi-negocio-offline-terminal-v6");
  for(const asset of ["index.html","terminal.mjs","core.mjs","manifest.webmanifest","icon.svg"]){
    if(!await cache.match(new URL(asset,document.baseURI)))throw Error("Caché incompleta");
  }
@@ -32,7 +32,11 @@ $("lock").onclick=lock;
 function el(tag,t){const e=document.createElement(tag);e.textContent=t;return e}
 function btn(t,fn,disabled=false){const b=el("button",t);b.onclick=fn;b.disabled=disabled;return b}
 function total(){return handle?.state.catalog.reduce((n,p)=>n+p.price*(cart[p.id]||0),0)||0}
-function change(){if(!handle)return;let paid=-1;try{paid=cents($("paid").value)}catch{}const t=total(),valid=!handle.state.stopped&&Date.now()>=handle.state.preparedAt&&Date.now()<handle.state.expiresAt;$("total").textContent=money(t);$("change").textContent=paid>=t&&t>0?"Cambio: "+money(paid-t):"Ingresa efectivo suficiente";$("charge").disabled=busy||!cacheReady||!valid||t<=0||paid<t}
+function change(){if(!handle)return;
+const empty=Object.keys(cart).length===0;
+$("pause").disabled=busy||empty||!!handle.state.suspended||handle.state.stopped;
+$("resume").disabled=busy||!empty||!handle.state.suspended||handle.state.stopped;
+let paid=-1;try{paid=cents($("paid").value)}catch{}const t=total(),valid=!handle.state.stopped&&Date.now()>=handle.state.preparedAt&&Date.now()<handle.state.expiresAt;$("total").textContent=money(t);$("change").textContent=paid>=t&&t>0?"Cambio: "+money(paid-t):"Ingresa efectivo suficiente";$("charge").disabled=busy||!cacheReady||!valid||t<=0||paid<t}
 function render(){if(!handle)return;const s=handle.state,term=$("search").value.toLowerCase().trim();$("scope").textContent=(s.stopped?"Ventas detenidas · ":Date.now()>=s.expiresAt?"Autorización vencida · ":"")+s.scope.businessName+" · "+s.scope.branchName+" · "+s.scope.cashierName+" · vence "+new Date(s.expiresAt).toLocaleString("es-MX");$("products").replaceChildren();$("cart").replaceChildren();$("sales").replaceChildren();for(const p of s.catalog.filter(p=>p.name.toLowerCase().includes(term)||p.barcode.includes(term)).slice(0,100)){const row=el("div","");row.className="row";row.append(el("span",p.name+" · "+money(p.price)+" · "+p.stock+" disp."),btn("Agregar",()=>{cart[p.id]=(cart[p.id]||0)+1;render()},busy||(cart[p.id]||0)>=p.stock));$("products").append(row)}for(const p of s.catalog){const q=cart[p.id]||0;if(!q)continue;const row=el("div","");row.className="row";row.append(el("span",q+" × "+p.name+" · "+money(q*p.price)),btn("−",()=>{if(--cart[p.id]<=0)delete cart[p.id];render()},busy));$("cart").append(row)}for(const sale of [...s.sales].reverse()){const row=el("div","");row.className="row";row.append(el("span",money(sale.total)+" · "+(labels[sale.status]||sale.status)+" · "+sale.id),btn("Ticket",()=>printSale(sale)));$("sales").append(row)}if(!s.sales.length)$("sales").append(el("p","No hay ventas locales."));change()}
 function printSale(s){$("receipt").textContent=[prod?handle.state.scope.businessName+" · "+handle.state.scope.branchName+" · Ticket offline":"MI NEGOCIO DEV — SIN VALIDEZ COMERCIAL","LOCAL "+s.id,"TERMINAL "+handle.state.scope.lease,"CAJERO "+handle.state.scope.cashierName,"EFECTIVO · NO ES CFDI","DESCUENTO "+money(s.discount??0),new Date(s.createdAt).toLocaleString("es-MX"),...s.lines.map(l=>l.quantity+" x "+l.name+" "+money(l.quantity*l.unitPrice)),"TOTAL "+money(s.total),"RECIBIDO "+money(s.paid),"CAMBIO "+money(s.paid-s.total),"ESTADO "+(labels[s.status]||s.status),s.serverNumber?"FOLIO "+s.serverNumber:""].join("\n");window.print();$("receipt").textContent=""}
 $("search").oninput=render;$("paid").oninput=change;
@@ -64,3 +68,32 @@ async function refreshCart(){
 }
 
 $("pass").addEventListener("keydown",event=>{if(event.key==="Enter")$("unlock").click()});
+
+async function switchCart(restore){
+  if(!handle||busy)return;
+  busy=true;
+  render();
+  try{
+    await exclusive(async()=>{
+      await refreshCart();
+      if(restore&&Object.keys(cart).length)throw Error("Vacía el carrito actual.");
+      const result=restore?recoverCart(handle.state):{state:suspendCart(handle.state,cart),cart:{}};
+      await saveVault(handle,result.state);
+      cart=result.cart;
+      $("paid").value="";
+      message(result.adjusted?"Se ajustaron cantidades a las existencias. Revisa antes de cobrar.":restore?"Carrito recuperado.":"Carrito suspendido sin cobrar.");
+    });
+  }catch(e){message(e.message)}finally{busy=false;render();activity()}
+}
+$("pause").onclick=()=>switchCart(false);
+$("resume").onclick=()=>switchCart(true);
+$("search").addEventListener("keydown",event=>{
+  if(event.key!=="Enter"||!handle||busy||!event.target.value.trim())return;
+  const matches=handle.state.catalog.filter(p=>p.barcode===event.target.value.trim());
+  if(matches.length!==1)return message("Código inexistente o ambiguo. Selecciona el producto.");
+  const p=matches[0];
+  if((cart[p.id]||0)>=p.stock)return message("Sin existencias asignadas.");
+  cart[p.id]=(cart[p.id]||0)+1;
+  event.target.value="";
+  render();
+});

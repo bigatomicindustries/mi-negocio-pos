@@ -265,3 +265,30 @@ export async function verifyBackup(state,send){
     state.sales.some((s,i)=>["synced","refunded"].includes(s.status)&&result.manifest[i]!==s.id))
     throw Error("Copia desactualizada o incompatible. Busca un respaldo más reciente.");
 }
+
+export function suspendCart(state,cart){
+  if(state.stopped||state.finished||state.suspended||!Object.keys(cart).length)
+    throw Error("Revisa el carrito suspendido y la autorización.");
+  // Suspending never reserves additional stock or posts a payment.
+  const items=Object.entries(cart).map(([product_id,quantity])=>({product_id,quantity}));
+  for(const item of items){
+    const p=state.catalog.find(x=>x.id===item.product_id);
+    if(!p||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>p.stock)
+      throw Error("Revisa las existencias antes de suspender.");
+  }
+  return {...state,suspended:{lease:state.scope.lease,items}};
+}
+
+export function recoverCart(state){
+  const saved=state.suspended;
+  if(!saved||saved.lease!==state.scope.lease||state.stopped)
+    throw Error("Carrito suspendido no disponible.");
+  const cart={};
+  let adjusted=false;
+  for(const {product_id,quantity} of saved.items){
+    const available=state.catalog.find(p=>p.id===product_id)?.stock??0;
+    if(quantity>available)adjusted=true;
+    if(available)cart[product_id]=Math.min(quantity,available);
+  }
+  return {cart,adjusted,state:{...state,suspended:null}};
+}

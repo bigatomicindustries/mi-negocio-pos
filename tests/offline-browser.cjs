@@ -45,11 +45,43 @@ const path = require("node:path");
     await page.reload();
     await unlock(page);
     await page.fill("#search","234");
-    await page.click("#products button");
+    await page.press("#search","Enter");
+    await page.click("#pause");
+    await page.waitForFunction(()=>!document.querySelector("#resume").disabled);
+    await page.reload();
+    await unlock(page);
+    await page.click("#resume");
+    await page.waitForSelector("#cart button");
+    const other=await context.newPage();
+    await other.goto(origin+"/offline-terminal/index.html");
+    await unlock(other);
+    await other.click("#products button");
+    await other.fill("#paid","20");
+    await page.evaluate(()=>{
+      const original=IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put=function(...args){
+        const req=original.apply(this,args);
+        IDBObjectStore.prototype.put=original;
+        this.transaction.abort();
+        return req;
+      };
+    });
+    await page.fill("#paid","20");
+    await page.click("#charge");
+    await page.waitForFunction(()=>!document.querySelector("#charge").disabled);
+    assert.equal(await page.locator("#sales button").count(),0);
+    assert.deepEqual(await page.evaluate(async()=>{
+      const m=await import("/offline-terminal/core.mjs");
+      const {state}=await m.unlockVault("synthetic-only-pass");
+      return [state.sales.length,state.catalog[0].stock];
+    }),[0,2]);
     await page.fill("#paid","20");
     await page.click("#charge");
     await page.waitForSelector("#sales button");
     assert.match(await page.textContent("#status"),/5\.00/);
+    await other.evaluate(()=>document.querySelector("#charge").click());
+    await other.waitForFunction(()=>document.querySelector("#status").textContent.includes("cambiaron"));
+    assert.equal(await other.locator("#sales button").count(),1);
     await context.close();
     // A restarted worker may have its own network context. Cut the origin too.
     await new Promise(resolve=>server.close(resolve));

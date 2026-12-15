@@ -79,6 +79,19 @@ function Terminal({scope}){
    if(!enabled)throw Error("Nuevas autorizaciones deshabilitadas.");
    if(!await navigator.storage?.persist?.()||!await navigator.storage.persisted())
      throw Error("El navegador no concedió almacenamiento persistente. Instala la aplicación y reintenta.");
+   // Do not let an old cached terminal create tickets without v2 sequences.
+   const registration=await navigator.serviceWorker.register("/offline-terminal/sw.js",{scope:"/offline-terminal/",updateViaCache:"none"});
+   const worker=registration.installing;
+   if(worker)await new Promise((resolve,reject)=>{
+     function checkVersion(){
+       if(worker.state==="activated")resolve();
+       if(worker.state==="redundant"||(worker.state==="installed"&&registration.active))reject(Error("Cierra las terminales antiguas y vuelve a preparar."));
+     }
+     worker.addEventListener("statechange",checkVersion);
+     checkVersion();
+   });
+   if(!registration.active||registration.waiting||!await caches.has("mi-negocio-offline-terminal-v6"))
+     throw Error("Actualiza la terminal antes de reservar.");
    const intent=openingIntent({...scope,lease:crypto.randomUUID(),cashId:cash.id},cap);
    if(h)await save(h,intent);else vault.current=await createVault(intent,pass);
    setPass("");setExists(true);setLocal(intent);
@@ -108,7 +121,8 @@ function Terminal({scope}){
    }
    const errors=[];
    // A second tab may have appended sales since the previous attempt.
-   for(const sale of pending(h.state)){
+   // Release the cross-tab lock between batches.
+   for(const sale of pending(h.state).slice(0,10)){
      let next;
      const attempts=(sale.attempts||0)+1;
      const sending={...h.state,sales:h.state.sales.map(x=>x.id===sale.id?{...x,attempts,status:"sending"}:x)};
@@ -120,7 +134,7 @@ function Terminal({scope}){
      }catch(e){
        delay.current=Math.min(120000,delay.current*2);
        const review=!!e.code;
-       await save(h,{...h.state,sales:h.state.sales.map(x=>x.id===sale.id?
+       await save(h,{...h.state,autoSync:review?false:h.state.autoSync,sales:h.state.sales.map(x=>x.id===sale.id?
          {...x,status:review?"review":"queued",lastError:review?"Requiere revisión":"Respuesta pendiente"}:x)});
        if(review)setAuto(false);
        errors.push(review?"Revisa la autorización y el ticket antes de reintentar.":"Sin confirmación. Se conserva el ticket.");
@@ -128,10 +142,11 @@ function Terminal({scope}){
      }
      await save(h,next);
    }
-   setMessage(errors.length?"Pendientes: "+errors[0]:"Conciliación terminada. Verifica los folios.");
+   setMessage(errors.length?"Pendientes: "+errors[0]:pending(h.state).length?"Quedan ventas por conciliar. Continúa o activa el reintento automático.":"Conciliación terminada. Verifica los folios.");
  }
  async function finish(h){
    if(!h||pending(h.state).length)throw Error("Concilia los pendientes antes de finalizar.");
+   if(h.state.suspended&&!confirm("Hay un carrito suspendido sin cobrar. ¿Descartarlo al finalizar?"))return;
    if(!confirm("¿Detener ventas offline y liberar la reserva?"))return;
    await save(h,{...h.state,stopped:true});
    await save(h,await closeLease(h.state,rpc));
@@ -147,9 +162,12 @@ function Terminal({scope}){
  }
  useEffect(()=>{
    if(!auto||!local||local.finished||local.opening||busy)return;
-   const online=()=>void run(sync);
+   const online=()=>void run(async h=>{
+     if(!h||h.state.finished||!pending(h.state).length)return;
+     await sync(h);
+   });
    window.addEventListener("online",online);
-   const timer=setTimeout(online,delay.current);
+   const timer=setTimeout(online,pending(local).length?delay.current:15000);
    return()=>{clearTimeout(timer);window.removeEventListener("online",online)};
  // eslint-disable-next-line react-hooks/exhaustive-deps
  },[auto,local,busy]);

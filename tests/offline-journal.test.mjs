@@ -43,3 +43,14 @@ test("rechaza importes ambiguos y acepta decimales exactos",()=>{
   for(const input of ["1e4","0.000000001"," ",true,Infinity])assert.throws(()=>cents(input));
   assert.equal(cents("0.29"),29);
 });
+
+test("suspender no cobra ni descuenta, recuperar ajusta al stock vigente",async()=>{
+  const {suspendCart,recoverCart}=await import("../public/offline-terminal/core.mjs");
+  const paused=suspendCart(base,{[product.id]:5});
+  assert.equal(paused.sales.length,0);
+  assert.equal(paused.catalog[0].stock,5);
+  const {cart,state,adjusted}=recoverCart(sell(paused,4).state);
+  assert.equal(cart[product.id],4);
+  assert.ok(adjusted);
+  assert.equal(state.suspended,null);
+});
