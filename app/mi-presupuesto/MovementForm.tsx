@@ -49,10 +49,14 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
     ? cards.filter(c => c.card_type === "Crédito" && (!c.archived_at || c.available < (c.credit_limit ?? c.opening_available)))
     : operation === "expense" ? cards.filter(c => !c.archived_at) : debit;
   const credit = operation === "expense" ? cards.find(c => c.id === account && c.card_type === "Crédito") : undefined;
+  // Older backends ignore unknown payload keys. Never send an MSI until
+  // the overview confirms that the migration is installed.
+  const msiSupported = Array.isArray(credit?.installments);
   const cutoff = credit?.cutoff_day ?? 0, paymentDay = credit?.payment_day ?? 0;
   const today = localDate(new Date()).slice(0,10);
   const firstCutoff = cutoffOverride || (cutoff && date ? firstInstallmentCutoff(date,cutoff) : "");
-  const validPlan = !!credit && cutoff > 0 && paymentDay > 0 && !!firstCutoff && months >= 2 && months <= 36 && Number.isInteger(months)
+  const validPlan = !!credit && msiSupported && cutoff > 0 && paymentDay > 0 && !!firstCutoff && months >= 2 && months <= 36 && Number.isInteger(months)
+    && firstCutoff === firstInstallmentCutoff(firstCutoff,cutoff) && (imported || firstCutoff >= date)
     && (!imported || firstNumber >= 1 && firstNumber <= months && Number.isInteger(firstNumber)) && Number(amount)*100 >= months;
   const parts = validPlan ? installmentSchedule({total_cents:Math.round(Number(amount)*100), months, first_number:imported?firstNumber:1,first_cutoff:firstCutoff,cutoff_day:cutoff,payment_day:paymentDay}) : [];
   const options = (items: Card[]) => items.map(c => <option key={c.id} value={c.id}>
@@ -154,8 +158,8 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
               {operation !== "payment" && source !== "cash" && <option value="cash">Efectivo</option>}
               {options(targets.filter(c => c.id !== source))}
             </select></label>}
-          {credit && <label>Modalidad de compra<select value={msi?"msi":"single"} onChange={e=>setMsi(e.target.value==="msi")}><option value="single">Una sola exhibición</option><option value="msi">Meses sin intereses (MSI)</option></select></label>}
-          {credit && msi && <>
+          {credit && msiSupported && <label>Modalidad de compra<select value={msi?"msi":"single"} onChange={e=>setMsi(e.target.value==="msi")}><option value="single">Una sola exhibición</option><option value="msi">Meses sin intereses (MSI)</option></select></label>}
+          {credit && msiSupported && msi && <>
             {(!cutoff || !paymentDay) && <p role="alert">Configura primero el día de corte y el día límite de pago de esta tarjeta.</p>}
             <label>Tipo de registro<select value={imported?"existing":"new"} onChange={e=>{setImported(e.target.value==="existing");setCutoffOverride("");}}><option value="new">Compra nueva</option><option value="existing">MSI en curso</option></select></label>
             <label>Número de mensualidades<input name="months" type="number" min="2" max="36" step="1" required value={months} onChange={e=>setMonths(Number(e.target.value))}/></label>
@@ -164,6 +168,7 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
             <label>Fecha de corte de la {imported?"primera mensualidad pendiente":"primera mensualidad"}<input name="first_cutoff" type="date" required value={firstCutoff} onChange={e=>setCutoffOverride(e.target.value)}/></label>
             <small>Usa el corte real del estado de cuenta si el banco procesó la compra en otro periodo. La última mensualidad absorbe diferencias de centavos.</small>
             {imported && <label><input name="unrecorded" type="checkbox" required/> Esta deuda pendiente todavía no está incluida en el saldo inicial ni en otros movimientos de la tarjeta.</label>}
+            {credit.payment_pending_amount != null && <small>Si registraste manualmente el importe del estado de cuenta, este sustituye la estimación del mes. No sumes las mensualidades otra vez.</small>}
             {parts.length>0 && <div className="category"><div className="row"><span>Saldo que ocupará crédito</span><b>{money(parts.reduce((n,p)=>n+p.cents,0)/100)}</b></div><div className="row"><span>Primera mensualidad · {parts[0].due}</span><b>{money(parts[0].cents/100)}</b></div><small>{parts.length} mensualidades pendientes</small></div>}
           </>}
           {operation === "expense" && <label>Categoría<select name="category" defaultValue="Otros">
