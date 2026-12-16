@@ -67,6 +67,7 @@ puedeOperar: boolean;
   esPlatformAdmin: boolean;
 
   cerrarSesion: () => Promise<void>;
+  actualizarNombre: (nombre: string) => Promise<void>;
 };
 
 const AuthContext =
@@ -500,6 +501,11 @@ if (event === "SIGNED_IN" && session?.user) {
   return;
 }
 
+      if (event === "USER_UPDATED" && session?.user && userRef.current?.id === session.user.id) {
+        setUser(session.user);
+        return;
+      }
+
       // Cierre de sesión real.
       if (event === "SIGNED_OUT") {
         limpiarEstado();
@@ -554,11 +560,26 @@ useEffect(() => {
   };
 }, [negocio?.id, user?.id]);
 
+// Capture server-derived session metadata once after a validated web sign-in.
+useEffect(() => {
+  if (!perfil?.id || perfil.id !== user?.id) return;
+  void supabase.rpc("record_my_account_access").then(() => {}, () => {});
+}, [perfil?.id, user?.id]);
+
+async function actualizarNombre(nombre: string) {
+  const id = userRef.current?.id;
+  const name = nombre.trim();
+  if (!id || !name || Array.from(name).length > 100 || /[\x00-\x1f\x7f]/.test(name)) throw new Error("Escribe un nombre válido de 1 a 100 caracteres.");
+  const { data, error } = await supabase.from("profiles").update({ full_name: name }).eq("id", id).select("id, full_name").single();
+  if (error || !data || data.id !== id) throw new Error("No se pudo guardar el nombre. Intenta nuevamente.");
+  setPerfil(previous => previous?.id === id ? { ...previous, full_name: data.full_name } : previous);
+}
+
 async function cerrarSesion() {
   setCerrandoSesion(true);
 
   try {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   } finally {
     limpiarEstado();
   }
@@ -605,6 +626,7 @@ return (
     esPlatformAdmin,
 
     cerrarSesion,
+    actualizarNombre,
   }}
 >
       {children}

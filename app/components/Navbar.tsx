@@ -5,8 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useSidebar } from "./useSidebar";
-import { nombreRol } from "@/lib/roles";
 import { planLabel } from "@/lib/pos-access";
+import AccountMenu from "./AccountMenu";
 
 const icons = {
   paymentLink: "M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7l2-2",
@@ -77,7 +77,6 @@ export default function Navbar() {
   const inPlatform = esPlatformAdmin && isCurrent(pathname, "/superadmin");
   const businessName = negocio?.name || "Mi Negocio";
   const sidebarName = inPlatform ? "SUPERADMIN" : businessName;
-  const accountName = esPlatformAdmin ? "SUPERADMIN" : perfil?.full_name || "Mi cuenta";
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -278,6 +277,7 @@ export default function Navbar() {
         </Link>)}
         <button type="button" className="pos-top-link pos-mobile-more" aria-label="Más opciones" aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={openMobile}><Icon name="menu"/><span>Más</span></button>
       </nav>
+      <AccountMenu key={perfil?.id ?? "account"} disabled={mobileOpen}/>
     </header>
     <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); restoreMobileFocus(); }} />
     <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación"
@@ -311,12 +311,6 @@ export default function Navbar() {
         })}
       </nav>
       {perfil && <div className="pos-account">
-        <div className="pos-account-info" title={accountName}>
-          <span className="pos-avatar" aria-hidden="true">{esPlatformAdmin ? "A" : accountName.charAt(0).toUpperCase()}</span>
-          <div className="pos-side-text"><div className="pos-account-name">{accountName}</div>
-            <div className="pos-account-role">{esPlatformAdmin ? "Administrador de plataforma" : nombreRol(perfil.role)}</div>
-          </div>
-        </div>
         {!inPlatform && planLabel(planSlug) && (canAccessModule("plan") ? <Link href="/plan" onClick={closeMobile} className="pos-side-link" title={planLabel(planSlug) ?? "Plan y uso"}><Icon name="plan"/><span className="pos-side-text">{planLabel(planSlug)}</span></Link> : <div className="pos-side-link" title={planLabel(planSlug) ?? undefined}><Icon name="plan"/><span className="pos-side-text">{planLabel(planSlug)}</span></div>)}
         <button type="button" className="pos-side-link pos-logout" onClick={logout} title="Cerrar sesión" aria-label="Cerrar sesión"><Icon name="logout" /><span className="pos-side-text">Cerrar sesión</span></button>
       </div>}

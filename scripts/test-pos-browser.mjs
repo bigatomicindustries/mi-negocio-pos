@@ -63,6 +63,8 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
+  let profileName = "QA admin", otherSessionsClosed = false, passwordUpdated = false;
+  const accountSession = {id:"qa-session",started_at:"2026-12-16T12:00:00Z",last_activity:"2026-12-16T12:00:00Z",browser:"Chrome/130 Windows",current_session:true};
   let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
   const incidentEvents=[];
   let manualFixture=false; let cashEntries=0; let reportsDashboardFixture=false;
@@ -73,10 +75,14 @@ try {
   const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
-    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS","content-type":"application/json"};
+    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,PATCH,PUT,DELETE,OPTIONS","content-type":"application/json"};
     const send = (data,status=200) => route.fulfill({status,headers,body:JSON.stringify(data)});
     if(req.method()==="OPTIONS") return route.fulfill({status:204,headers});
-    if(path==="/auth/v1/user") return send(user);
+    if(path==="/auth/v1/user"){if(req.method()==="PUT"){const q=req.postDataJSON();assert.equal(q.current_password,"QA-current-password");assert.equal(q.password,"QA-new-password");assert.equal(q.email,undefined);passwordUpdated=true;}return send(user);}
+    if(path==="/auth/v1/logout"){assert.equal(url.searchParams.get("scope"),"others");otherSessionsClosed=true;return route.fulfill({status:204,headers});}
+    if(path==="/rest/v1/rpc/record_my_account_access")return send(null);
+    if(path==="/rest/v1/rpc/get_my_account_sessions")return send([accountSession,...(otherSessionsClosed?[]:[{...accountSession,id:"qa-other-session",browser:"Firefox/130 Linux",current_session:false}])]);
+    if(path==="/rest/v1/rpc/get_my_account_access_history")return send([accountSession]);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
     const list = rows => send(offset>0?[]:rows);
     if(path==="/rest/v1/rpc/list_financial_incidents"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);const rows=q.p_status==="all"||(q.p_status==="resolved")===(incidentRow.incident_status==="resolved")?[incidentRow]:[];return send({rows,total:rows.length,amount:rows.length?incidentRow.amount:0,responsibles:[{id:actor,name:"QA admin"}]});}
@@ -88,7 +94,7 @@ try {
     if(path==="/rest/v1/rpc/checkout_point_terminal") return send(pointFixture);
     if(path==="/rest/v1/rpc/checkout_link_connection") return send({enabled:linkFixture});
     if(path==="/rest/v1/rpc/list_checkout_creation_recovery") return send([]);
-    if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:fixtureRole,active:true,business_id:business});
+    if(path==="/rest/v1/profiles"){if(req.method()==="PATCH"){assert.equal(url.searchParams.get("id"),"eq."+actor);const q=req.postDataJSON();assert.deepEqual(Object.keys(q),["full_name"]);profileName=q.full_name;return send({id:actor,full_name:profileName});}return send({id:actor,full_name:profileName,role:fixtureRole,active:true,business_id:business});}
     if(path==="/rest/v1/businesses") return send({id:business,name:"QA business",slug:"qa",active:true});
     if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
@@ -456,8 +462,44 @@ try {
   await navPage.getByRole("button",{name:"Cerrar navegación"}).waitFor();
   await navPage.keyboard.press("Escape");
   assert.ok(await opener.evaluate(node => document.activeElement === node));
+  await navPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+  await navPage.getByRole("button",{name:"Mi perfil",exact:true}).click();
+  const profileDialog=navPage.getByRole("dialog",{name:"Mi perfil"});
+  await profileDialog.waitFor();
+  assert.equal(await profileDialog.getByLabel("Correo electrónico").getAttribute("readonly"),"");
+  await profileDialog.getByLabel("Nombre completo").fill("QA cuenta actualizada");
+  await profileDialog.getByRole("button",{name:"Guardar cambios"}).click();
+  await profileDialog.getByText("Nombre actualizado.").waitFor();
+  assert.equal(profileName,"QA cuenta actualizada");
+  await profileDialog.getByRole("button",{name:"Cerrar ventana"}).click();
+  await navPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+  await navPage.locator("#pos-account-menu").getByText("QA cuenta actualizada").waitFor();
+  await navPage.evaluate(()=>window.dispatchEvent(new CustomEvent("pos-theme-change",{detail:"light"})));
+  await navPage.getByRole("button",{name:/Apariencia/}).click();
+  await navPage.waitForFunction(()=>document.documentElement.dataset.themePreference==="dark");
+  await navPage.getByRole("button",{name:"Seguridad y acceso"}).click();
+  const security=navPage.getByRole("dialog",{name:"Seguridad y acceso"});
+  await security.getByText("Sesión actual",{exact:true}).waitFor();
+  await security.getByText("Firefox · Linux",{exact:true}).waitFor();
+  await security.getByRole("button",{name:"Cambiar",exact:true}).click();
+  await security.getByLabel("Contraseña actual",{exact:true}).fill("QA-current-password");
+  await security.getByLabel("Nueva contraseña",{exact:true}).fill("QA-new-password");
+  await security.getByLabel("Confirmar nueva contraseña",{exact:true}).fill("QA-new-password");
+  await security.getByRole("button",{name:"Guardar contraseña"}).click();
+  await security.getByText("Contraseña actualizada.",{exact:true}).waitFor();
+  assert.equal(passwordUpdated,true);
+  await security.getByRole("button",{name:"Cerrar otras sesiones"}).click();
+  await security.getByRole("button",{name:"Confirmar cierre"}).click();
+  await security.getByText("Se revocaron las demás sesiones.",{exact:false}).waitFor();
+  assert.equal(otherSessionsClosed,true);
+  await security.getByText("Firefox · Linux",{exact:true}).waitFor({state:"hidden"});
+  await security.getByRole("button",{name:"Cerrar ventana"}).click();
+  // Restore synthetic account fixture so existing tests retain their expected identities.
+  profileName="QA admin";
+  await navPage.evaluate(()=>window.dispatchEvent(new CustomEvent("pos-theme-change",{detail:"light"})));
   assert.deepEqual(hydrationErrors,[]);
   await navPage.close();
+  console.log("PASS: account menu, locked email, name edit, direct theme cycle, session revocation and mobile layout");
   console.log("PASS: persistent navigation, background toggle, keyboard, focus and hydration");
   // AF-006: synthetic closed-shift incident, assignment, documented resolution, audit.
   const incidents=await context.newPage();await incidents.setViewportSize({width:1280,height:900});
