@@ -518,11 +518,23 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .budget-empty h3 { margin:.3rem 0 0; color:var(--foreground); }
 .budget .budget-empty p { max-width:34ch; }
 .budget .budget-empty .primary { width:auto; margin-top:.5rem; padding:.65rem 1rem; }
-.budget .budget-history .history-search { max-width:32rem; margin:.25rem 0 1rem; color:var(--muted); }
-.budget .budget-history .history-search input { color:var(--foreground); }
-.budget .budget-history .history-filters { flex-wrap:wrap; overflow:visible; align-items:center; }
-.budget .budget-history .history-filters .period-controls { flex-wrap:wrap; flex:1 1 auto; }
-.budget .budget-history .history-filters .choices { flex-wrap:wrap; }
+/* History filters: search and date first, then movement type/status. */
+.budget .budget-history .history-filters { display:grid; gap:.85rem; overflow:visible; padding:0 0 1rem; border-bottom:1px solid var(--budget-line); }
+.budget .budget-history .history-toolbar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.75rem 1.25rem; min-width:0; }
+.budget .budget-history .history-search { flex:1 1 16rem; min-width:0; margin:0; color:var(--muted); }
+.budget .budget-history .history-search input { color:var(--foreground); height:2.75rem; }
+.budget .budget-history .history-filters .period-controls { flex:0 1 auto; flex-wrap:wrap; justify-content:flex-start; margin:0; min-width:0; max-width:100%; gap:.5rem .75rem; }
+.budget .budget-history .history-filters .reference-parts { flex-wrap:wrap; max-width:100%; }
+.budget .budget-history .history-filters .reference-parts label { color:var(--muted); min-width:0; }
+.budget .budget-history .history-filters .choices { flex-wrap:wrap; min-width:0; gap:.35rem; }
+.budget .budget-history .history-filters :is(button,select) { min-height:2.75rem; height:auto; }
+.budget .budget-history .history-types { display:grid; gap:.35rem; min-width:0; }
+.budget .budget-history .history-filter-label { color:var(--muted); font-size:.85rem; font-weight:600; }
+@media (max-width:36rem) {
+  .budget .budget-history .history-search { flex-basis:100%; }
+  .budget .budget-history .history-filters .period-controls { width:100%; }
+  .budget .budget-history .history-filters .choices button { padding-inline:.65rem; }
+}
 .budget .history-day { margin-top:1rem; }
 .budget .history-day h3 { display:flex; align-items:center; justify-content:space-between; gap:.5rem; padding:.65rem .8rem; margin:0; border-radius:.65rem; background:var(--budget-well); color:var(--foreground); font-size:.85rem; }
 .budget .history-day h3 small { font-weight:400; text-align:right; }
@@ -538,7 +550,6 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
 .budget .personal-cards .bank-face-progress { height:.42rem; }
 @media (max-width:48rem) {
   .budget .budget-nav button { flex-direction:column; gap:.2rem; }
-  .budget .budget-history .history-filters .period-controls { justify-content:flex-start; margin-left:0; }
 }
 @media (max-width:36rem) {
   .budget .budget-hero { grid-template-columns:1fr; gap:1rem; }
