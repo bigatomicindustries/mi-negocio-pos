@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { entryDateLabel, operationLabel, money, paymentCycle, paymentDateLabel, type Card, type Entry } from "./budget";
+import { entryDateLabel, operationLabel, money, paymentCycle, paymentDateLabel, installmentProjection, type Card, type Entry } from "./budget";
 import { CardFace, bankFor, colorFor } from "./bank-appearance";
 import { MovementCategoryIcon } from "./movement-appearance";
 
@@ -20,6 +20,7 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
   const credit = card.card_type === "Crédito";
   const limit = card.credit_limit ?? card.opening_available;
   const used = (Math.round(limit * 100) - Math.round(card.available * 100)) / 100;
+  const projection = installmentProjection(card,today);
   const cycle = credit ? paymentCycle(card.cutoff_day, card.payment_day ?? null, today) : null;
 
   useEffect(() => {
@@ -74,6 +75,7 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
             {credit && <div><dt>Próximo vencimiento</dt><dd>{cycle ? paymentDateLabel(cycle.nextDue) : "Sin configurar"}</dd></div>}
           </dl>
         </div>
+        {credit && projection.plans.length > 0 && <section className="card-activity-history"><h3>Compras a MSI</h3><p>Estimaciones según los abonos registrados; confirma los importes con tu banco.</p>{projection.plans.map(plan=><details key={plan.id} className="category"><summary>{plan.concept || "Compra MSI"} · {money(plan.remaining/100)} pendientes</summary><p>{plan.months} mensualidades · original {money(plan.total_cents/100)}</p>{plan.parts.map(part=><div className="row" key={part.number}><small>Mes {part.number} de {plan.months} · {paymentDateLabel(part.due)}</small><b>{part.remaining===0?"Pagado":money(part.remaining/100)}</b></div>)}</details>)}</section>}
         <section className="card-activity-history" aria-labelledby="card-activity-history-title">
           <div className="row"><h3 id="card-activity-history-title">Movimientos</h3><small>Historial de esta tarjeta</small></div>
           {!current ? <p role="status" className="card-activity-empty">Cargando movimientos…</p> :

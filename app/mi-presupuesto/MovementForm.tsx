@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent } from "react";
-import { categories, money, type Card, type Goal, type Operation } from "./budget";
+import { categories, money, localDate, firstInstallmentCutoff, installmentSchedule, type Card, type Goal, type Operation } from "./budget";
 import { BudgetError, post } from "./post";
 
 const choices = {
@@ -25,6 +25,14 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
 }) {
   const [operation, setOperation] = useState<Choice>("expense");
   const [source, setSource] = useState("");
+  const [account, setAccount] = useState("cash");
+  const [msi, setMsi] = useState(false);
+  const [imported, setImported] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [months, setMonths] = useState(8);
+  const [firstNumber, setFirstNumber] = useState(2);
+  const [date, setDate] = useState(() => localDate(new Date()).slice(0,10));
+  const [cutoffOverride, setCutoffOverride] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [saved, setSaved] = useState(false);
@@ -40,6 +48,13 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
   const targets = operation === "payment"
     ? cards.filter(c => c.card_type === "Crédito" && (!c.archived_at || c.available < (c.credit_limit ?? c.opening_available)))
     : operation === "expense" ? cards.filter(c => !c.archived_at) : debit;
+  const credit = operation === "expense" ? cards.find(c => c.id === account && c.card_type === "Crédito") : undefined;
+  const cutoff = credit?.cutoff_day ?? 0, paymentDay = credit?.payment_day ?? 0;
+  const today = localDate(new Date()).slice(0,10);
+  const firstCutoff = cutoffOverride || (cutoff && date ? firstInstallmentCutoff(date,cutoff) : "");
+  const validPlan = !!credit && cutoff > 0 && paymentDay > 0 && !!firstCutoff && months >= 2 && months <= 36 && Number.isInteger(months)
+    && (!imported || firstNumber >= 1 && firstNumber <= months && Number.isInteger(firstNumber)) && Number(amount)*100 >= months;
+  const parts = validPlan ? installmentSchedule({total_cents:Math.round(Number(amount)*100), months, first_number:imported?firstNumber:1,first_cutoff:firstCutoff,cutoff_day:cutoff,payment_day:paymentDay}) : [];
   const options = (items: Card[]) => items.map(c => <option key={c.id} value={c.id}>
     {c.name} · {c.card_type}{c.archived_at ? " · Archivada" : ""} · {c.card_type === "Crédito" && operation === "payment" ? "Deuda " + money(Math.max(0, (c.credit_limit ?? c.opening_available) - c.available)) : money(c.available)}
   </option>);
@@ -73,14 +88,17 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
     setBusy(true);
     setNotice("");
     try {
-      const account = fields.get("account");
+      const destination = fields.get("account");
+      if (credit && msi && (!validPlan || !date || date > today || (imported && fields.get("unrecorded") !== "on"))) { setNotice("Revisa el importe, las fechas y las mensualidades; confirma que la deuda no está registrada."); return; }
       await post(owner, {
         action: "create", operation, amount: fields.get("amount"),
         category: fields.get("category"), direction: fields.get("direction"),
         concept: String(fields.get("concept") || "").trim(),
-        date: null, goal_id: fields.get("goal") || null,
+        date: credit && msi && !imported ? date : null,
+        ...(credit && msi ? {msi:{months,first_number:imported?firstNumber:1,first_cutoff:firstCutoff,imported}} : {}),
+        goal_id: fields.get("goal") || null,
         source: source === "cash" ? "cash" : null, source_id: source === "cash" ? null : source || null,
-        card_id: account === "cash" ? null : account,
+        card_id: destination === "cash" ? null : destination,
       });
       setSaved(true);
       dialog.current?.close();
@@ -108,7 +126,7 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
         backdropPressed.current = false;
         initialFields.current = null;
         dialog.current?.querySelector("form")?.reset();
-        setOperation("expense"); setSource("");
+        setOperation("expense"); setSource(""); setAccount("cash"); setMsi(false); setImported(false); setAmount(""); setMonths(8); setFirstNumber(2); setDate(localDate(new Date()).slice(0,10)); setCutoffOverride("");
       }}>
       <div ref={scrollArea} className="movement-entry-scroll">
         <div className="row"><h2 id="new-movement-title">Nuevo movimiento</h2>
@@ -116,9 +134,9 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
         </div>
         <form onSubmit={save}><fieldset disabled={busy}>
           <label>Tipo de movimiento<select value={operation} onChange={event => {
-            setOperation(event.target.value as Choice); setSource(""); setNotice("");
+            setOperation(event.target.value as Choice); setSource(""); setAccount("cash"); setMsi(false); setImported(false); setCutoffOverride(""); setNotice("");
           }}>{Object.entries(choices).map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select></label>
-          <label>Importe (MXN)<input ref={amountRef} name="amount" type="number" inputMode="decimal" min="0.01" max="999999999999.99" step="0.01" required placeholder="0.00" /></label>
+          <label>{credit && msi ? "Importe original de la compra (MXN)" : "Importe (MXN)"}<input value={amount} onChange={e=>setAmount(e.target.value)} ref={amountRef} name="amount" type="number" inputMode="decimal" min="0.01" max="999999999999.99" step="0.01" required placeholder="0.00" /></label>
           <label>Concepto (opcional)<input name="concept" maxLength={160} placeholder="Descripción breve" /></label>
           {operation === "adjustment" && <label>Tipo de ajuste<select name="direction"><option value="in">Aumentar saldo</option><option value="out">Disminuir saldo</option></select></label>}
           {saving && <label>{operation === "save" ? "Destino del ahorro" : "Retirar de"}<select key={operation} name="goal">
@@ -131,11 +149,23 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
               <option value="">Selecciona una cuenta</option><option value="cash">Efectivo</option>{options(debit)}
             </select></label>}
           {!saving && <label>{moving ? "Cuenta de destino" : "Cuenta"}
-            <select key={operation + source} name="account" required>
+            <select key={operation + source} name="account" required onChange={e=>{setAccount(e.target.value);setMsi(false);setImported(false);setCutoffOverride("");}}>
               {moving && <option value="">Selecciona el destino</option>}
               {operation !== "payment" && source !== "cash" && <option value="cash">Efectivo</option>}
               {options(targets.filter(c => c.id !== source))}
             </select></label>}
+          {credit && <label>Modalidad de compra<select value={msi?"msi":"single"} onChange={e=>setMsi(e.target.value==="msi")}><option value="single">Una sola exhibición</option><option value="msi">Meses sin intereses (MSI)</option></select></label>}
+          {credit && msi && <>
+            {(!cutoff || !paymentDay) && <p role="alert">Configura primero el día de corte y el día límite de pago de esta tarjeta.</p>}
+            <label>Tipo de registro<select value={imported?"existing":"new"} onChange={e=>{setImported(e.target.value==="existing");setCutoffOverride("");}}><option value="new">Compra nueva</option><option value="existing">MSI en curso</option></select></label>
+            <label>Número de mensualidades<input name="months" type="number" min="2" max="36" step="1" required value={months} onChange={e=>setMonths(Number(e.target.value))}/></label>
+            {imported ? <label>Primera mensualidad aún pendiente<input type="number" name="first_number" min="1" max={months} step="1" required value={firstNumber} onChange={e=>setFirstNumber(Number(e.target.value))}/></label> :
+              <label>Fecha de compra<input name="purchase_date" type="date" required max={today} value={date} onChange={e=>{setDate(e.target.value);setCutoffOverride("");}}/></label>}
+            <label>Fecha de corte de la {imported?"primera mensualidad pendiente":"primera mensualidad"}<input name="first_cutoff" type="date" required value={firstCutoff} onChange={e=>setCutoffOverride(e.target.value)}/></label>
+            <small>Usa el corte real del estado de cuenta si el banco procesó la compra en otro periodo. La última mensualidad absorbe diferencias de centavos.</small>
+            {imported && <label><input name="unrecorded" type="checkbox" required/> Esta deuda pendiente todavía no está incluida en el saldo inicial ni en otros movimientos de la tarjeta.</label>}
+            {parts.length>0 && <div className="category"><div className="row"><span>Saldo que ocupará crédito</span><b>{money(parts.reduce((n,p)=>n+p.cents,0)/100)}</b></div><div className="row"><span>Primera mensualidad · {parts[0].due}</span><b>{money(parts[0].cents/100)}</b></div><small>{parts.length} mensualidades pendientes</small></div>}
+          </>}
           {operation === "expense" && <label>Categoría<select name="category" defaultValue="Otros">
             {categories.map(name => <option key={name}>{name}</option>)}</select></label>}
           {moving && <small>El dinero sale del origen y se acredita al destino sin generar ingresos ni gastos.</small>}
