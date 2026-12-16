@@ -69,6 +69,8 @@ function Security({onClose}:{onClose:()=>void}) {
   const {user}=useAuth();
   const [sessions,setSessions]=useState<SessionRow[]|null>(null);
   const [sessionError,setSessionError]=useState("");
+  const [history,setHistory]=useState<Pick<SessionRow,"id"|"started_at"|"browser">[]|null>(null);
+  const [historyError,setHistoryError]=useState("");
   const [sessionLoading,setSessionLoading]=useState(true);
   const [reload,setReload]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -89,11 +91,14 @@ function Security({onClose}:{onClose:()=>void}) {
     let active=true;
     void (async()=>{
       try{
-        const {data,error}=await supabase.rpc("get_my_account_sessions");
+        const {error:recordError}=await supabase.rpc("record_my_account_access");
+        const [{data,error},{data:historyData,error:historyQueryError}]=await Promise.all([supabase.rpc("get_my_account_sessions"),supabase.rpc("get_my_account_access_history")]);
         if(!active)return;
+        if(recordError||historyQueryError||!Array.isArray(historyData)){setHistory(null);setHistoryError("No se pudo consultar el historial de accesos.");}
+        else{setHistory(historyData);setHistoryError("");}
         if(error||!Array.isArray(data)){setSessionError("No se pudieron consultar las sesiones.");setSessions(null);}
         else{setSessions(data as SessionRow[]);setSessionError("");}
-      }catch{if(active){setSessionError("No se pudieron consultar las sesiones.");setSessions(null);}}
+      }catch{if(active){setSessionError("No se pudieron consultar las sesiones.");setSessions(null);setHistoryError("No se pudo consultar el historial de accesos.");setHistory(null);}}
       finally{if(active)setSessionLoading(false);}
     })();
     return()=>{active=false;};
@@ -156,6 +161,11 @@ function Security({onClose}:{onClose:()=>void}) {
         {sessionLoading?<p role="status" className="text-sm text-(--ui-muted)">Consultando sesiones…</p>:sessionError?<p role="alert" className="text-sm text-(--ui-error)">{sessionError}</p>:sessions?.length?<ul className="divide-y divide-(--ui-border) rounded-xl border border-(--ui-border) px-3">{sessions.map(s=><li key={s.id} className="py-3 text-sm"><div className="flex flex-wrap items-center justify-between gap-1"><strong>{browser(s.browser)}</strong>{s.current_session&&<span className="text-xs font-semibold text-(--ui-success)">Sesión actual</span>}</div><p className="text-xs text-(--ui-muted)">Inicio: {date(s.started_at)}</p><p className="text-xs text-(--ui-muted)">Última renovación: {date(s.last_activity)}</p></li>)}</ul>:<p className="text-sm text-(--ui-muted)">No se encontraron sesiones vigentes.</p>}
         <p className="text-xs text-(--ui-muted)">Estas son sesiones personales, no equipos vinculados al negocio. Los tokens ya emitidos pueden seguir funcionando hasta su vencimiento.</p>
         {confirmOthers?<div className="space-y-2 rounded-xl border border-(--ui-border) p-3"><p className="text-sm">¿Cerrar las sesiones de los demás navegadores y dispositivos? La sesión actual se conservará.</p><div className="flex flex-wrap justify-end gap-2"><button className={button} onClick={()=>setConfirmOthers(false)} disabled={busy}>Cancelar</button><button className={button+" text-(--ui-error)"} onClick={()=>void closeOthers()} disabled={busy}>{busy?"Cerrando…":"Confirmar cierre"}</button></div></div>:<button className={button+" w-full text-(--ui-error)"} onClick={()=>setConfirmOthers(true)} disabled={busy}>Cerrar otras sesiones</button>}
+      </section>
+      <section className="space-y-3 border-t border-(--ui-border) pt-4">
+        <h3 className="font-semibold">Historial de accesos</h3>
+        <p className="text-xs text-(--ui-muted)">Últimos 50 accesos registrados en los últimos 90 días. El historial comienza con las sesiones observadas desde esta versión web.</p>
+        {sessionLoading?<p role="status" className="text-sm text-(--ui-muted)">Consultando historial…</p>:historyError?<p role="alert" className="text-sm text-(--ui-error)">{historyError}</p>:history?.length?<ul className="divide-y divide-(--ui-border) rounded-xl border border-(--ui-border) px-3">{history.map(s=><li key={s.id} className="flex flex-wrap justify-between gap-1 py-3 text-sm"><strong>{browser(s.browser)}</strong><span className="text-xs text-(--ui-muted)">{date(s.started_at)}</span></li>)}</ul>:<p className="text-sm text-(--ui-muted)">Sin accesos registrados.</p>}
       </section>
     </div>
   </CrmModal>;
