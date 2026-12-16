@@ -12,7 +12,7 @@ export async function post(owner: string, payload: Record<string, unknown>) {
   const { data, error } = await supabase.rpc(fn, { request_id, payload: { ...payload, owner } });
   if (error || !data) {
     if (error?.code === "P0001" && ["Saldo insuficiente","Ahorro insuficiente","Aún no se puede confirmar",
-      "Registro no disponible o modificado","Cuenta archivada","Plan MSI inválido","Configura corte y pago de la tarjeta","El plan MSI no admite edición directa"].includes(error.message)) {
+      "Registro no disponible o modificado","Cuenta archivada","Plan MSI inválido","Fecha inválida","Configura corte y pago de la tarjeta","El plan MSI no admite edición directa"].includes(error.message)) {
       throw new BudgetError(error.message + ".");
     }
     throw new Error("No se pudo verificar el recibo.");

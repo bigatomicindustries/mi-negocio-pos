@@ -9,7 +9,7 @@ initdb -D "$work/db" -U postgres --no-locale -E UTF8 --auth=trust >/dev/null
 pg_ctl -D "$work/db" -l "$work/db.log" -o "-c unix_socket_directories='' -c listen_addresses=127.0.0.1 -p 55517" start
 trap 'if [[ -n "${server:-}" ]]; then kill "$server" 2>/dev/null || true; fi; pg_ctl -D "$work/db" -m fast stop' EXIT
 python3 scripts/budget-baseline.py > "$work/baseline.sql"
-node --input-type=module - "$work/baseline.sql" supabase/migrations/*_personal_budget_{ledger,reports,session_guard,msi}.sql sql/test/personal_budget.sql sql/test/personal_budget_msi.sql <<'JS'
+node --input-type=module - "$work/baseline.sql" supabase/migrations/*_personal_budget_{ledger,reports,session_guard,msi,msi_edit}.sql sql/test/personal_budget.sql sql/test/personal_budget_msi.sql sql/test/personal_budget_msi_edit.sql <<'JS'
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {readFile} from 'node:fs/promises';
