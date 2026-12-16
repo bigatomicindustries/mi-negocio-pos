@@ -6,7 +6,7 @@ import { Redis } from "@upstash/redis";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import deviceAuthorization from "./deviceAuthorization.cjs";
 
-const { isAuthorizedMobileDevice } = deviceAuthorization;
+const { isAuthorizedMobileSession } = deviceAuthorization;
 
 
 const redis = Redis.fromEnv();
@@ -101,7 +101,12 @@ export async function getMobileSyncDeviceId(
   // Consultar el estado actual del dispositivo en cada solicitud.
   const { data: device, error } = await supabaseAdmin
     .from("pos_devices")
-    .select("id, business_id, status, linked_at, revoked_at")
+    .select(`
+      id, business_id, branch_id, registered_by, status, linked_at, revoked_at,
+      business:businesses!pos_devices_business_id_fkey(id, active),
+      branch:branches!pos_devices_branch_id_fkey(id, business_id, active),
+      registrar:profiles!pos_devices_registered_by_fkey(id, business_id, active)
+    `)
     .eq("id", deviceId.toLowerCase())
     .maybeSingle();
 
@@ -111,7 +116,7 @@ export async function getMobileSyncDeviceId(
     );
   }
 
-  if (!isAuthorizedMobileDevice(device, deviceId.toLowerCase())) {
+  if (!isAuthorizedMobileSession(device, deviceId.toLowerCase())) {
     return null;
   }
 

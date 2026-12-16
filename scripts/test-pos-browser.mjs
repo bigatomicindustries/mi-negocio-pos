@@ -500,13 +500,13 @@ try {
   assert.equal(await dashboard.getByText("Por atender",{exact:true}).count(),0);
   const dailyDashboard=dashboard.getByRole("region",{name:"Ventas netas por día"});
   await dailyDashboard.getByRole("button",{name:/dic.*-\$10.00/}).click();
-  await dailyDashboard.getByText("-$10.00",{exact:true}).waitFor();
+  await dailyDashboard.getByRole("strong").filter({hasText:/^-\$10\.00$/}).waitFor();
   const productsDashboard=dashboard.getByRole("region",{name:"Productos",exact:true});
   await productsDashboard.getByText("Ver detalle de productos",{exact:true}).click();
   await productsDashboard.getByRole("button",{name:"Ver todas (6)",exact:true}).click();
   await productsDashboard.getByRole("cell",{name:"Producto QA 5",exact:true}).waitFor();
   await productsDashboard.getByRole("button",{name:"Por cantidad",exact:true}).click();
-  await productsDashboard.getByLabel("Unidad",{exact:true}).selectOption("kg");
+  await productsDashboard.getByRole("combobox",{name:"Unidad",exact:true}).selectOption("kg");
   await productsDashboard.getByText("Producto a granel",{exact:true}).first().waitFor();
   assert.equal(await productsDashboard.getByText("Producto QA 0",{exact:true}).count(),0);
   const resultFold=dashboard.locator("details").filter({has:dashboard.locator("summary").getByText("Estado de resultados estimado",{exact:true})}).first();
@@ -533,16 +533,17 @@ try {
   const accessPage=await context.newPage();
   await accessPage.setViewportSize({width:1280,height:900});
   for (const [tier,role,employees,branches,settings] of [["basic-v1","admin",false,false,true],["pro-v1","admin",true,false,true],["business-v1","admin",true,true,true],["business-v1","manager",false,false,true],["business-v1","cashier",false,false,false]]) {
-    fixtureTier=tier; fixtureRole=role;
+    fixtureTier=tier; fixtureRole=role; transferFixture=tier==="business-v1";
     await accessPage.goto(base+"/configuracion");
     if(settings) await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
     else await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
     assert.equal(await accessPage.locator('main a[href="/usuarios"]').count()>0,employees);
     assert.equal(await accessPage.locator('main a[href="/sucursales"]').count()>0,branches);
     assert.equal(await accessPage.locator('.pos-sidebar a[href="/transferencias"]').count()>0,branches);
+    if(transferFixture) await accessPage.locator(".pos-branch select").waitFor({state:"attached"});
     assert.equal(await accessPage.locator(".pos-branch").count()>0,tier==="business-v1");
   }
-  fixtureRole="admin"; fixtureTier="basic-v1";
+  transferFixture=false; fixtureRole="admin"; fixtureTier="basic-v1";
   await accessPage.goto(base+"/transferencias");
   await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
   await accessPage.close();
