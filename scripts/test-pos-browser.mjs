@@ -506,7 +506,7 @@ try {
   await productsDashboard.getByRole("button",{name:"Ver todas (6)",exact:true}).click();
   await productsDashboard.getByRole("cell",{name:"Producto QA 5",exact:true}).waitFor();
   await productsDashboard.getByRole("button",{name:"Por cantidad",exact:true}).click();
-  await productsDashboard.getByLabel("Unidad",{exact:true}).selectOption("kg");
+  await productsDashboard.getByRole("combobox",{name:"Unidad",exact:true}).selectOption("kg");
   await productsDashboard.getByText("Producto a granel",{exact:true}).first().waitFor();
   assert.equal(await productsDashboard.getByText("Producto QA 0",{exact:true}).count(),0);
   const resultFold=dashboard.locator("details").filter({has:dashboard.locator("summary").getByText("Estado de resultados estimado",{exact:true})}).first();
