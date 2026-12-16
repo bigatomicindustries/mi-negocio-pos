@@ -18,3 +18,9 @@ En DEV con migraciones ya aplicadas, ejecutar por separado con psql -X -v ON_ERR
 ## Pruebas pendientes para aceptación
 
 Completar una venta con un usuario de QA desde la preview hasta Supabase, verificar sesión expirada, almacenamiento lleno físico, cambio de versión durante cobro, revocación, cambios de sucursal y caja, presión de 1,000 registros en IndexedDB, caídas entre commits, pérdida de equipo y respaldo antiguo. Probar cada operación ampliada, concurrencia móvil y Mercado Pago en sandbox antes de liberar. No extrapolar la prueba SQL a una certificación de todo el POS.
+
+## Validación de la ruta de actualización y persistencia
+
+- La ejecución 49678899240 completó las pruebas Node, navegador y SQL con la migración del escritor original, la tabla de pilotos y la autorización por sucursal. La preview 88231784 respondió HTTP 200 y sirvió el control offline_pilot_enabled con la URL de DEV.
+- La ejecución 49679082762, trabajo 153023245365, verificó 1,000 ventas generadas por recordCash en Chromium sin red y persistidas una por una en la bóveda cifrada de IndexedDB. Se recargó la página, se enviaron las ventas a un PostgreSQL desechable, se descartaron los primeros 1,000 acuses y se repitieron todas las solicitudes en transacciones independientes. Se validó cada acuse de reintento con reconcileOne y se persistió el resultado. El manifiesto de cierre coincidió. El arqueo arrojó 15,100 MXN con fondo de 100. Se verificaron 1,000 ventas, 1,000 UUID distintos y 1,000 movimientos de salida.
+- Esta prueba conecta los módulos de la terminal y PostgreSQL mediante psql en CI. No automatiza 1,000 clics ni emplea la sesión web de un cajero real o la red externa de Supabase. La prueba solo admite GitHub Actions y la base local pos_test. No ejecutar contra comercios.

@@ -32,3 +32,10 @@ No migrar lib/pendingWebSale.ts, lib/pos-durable-operation.ts ni lib/pos-operati
 |DEV y CI|URL y clave pública específicas de rama. Terminal y caché verificadas en preview. SQL y Chromium incluidos en CI.|Operación completa con identidad de prueba, validar funciones privilegiadas y pago externo en sandbox.|
 |POS, caché y tickets|Arranque frío en /ventas con shell público, carrito local independiente, escáner, suspensión, identificación y estado en ticket.|No transfiere carrito web. Prueba física de impresora y actualización con transacciones en curso.|
 |Permisos y caja|Guardas originales y frase local. La caja se abre y cierra en línea.|Autorización por dispositivo y rol, revocación al reconectar y ciclo de caja delegado.|
+
+
+## Prepublicación del piloto
+
+Se identificó una sola sucursal activa para el comercio autorizado. Al revisar producción había dos cajas abiertas en total, una de ellas en el comercio piloto, sin reservas offline ni ventas web pendientes de acuse. Repetir esta comprobación en la ventana de mantenimiento. El panel de Supabase no mostró respaldos programados. La verificación de restauración sigue abierta y bloquea la publicación.
+
+El control de piloto se probó en DEV con rechazo previo al alta y comprobación de que no quedaron reservas. Después del alta se permitió abrir. Tras vencer la elegibilidad se pudo conciliar y finalizar. La actualización del escritor anterior se prueba ahora directamente en CI con la migración versionada. Se eliminó el requisito de modificar la base de pruebas mediante un archivo dedicado.
