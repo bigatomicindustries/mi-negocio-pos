@@ -255,7 +255,7 @@ html:has(#comparador-planes[open]) {
   & .pos-side-scroll { scrollbar-color: var(--pos-input-border) transparent; }
   & .pos-sidebar .pos-side-link { color: var(--pos-muted); font-weight: 500; }
   & :is(.pos-brand, .pos-brand-mark) { color: var(--pos-primary); }
-  & :is(.pos-brand-mark, .pos-avatar, .pos-platform .pos-side-link) { background: var(--pos-secondary); }
+  & :is(.pos-brand-mark, .pos-avatar) { background: var(--pos-secondary); }
   & :is(.pos-sidebar .pos-side-link, .pos-top-link, .pos-toggle):is(:hover, :focus-visible) {
     background: var(--pos-hover);
     color: var(--foreground);
@@ -422,7 +422,7 @@ html:has(#comparador-planes[open]) {
     padding: .65rem .75rem max(.75rem, env(safe-area-inset-bottom, 0px));
   }
   .pos-sidebar .pos-brand-row { margin-bottom: .4rem; }
-  .pos-sidebar .pos-branch, .pos-sidebar .pos-platform { margin-bottom: .45rem; }
+  .pos-sidebar .pos-branch { margin-bottom: .45rem; }
   .pos-sidebar .pos-group-title { display: none; }
   .pos-sidebar .pos-mobile-group-toggle {
     display: flex; align-items: center; justify-content: space-between; gap: .5rem;
