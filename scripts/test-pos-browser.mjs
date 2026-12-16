@@ -500,7 +500,7 @@ try {
   assert.equal(await dashboard.getByText("Por atender",{exact:true}).count(),0);
   const dailyDashboard=dashboard.getByRole("region",{name:"Ventas netas por día"});
   await dailyDashboard.getByRole("button",{name:/dic.*-\$10.00/}).click();
-  await dailyDashboard.getByText("-$10.00",{exact:true}).waitFor();
+  await dailyDashboard.getByRole("strong").filter({hasText:/^-\$10\.00$/}).waitFor();
   const productsDashboard=dashboard.getByRole("region",{name:"Productos",exact:true});
   await productsDashboard.getByText("Ver detalle de productos",{exact:true}).click();
   await productsDashboard.getByRole("button",{name:"Ver todas (6)",exact:true}).click();
