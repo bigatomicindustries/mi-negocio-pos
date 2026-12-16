@@ -63,7 +63,7 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
-  let profileName = "QA admin", otherSessionsClosed = false;
+  let profileName = "QA admin", otherSessionsClosed = false, passwordUpdated = false;
   const accountSession = {id:"qa-session",started_at:"2026-12-16T12:00:00Z",last_activity:"2026-12-16T12:00:00Z",browser:"Chrome/130 Windows",current_session:true};
   let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
   const incidentEvents=[];
@@ -78,7 +78,7 @@ try {
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,PATCH,PUT,DELETE,OPTIONS","content-type":"application/json"};
     const send = (data,status=200) => route.fulfill({status,headers,body:JSON.stringify(data)});
     if(req.method()==="OPTIONS") return route.fulfill({status:204,headers});
-    if(path==="/auth/v1/user") return send(user);
+    if(path==="/auth/v1/user"){if(req.method()==="PUT"){const q=req.postDataJSON();assert.equal(q.current_password,"QA-current-password");assert.equal(q.password,"QA-new-password");assert.equal(q.email,undefined);passwordUpdated=true;}return send(user);}
     if(path==="/auth/v1/logout"){assert.equal(url.searchParams.get("scope"),"others");otherSessionsClosed=true;return route.fulfill({status:204,headers});}
     if(path==="/rest/v1/rpc/record_my_account_access")return send(null);
     if(path==="/rest/v1/rpc/get_my_account_sessions")return send([accountSession,...(otherSessionsClosed?[]:[{...accountSession,id:"qa-other-session",browser:"Firefox/130 Linux",current_session:false}])]);
@@ -481,6 +481,13 @@ try {
   const security=navPage.getByRole("dialog",{name:"Seguridad y acceso"});
   await security.getByText("Sesión actual",{exact:true}).waitFor();
   await security.getByText("Firefox · Linux",{exact:true}).waitFor();
+  await security.getByRole("button",{name:"Cambiar",exact:true}).click();
+  await security.getByLabel("Contraseña actual",{exact:true}).fill("QA-current-password");
+  await security.getByLabel("Nueva contraseña",{exact:true}).fill("QA-new-password");
+  await security.getByLabel("Confirmar nueva contraseña",{exact:true}).fill("QA-new-password");
+  await security.getByRole("button",{name:"Guardar contraseña"}).click();
+  await security.getByText("Contraseña actualizada.",{exact:true}).waitFor();
+  assert.equal(passwordUpdated,true);
   await security.getByRole("button",{name:"Cerrar otras sesiones"}).click();
   await security.getByRole("button",{name:"Confirmar cierre"}).click();
   await security.getByText("Se revocaron las demás sesiones.",{exact:false}).waitFor();
