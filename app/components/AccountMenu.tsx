@@ -190,13 +190,15 @@ export default function AccountMenu({disabled=false,showPlan=true,onLogout}:{dis
     document.addEventListener("pointerdown",outside);document.addEventListener("keydown",escape);
     return()=>{document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape);};
   },[open]);
-  if(!perfil||!user)return null;
+  // Keep the account trigger in the layout while authentication loads.
+  const accountReady=Boolean(perfil&&user&&perfil.id===user.id&&!cerrandoSesion);
+  const accountDisabled=disabled||!accountReady;
   const item="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-(--ui-panel) focus-visible:outline-2 focus-visible:outline-emerald-600";
   function show(which:"profile"|"security"){setOpen(false);setModal(which);}
   function closeModal(){setModal(null);requestAnimationFrame(()=>trigger.current?.focus());}
   return <div ref={wrapper} className="relative shrink-0 border-l border-(--ui-border) pl-2">
-    <button ref={trigger} type="button" aria-label="Mi cuenta" aria-expanded={open&&!disabled} aria-controls="pos-account-menu" title="Mi cuenta" disabled={disabled} onClick={()=>setOpen(v=>!v)} className="grid size-10 place-items-center rounded-full border border-(--ui-border) bg-(--ui-surface) text-foreground hover:bg-(--ui-panel) disabled:opacity-50"><Icon name="person"/></button>
-    {open&&!disabled&&<div key={pathname} id="pos-account-menu" className="absolute right-0 top-full z-10 mt-2 max-h-[calc(100dvh-5rem)] w-[min(290px,calc(100vw-24px))] overflow-y-auto rounded-xl border border-(--ui-border) bg-(--ui-surface) p-2 text-foreground shadow-xl">
+    <button ref={trigger} type="button" aria-label="Mi cuenta" aria-expanded={open&&!accountDisabled} aria-controls="pos-account-menu" title="Mi cuenta" disabled={accountDisabled} onClick={()=>setOpen(v=>!v)} className="grid size-10 place-items-center rounded-full border border-(--ui-border) bg-(--ui-surface) text-foreground hover:bg-(--ui-panel) disabled:opacity-50"><Icon name="person"/></button>
+    {open&&!accountDisabled&&perfil&&user&&<div key={pathname} id="pos-account-menu" className="absolute right-0 top-full z-10 mt-2 max-h-[calc(100dvh-5rem)] w-[min(290px,calc(100vw-24px))] overflow-y-auto rounded-xl border border-(--ui-border) bg-(--ui-surface) p-2 text-foreground shadow-xl">
       <div className="flex items-center gap-3 px-3 py-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-100 font-semibold text-emerald-700">{(perfil.full_name||"U").charAt(0).toUpperCase()}</span><div className="min-w-0"><p className="break-words text-sm font-semibold">{perfil.full_name}</p><p className="break-all text-xs text-(--ui-muted)">{user.email}</p><p className="text-xs text-(--ui-muted)">{esPlatformAdmin?"Administrador de plataforma":nombreRol(perfil.role)}</p></div></div>
       <div className="border-t border-(--ui-border) pt-1">
         {esPlatformAdmin&&<Link href="/superadmin" aria-current={pathname==="/superadmin"?"page":undefined} onClick={()=>setOpen(false)} className="mb-1 flex min-h-11 w-full items-center gap-3 rounded-lg border border-(--ui-success)/40 bg-(--ui-success-bg) px-3 py-2 text-sm font-bold tracking-wide text-(--ui-success) hover:border-(--ui-success) hover:brightness-95 focus-visible:outline-2 focus-visible:outline-emerald-600"><Icon name="shield"/><span>SUPERADMIN</span></Link>}
@@ -210,7 +212,7 @@ export default function AccountMenu({disabled=false,showPlan=true,onLogout}:{dis
         <button type="button" className={item+" text-(--ui-error) disabled:opacity-50"} disabled={cerrandoSesion} onClick={()=>{setOpen(false);void onLogout();}}><Icon name="logout"/>Cerrar sesión</button>
       </div>
     </div>}
-    {modal==="profile"&&<Profile onClose={closeModal}/>}
-    {modal==="security"&&<Security onClose={closeModal}/>}
+    {accountReady&&modal==="profile"&&<Profile onClose={closeModal}/>}
+    {accountReady&&modal==="security"&&<Security onClose={closeModal}/>}
   </div>;
 }
