@@ -560,6 +560,12 @@ useEffect(() => {
   };
 }, [negocio?.id, user?.id]);
 
+// Capture server-derived session metadata once after a validated web sign-in.
+useEffect(() => {
+  if (!perfil?.id || perfil.id !== user?.id) return;
+  void supabase.rpc("record_my_account_access").then(() => {}, () => {});
+}, [perfil?.id, user?.id]);
+
 async function actualizarNombre(nombre: string) {
   const id = userRef.current?.id;
   const name = nombre.trim();
