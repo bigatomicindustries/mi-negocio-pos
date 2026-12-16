@@ -276,8 +276,8 @@ export default function Navbar() {
           <Icon name={item.icon} /><span>{item.name}</span>
         </Link>)}
         <button type="button" className="pos-top-link pos-mobile-more" aria-label="Más opciones" aria-expanded={mobileOpen} aria-controls="pos-sidebar" onClick={openMobile}><Icon name="menu"/><span>Más</span></button>
-        <AccountMenu key={perfil?.id ?? "account"} disabled={mobileOpen}/>
       </nav>
+      <AccountMenu key={perfil?.id ?? "account"} disabled={mobileOpen}/>
     </header>
     <div className="pos-backdrop" data-mobile-open={mobileOpen} aria-hidden="true" onClick={() => { closeMobile(); restoreMobileFocus(); }} />
     <aside id="pos-sidebar" ref={sidebar} className="pos-sidebar" data-collapsed={collapsed} data-mobile-open={mobileOpen} aria-label="Menú de navegación"
