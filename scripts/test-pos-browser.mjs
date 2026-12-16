@@ -463,6 +463,12 @@ try {
   await navPage.keyboard.press("Escape");
   assert.ok(await opener.evaluate(node => document.activeElement === node));
   await navPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+  const mobileAccount=navPage.locator("#pos-account-menu");
+  assert.equal(await mobileAccount.getByRole("link",{name:"Configuración",exact:true}).count(),1);
+  assert.equal(await mobileAccount.getByRole("link",{name:"Plan Básico",exact:true}).getAttribute("href"),"/plan");
+  assert.equal(await mobileAccount.getByRole("button",{name:"Cerrar sesión",exact:true}).count(),1);
+  assert.equal(await sidebar.locator('a[href="/configuracion"],a[href="/plan"]').count(),0);
+  assert.equal(await sidebar.getByRole("button",{name:"Cerrar sesión",exact:true,includeHidden:true}).count(),0);
   await navPage.getByRole("button",{name:"Mi perfil",exact:true}).click();
   const profileDialog=navPage.getByRole("dialog",{name:"Mi perfil"});
   await profileDialog.waitFor();
@@ -583,6 +589,16 @@ try {
     assert.equal(await accessPage.locator('main a[href="/sucursales"]').count()>0,branches);
     assert.equal(await accessPage.locator('.pos-sidebar a[href="/transferencias"]').count()>0,branches);
     assert.equal(await accessPage.locator(".pos-branch").count()>0,tier==="business-v1");
+    assert.equal(await accessPage.locator('main a[href="/contingencia"]').count(),0);
+    assert.equal(await accessPage.locator('#pos-sidebar a[href="/configuracion"],#pos-sidebar a[href="/plan"]').count(),0);
+    assert.equal(await accessPage.locator("#pos-sidebar").getByRole("button",{name:"Cerrar sesión",exact:true,includeHidden:true}).count(),0);
+    await accessPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+    const account=accessPage.locator("#pos-account-menu");
+    await account.waitFor();
+    assert.equal(await account.locator('a[href="/configuracion"]').count(),settings?1:0);
+    assert.equal(await account.locator('a[href="/plan"]').count(),role==="admin"?1:0);
+    assert.equal(await account.getByRole("button",{name:"Cerrar sesión",exact:true}).count(),1);
+    await accessPage.keyboard.press("Escape");
   }
   fixtureRole="admin"; fixtureTier="basic-v1";
   await accessPage.goto(base+"/transferencias");

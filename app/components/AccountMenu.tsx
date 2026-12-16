@@ -7,6 +7,7 @@ import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
 import { nextTheme, normalizeTheme, selectTheme, subscribeTheme, themeLabels } from "@/lib/pos-theme";
 import { nombreRol } from "@/lib/roles";
+import { planLabel } from "@/lib/pos-access";
 import CrmModal from "@/components/crm/CrmModal";
 
 const input = "mt-1 block min-h-11 w-full rounded-xl border border-(--ui-border) bg-(--ui-surface) px-3 py-2 text-foreground";
@@ -20,6 +21,8 @@ const icons = {
   dark: "M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10Z",
   auto: "M3 4h18v13H3zM8 21h8M12 17v4",
   lock: "M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3",
+  plan: "M3 5h18v14H3zM3 10h18M7 15h4",
+  logout: "M10 17l5-5-5-5M15 12H3M15 3h6v18h-6",
 } as const;
 function Icon({name}:{name:keyof typeof icons}) {
   return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]}/></svg>;
@@ -171,8 +174,9 @@ function Security({onClose}:{onClose:()=>void}) {
   </CrmModal>;
 }
 
-export default function AccountMenu({disabled=false}:{disabled?:boolean}) {
-  const {perfil,user,canAccessModule,esPlatformAdmin}=useAuth();
+export default function AccountMenu({disabled=false,showPlan=true,onLogout}:{disabled?:boolean;showPlan?:boolean;onLogout:()=>Promise<void>}) {
+  const {perfil,user,canAccessModule,esPlatformAdmin,planSlug,cerrandoSesion}=useAuth();
+  const currentPlan=showPlan?planLabel(planSlug):null;
   const [open,setOpen]=useState(false);
   const [modal,setModal]=useState<"profile"|"security"|null>(null);
   const wrapper=useRef<HTMLDivElement>(null);
@@ -192,13 +196,17 @@ export default function AccountMenu({disabled=false}:{disabled?:boolean}) {
   function closeModal(){setModal(null);requestAnimationFrame(()=>trigger.current?.focus());}
   return <div ref={wrapper} className="relative shrink-0 border-l border-(--ui-border) pl-2">
     <button ref={trigger} type="button" aria-label="Mi cuenta" aria-expanded={open&&!disabled} aria-controls="pos-account-menu" title="Mi cuenta" disabled={disabled} onClick={()=>setOpen(v=>!v)} className="grid size-10 place-items-center rounded-full border border-(--ui-border) bg-(--ui-surface) text-foreground hover:bg-(--ui-panel) disabled:opacity-50"><Icon name="person"/></button>
-    {open&&!disabled&&<div key={pathname} id="pos-account-menu" className="absolute right-0 top-full mt-2 w-[min(290px,calc(100vw-24px))] rounded-xl border border-(--ui-border) bg-(--ui-surface) p-2 text-foreground shadow-xl">
+    {open&&!disabled&&<div key={pathname} id="pos-account-menu" className="absolute right-0 top-full z-10 mt-2 max-h-[calc(100dvh-5rem)] w-[min(290px,calc(100vw-24px))] overflow-y-auto rounded-xl border border-(--ui-border) bg-(--ui-surface) p-2 text-foreground shadow-xl">
       <div className="flex items-center gap-3 px-3 py-3"><span className="grid size-10 shrink-0 place-items-center rounded-full bg-emerald-100 font-semibold text-emerald-700">{(perfil.full_name||"U").charAt(0).toUpperCase()}</span><div className="min-w-0"><p className="break-words text-sm font-semibold">{perfil.full_name}</p><p className="break-all text-xs text-(--ui-muted)">{user.email}</p><p className="text-xs text-(--ui-muted)">{esPlatformAdmin?"Administrador de plataforma":nombreRol(perfil.role)}</p></div></div>
       <div className="border-t border-(--ui-border) pt-1">
         <button className={item} onClick={()=>show("profile")}><Icon name="person"/>Mi perfil</button>
         <button className={item} onClick={()=>show("security")}><Icon name="shield"/>Seguridad y acceso</button>
         {canAccessModule("settings")&&<Link href="/configuracion" className={item} onClick={()=>setOpen(false)}><Icon name="settings"/>Configuración</Link>}
+        {currentPlan&&(canAccessModule("plan")?<Link href="/plan" className={item} onClick={()=>setOpen(false)}><Icon name="plan"/>{currentPlan}</Link>:<div className="flex min-h-11 items-center gap-3 px-3 py-2 text-sm text-(--ui-muted)"><Icon name="plan"/>{currentPlan}</div>)}
         <button className={item} onClick={()=>selectTheme(nextTheme[theme])} title={"Cambiar a "+themeLabels[nextTheme[theme]]}><Icon name={theme}/>Apariencia<span className="ml-auto text-xs text-(--ui-muted)">{themeLabels[theme]}</span></button>
+      </div>
+      <div className="mt-1 border-t border-(--ui-border) pt-1">
+        <button type="button" className={item+" text-(--ui-error) disabled:opacity-50"} disabled={cerrandoSesion} onClick={()=>{setOpen(false);void onLogout();}}><Icon name="logout"/>Cerrar sesión</button>
       </div>
     </div>}
     {modal==="profile"&&<Profile onClose={closeModal}/>}

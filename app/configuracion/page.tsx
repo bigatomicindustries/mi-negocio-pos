@@ -22,6 +22,8 @@ function Icon({name}:{name:keyof typeof icons}) {
   return <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={icons[name]}/></svg>;
 }
 const cardStyle = "pos-settings-card flex w-full min-w-0 min-h-28 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-emerald-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-emerald-600";
+// Keep offline settings hidden until the feature is ready for release.
+const OFFLINE_SETTINGS_ENABLED = false;
 const settingsGrid = "pos-settings-grid grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
 function CardBody({icon,title,description}:{icon:keyof typeof icons;title:string;description:string}) {
   return <><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><Icon name={icon}/></span><span className="min-w-0 flex-1"><span className="block text-lg font-semibold text-slate-900">{title}</span><span className="mt-1 block text-sm leading-5 text-slate-500">{description}</span></span></>;
@@ -67,7 +69,7 @@ export default function ConfiguracionPage() {
         <div className={settingsGrid}>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={() => {setPaymentNotice("");setPaymentsOpen(true);}}><CardBody icon="bank" title="Pagos y transferencias" description="Configura los datos bancarios para recibir pagos de clientes."/></button>
           <button type="button" aria-haspopup="dialog" className={cardStyle} onClick={()=>{setPaymentNotice("");setReceiptOpen(true);}}><CardBody icon="receipt" title="Tickets de venta" description="Personaliza la información y el formato de impresión de tus tickets."/></button>
-          {perfil?.role==="admin" && puedeOperar && <SettingsCard href="/contingencia" icon="device" title="Mi Negocio Offline" description="Prepara la operación sin conexión y concilia las ventas pendientes."/>}
+          {OFFLINE_SETTINGS_ENABLED && perfil?.role==="admin" && puedeOperar && <SettingsCard href="/contingencia" icon="device" title="Mi Negocio Offline" description="Prepara la operación sin conexión y concilia las ventas pendientes."/>}
           {canAccessModule("integrations") && <SettingsCard href="/integraciones" icon="point" title="Mercado Pago Point" description="Conecta tu cuenta y vincula terminales de cobro por sucursal."/>}
         </div>
       </section>
