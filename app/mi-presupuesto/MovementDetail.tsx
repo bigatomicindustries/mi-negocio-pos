@@ -109,17 +109,18 @@ export default function MovementDetail({ entry, owner, category, card, source, o
         backdropPressed.current = false;
         if (startedOutside && isMovementBackdrop(event)) closeFromBackdrop();
       }}>
-      {editing && <><div className="row"><h2 id={`movement-title-${entry.id}`}>{entry.voided_at ? "Movimiento revertido" : confirmDelete ? "Revertir registro" : "Editar movimiento"}</h2>
+      {editing && <><div className="row"><h2 id={`movement-title-${entry.id}`}>{entry.voided_at ? "Movimiento revertido" : confirmDelete ? "Revertir registro" : entry.msi ? "Compra a MSI" : "Editar movimiento"}</h2>
         <button type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>✕</button></div>
       <p><b>{title}</b> · {money(entry.amount)}</p>
     {entry.kind === "Ahorro" && entry.concept && entry.concept !== title && <p>{entry.concept}</p>}
     <p>{route}</p>
+    {entry.msi && <p>{entry.msi.months} MSI · desde mensualidad {entry.msi.first_number} · primer corte {entry.msi.first_cutoff} · importe original {money(entry.msi.total_cents/100)}</p>}
     {entry.voided_at ? <button disabled={busy} onClick={() => change("restore")}>Restaurar movimiento</button> : confirmDelete ? <>
       <p>¿Revertir el movimiento? Se ajustarán los saldos y podrás restaurarlo en Revertidos.</p>
       <div className="editor-actions">
         <button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Volver</button>
         <button type="button" className="danger" disabled={busy} onClick={() => change("reverse")}>{busy ? "Revirtiendo…" : "Confirmar reversión"}</button>
-      </div></> : <form onSubmit={save}><fieldset disabled={busy}>
+      </div></> : entry.msi ? <><p>Para corregir el plan, revierte el registro y captura el correcto. Revisa los abonos ya realizados antes de hacerlo.</p><button type="button" disabled={busy} onClick={()=>setConfirmDelete(true)}>Revertir registro</button></> : <form onSubmit={save}><fieldset disabled={busy}>
       <label>Monto (MXN)<input required type="number" inputMode="decimal" min="0.01" max="999999999999.99" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
       {entry.op === "expense" ? <label>Categoría<select required value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
         {!categories.includes(entry.category) && <option value={entry.category}>{entry.category}</option>}

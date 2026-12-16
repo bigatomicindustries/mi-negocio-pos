@@ -5,7 +5,7 @@ import { post } from "./post";
 import CardEditor from "./CardEditor";
 import CardActivity from "./CardActivity";
 import { BankSelect, CardColorPicker, CardFace, bankFor, colorFor, type BankId, type CardColorId } from "./bank-appearance";
-import { money, paymentCycle, type Card } from "./budget";
+import { money, paymentCycle, installmentProjection, type Card } from "./budget";
 
 function isCardBackdrop(event: { currentTarget: HTMLDialogElement; target: EventTarget; clientX: number; clientY: number }) {
   if (event.target !== event.currentTarget) return false;
@@ -94,6 +94,8 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
     }
   }
 
+  const future = new Map<string,number>();
+  for (const card of cards) for(const [month,cents] of installmentProjection(card,today).months) future.set(month,(future.get(month)??0)+cents);
   return <>
     <div className="goal-heading"><h2>Mis tarjetas</h2>
       <button type="button" className="primary" aria-controls="new-personal-card" aria-haspopup="dialog"
@@ -131,6 +133,7 @@ export default function CardsPanel({ owner, cards, onSave, today }: { owner: str
     </dialog>
     {!cards.length && <div className="budget-empty"><span aria-hidden="true">▤</span><h3>Tus tarjetas en un solo lugar</h3><p>Agrega una tarjeta para consultar su saldo y sus movimientos.</p><button type="button" className="primary" onClick={openCard} disabled={busy}>Agregar tarjeta</button></div>}
     <div className="personal-cards">{cards.filter(c => !c.archived_at).map(card => <CardTile key={card.id} card={card} onOpen={() => setActivityId(card.id)} onEdit={() => setEditing(card)} />)}</div>
+    {future.size > 0 && <section className="archived-cards"><h3>Calendario de mensualidades MSI</h3><p>Saldo pendiente de MSI por mes de vencimiento. No incluye cargos normales ni nuevos gastos.</p>{[...future].sort(([a],[b])=>a.localeCompare(b)).map(([month,cents])=><div className="row category" key={month}><span>{new Date(month+"-01T12:00:00Z").toLocaleDateString("es-MX",{month:"long",year:"numeric",timeZone:"UTC"})}</span><b>{money(cents/100)}</b></div>)}</section>}
     {cards.some(c => c.archived_at) && <section className="archived-cards">
       <h3>Tarjetas archivadas</h3>
       <p>Consulta sus movimientos aquí. Puedes pagar las deudas desde Nuevo movimiento → Abono.</p>
