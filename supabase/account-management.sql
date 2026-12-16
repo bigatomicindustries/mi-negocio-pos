@@ -1,4 +1,7 @@
 -- Personal account management. No broad profile update permission.
+revoke update on public.profiles from authenticated, anon, public;
+revoke update (id,role,active,business_id,created_at,updated_at) on public.profiles from authenticated, anon, public;
+revoke update (full_name) on public.profiles from anon, public;
 grant update (full_name) on public.profiles to authenticated;
 create policy "Usuarios pueden editar su propio nombre" on public.profiles
   for update to authenticated
