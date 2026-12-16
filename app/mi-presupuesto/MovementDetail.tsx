@@ -26,7 +26,7 @@ export default function MovementDetail({ entry, owner, category, card, source, o
   const backdropPressed = useRef(false);
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  function open(remove = false) {
+  function open() {
     if (pending.current || dialog.current?.open) return;
     backdropPressed.current = false;
     setDate(entry.date_only ?? local.slice(0, 10));
@@ -34,7 +34,7 @@ export default function MovementDetail({ entry, owner, category, card, source, o
     setAmount(String(entry.amount));
     setSelectedCategory(entry.category);
     setNotice("");
-    setConfirmDelete(remove);
+    setConfirmDelete(false);
     setEditing(true);
     dialog.current?.showModal();
   }
@@ -103,7 +103,6 @@ export default function MovementDetail({ entry, owner, category, card, source, o
       <span className="movement-description"><b>{title}</b>
       <span className="movement-meta"><span className="movement-tag">{entry.msi ? `${entry.msi.months} MSI` : label}</span><small>{entry.voided_at ? "Revertido · " : entry.pending ? "Programado · " : ""}{route}</small></span><small>{labelDate}{entry.kind === "Gasto" && category ? " · "+category : ""}</small></span>
       <strong data-kind={amountKind}>{sign}{money(entry.amount)}</strong><svg className="movement-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m9 18 6-6-6-6"/></svg></button>
-      {!entry.voided_at && <button type="button" className="movement-delete-icon" aria-label={`Eliminar movimiento ${title}`} title="Eliminar movimiento" aria-haspopup="dialog" disabled={busy} onClick={()=>open(true)}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>}
     </div>
     <dialog ref={dialog} className="card-editor movement-detail-dialog" aria-labelledby={`movement-title-${entry.id}`}
       onCancel={e => { if (busy || pending.current) e.preventDefault(); }} onClose={() => { backdropPressed.current = false; setEditing(false); }}
@@ -116,14 +115,16 @@ export default function MovementDetail({ entry, owner, category, card, source, o
       }}>
       {editing && <>
       <header className="movement-detail-header row"><div><small>Historial de movimientos</small><h2 id={`movement-title-${entry.id}`}>{entry.voided_at ? "Movimiento revertido" : confirmDelete ? "Eliminar movimiento" : entry.msi ? "Compra a MSI" : "Editar movimiento"}</h2></div>
-        <button className="movement-detail-close" type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>✕</button></header>
+        <div className="movement-header-actions">{!entry.voided_at && !confirmDelete && <button type="button" className="movement-delete-icon" aria-label="Eliminar movimiento" title="Eliminar movimiento" disabled={busy} onClick={()=>{setNotice("");setConfirmDelete(true);}}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg></button>}
+          <button className="movement-detail-close" type="button" aria-label="Cerrar" disabled={busy} onClick={() => dialog.current?.close()}>✕</button>
+        </div></header>
       <div className="movement-detail-summary">
         <MovementCategoryIcon kind={entry.kind} category={category}/>
         <div><b>{title}</b><small>{label} · {route}</small></div>
         <strong data-kind={amountKind}>{sign}{money(entry.amount)}</strong>
       </div>
       {entry.kind === "Ahorro" && entry.concept && entry.concept !== title && <p>{entry.concept}</p>}
-      <dl className="movement-detail-facts">
+      <dl className={"movement-detail-facts"+(entry.msi && !entry.voided_at && !confirmDelete ? " movement-detail-facts-final" : "")}>
         <div><dt>Fecha del movimiento</dt><dd>{labelDate}</dd></div>
         <div><dt>Categoría</dt><dd>{category}</dd></div>
         {entry.msi && <><div><dt>Importe original</dt><dd>{money(entry.msi.total_cents/100)}</dd></div>
@@ -136,7 +137,7 @@ export default function MovementDetail({ entry, owner, category, card, source, o
       <div className="movement-detail-actions">
         <button type="button" className="movement-secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancelar</button>
         <button type="button" className="movement-danger" disabled={busy} onClick={() => change("reverse")}>{busy ? "Eliminando…" : "Confirmar eliminación"}</button>
-      </div></> : entry.msi ? <><p className="movement-detail-note">Para corregir el plan, elimina el registro y captura el correcto. Consulta los abonos existentes antes de hacerlo.</p><div className="movement-detail-actions"><button className="movement-danger" type="button" disabled={busy} onClick={()=>setConfirmDelete(true)}>Eliminar movimiento</button><button className="movement-secondary" type="button" onClick={()=>dialog.current?.close()}>Cerrar detalle</button></div></> : <form onSubmit={save}><fieldset disabled={busy}>
+      </div></> : entry.msi ? null : <form onSubmit={save}><fieldset disabled={busy}>
       <label>Monto (MXN)<input required type="number" inputMode="decimal" min="0.01" max="999999999999.99" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} /></label>
       {entry.op === "expense" ? <label>Categoría<select required value={selectedCategory} onChange={e => setSelectedCategory(e.target.value)}>
         {!categories.includes(entry.category) && <option value={entry.category}>{entry.category}</option>}
@@ -146,7 +147,7 @@ export default function MovementDetail({ entry, owner, category, card, source, o
       <label>Hora de Ciudad de México (opcional)<input type="time" value={time} onChange={e => setTime(e.target.value)} /></label>
       {time && <button type="button" onClick={() => setTime("")}>Quitar hora</button>}
       {entry.scheduled && <button type="button" onClick={() => change("confirm")}>Confirmar movimiento programado</button>}
-      <div className="movement-detail-actions"><button className="movement-danger" type="button" onClick={() => { setNotice(""); setConfirmDelete(true); }}>Eliminar movimiento</button>
+      <div className="movement-detail-actions">
       <button type="submit" className="primary">{busy ? "Guardando…" : "Guardar cambios"}</button></div>
     </fieldset></form>}<p role="status">{notice}</p></>}
     </dialog>

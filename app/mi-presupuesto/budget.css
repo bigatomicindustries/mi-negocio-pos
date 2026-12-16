@@ -821,3 +821,9 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   .budget .msi-schedule-overview>div:last-child { grid-column:1/-1; }
   .budget .msi-schedule-row { gap:.35rem; font-size:.78rem; }
 }
+
+/* Keep destructive actions inside the movement detail. */
+.budget .movement-header-actions { display:flex; align-items:center; gap:.3rem; flex:none; margin-left:auto; }
+.budget .movement-detail-header > div:first-child { min-width:0; flex:1; }
+.budget .movement-header-actions .movement-delete-icon { width:2.5rem; height:2.5rem; }
+.budget .movement-detail-facts-final { border-bottom:0; padding-bottom:0; margin-bottom:0; }
