@@ -62,7 +62,7 @@ export function periodBounds(day: string, period: Period) {
 }
 
 export type Operation = "income" | "expense" | "transfer" | "payment" | "legacy_payment" | "save" | "withdraw" | "adjustment";
-export type InstallmentPlan = { id: string; concept: string; date: string; total_cents: number; months: number; first_number: number; first_cutoff: string; cutoff_day: number; payment_day: number; imported: boolean };
+export type InstallmentPlan = { id: string; concept: string; date: string; total_cents: number; months: number; first_number: number; first_cutoff: string; cutoff_day: number; payment_day: number; imported: boolean; purchase_date?: string | null };
 export type Entry = {
   msi?: Omit<InstallmentPlan, "id" | "concept" | "date"> | null;
   op?: Operation; source_id?: string | null; revision?: number; unreconciled?: boolean;
