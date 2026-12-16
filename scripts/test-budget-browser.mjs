@@ -166,6 +166,16 @@ try{
  await p.locator('.movement-open').filter({hasText:'QA mensualidades'}).first().click();
  const detail=p.locator('.movement-detail-dialog[open]');
  assert.equal(await detail.getByRole('button',{name:'Cerrar detalle',exact:true}).count(),0);
+ await detail.getByLabel('Importe original (MXN)').fill('1500');
+ await detail.getByLabel('Meses sin intereses').fill('10');
+ await detail.getByRole('button',{name:'Guardar cambios',exact:true}).click();
+ await detail.waitFor({state:'hidden'});
+ await p.locator('.movement-open').filter({hasText:'QA mensualidades'}).first().click();
+ assert.equal(await detail.getByLabel('Importe original (MXN)').inputValue(),'1500');
+ assert.equal(await detail.getByLabel('Meses sin intereses').inputValue(),'10');
+ const headerY=await detail.locator('.movement-detail-header').evaluate(el=>el.getBoundingClientRect().top);
+ await detail.locator('.movement-detail-scroll').evaluate(el=>el.scrollTop=el.scrollHeight);
+ assert.equal(await detail.locator('.movement-detail-header').evaluate(el=>el.getBoundingClientRect().top),headerY);
  await detail.locator('.movement-detail-header').getByRole('button',{name:'Eliminar movimiento',exact:true}).click();
  await button('Confirmar eliminación').click();
  await button('Revertidos').click();

@@ -10,7 +10,7 @@ declare c uuid; e uuid; i uuid; k uuid:=gen_random_uuid(); p jsonb; r jsonb;
  cut date:=date_trunc('month',t::timestamp)::date+20;
 begin
  if cut<t then cut:=(date_trunc('month',t::timestamp)+interval '1 month')::date+20; end if;
- c:=public.personal_budget_open(gen_random_uuid(),jsonb_build_object('action','card','name','QA Edit','card_type','Crédito','opening_available',10000,'credit_limit',10000,'cutoff_day',21,'payment_day',2));
+ c:=public.personal_budget_open(gen_random_uuid(),jsonb_build_object('action','card','owner',auth.uid(),'name','QA Edit','card_type','Crédito','opening_available',10000,'credit_limit',10000,'cutoff_day',21,'payment_day',2));
  e:=public.personal_budget_post(gen_random_uuid(),jsonb_build_object('action','create','operation','expense','amount',1200,'card_id',c,'date',t,'msi',jsonb_build_object('months',6,'first_number',1,'first_cutoff',cut,'imported',false)));
  perform public.personal_budget_post(gen_random_uuid(),'{"action":"create","operation":"income","amount":100}');
  perform public.personal_budget_post(gen_random_uuid(),jsonb_build_object('action','create','operation','payment','amount',100,'card_id',c,'source','cash'));
