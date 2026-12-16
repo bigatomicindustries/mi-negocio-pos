@@ -27,7 +27,6 @@ const icons = {
   tag: "M3 3h8l10 10-8 8L3 11V3zM7 7h.01",
   device: "M6 2h12v20H6zM10 18h4",
   plan: "M3 5h18v14H3zM3 10h18M7 15h4",
-  shield: "M12 2 3 6v6c0 5 9 10 9 10s9-5 9-10V6l-9-4ZM8 12l3 3 5-6",
   panel: "M3 4h18v16H3zM9 4v16M16 9l-3 3 3 3",
   menu: "M3 6h18M3 12h18M3 18h18",
   close: "M6 6l12 12M18 6 6 18",
@@ -62,7 +61,7 @@ export default function Navbar() {
     if (!window.matchMedia("(min-width: 1100px)").matches || event.defaultPrevented) return;
     const target = event.target;
     // Only empty layout surfaces toggle; links, controls and their contents keep their own behavior.
-    if (!(target instanceof HTMLElement) || !target.matches(".pos-sidebar, .pos-brand-row, .pos-platform, .pos-side-scroll, .pos-group, .pos-group-links")) return;
+    if (!(target instanceof HTMLElement) || !target.matches(".pos-sidebar, .pos-brand-row, .pos-side-scroll, .pos-group, .pos-group-links")) return;
     // Avoid toggling when interacting with the navigation scrollbar.
     if (target.matches(".pos-side-scroll") && event.clientX >= target.getBoundingClientRect().left + target.clientLeft + target.clientWidth) return;
     toggleSidebar();
@@ -152,7 +151,6 @@ export default function Navbar() {
     ] },
   ];
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(item => item.visible !== false) })).filter(group => group.items.length > 0);
-  const platformItem: NavItem = { href: "/superadmin", name: "Administración SaaS", icon: "shield" };
   function navLink(item: NavItem) {
     return <Link key={item.href} href={item.href} onClick={closeMobile} title={item.name} aria-label={item.name}
       aria-current={(inPlatform && item.href === "/superadmin" ? pathname === "/superadmin" : isCurrent(pathname, item.href)) ? "page" : undefined} className="pos-side-link">
@@ -178,9 +176,6 @@ export default function Navbar() {
       .pos-side-link { display:flex; align-items:center; gap:10px; min-height:44px; border-radius:9px; padding:8px 10px; color:var(--foreground-dark, #dbe5ef); font-weight:500; line-height:1.3; text-decoration:none; }
       .pos-side-link:hover,.pos-side-link:focus-visible { background:var(--pos-secondary, #243247); color:white; }
       .pos-side-link[aria-current="page"] { background:var(--pos-primary, #15803D); color:var(--pos-primary-text, white); font-weight:500; }
-      .pos-platform { margin-bottom:10px; }
-      .pos-platform .pos-side-link { border:1px solid var(--pos-border, #335b4b); background:#123A25; color:var(--pos-success, #BBF7D0); }
-      .pos-platform .pos-side-link[aria-current="page"] { background:var(--pos-primary, #15803D); color:var(--pos-primary-text, white); }
       .pos-branch { background:var(--pos-secondary, #202e41); border:1px solid var(--pos-border, #334257); padding:10px; border-radius:10px; margin-bottom:12px; min-width:0; }
       .pos-branch-label { color:var(--pos-muted, #aebed0); font-size:11px; font-weight:600; display:block; margin-bottom:5px; }
       .pos-branch select { display:block; width:100%; min-width:0; font:inherit; font-weight:650; color:var(--foreground-dark, #f1f5f9); background:var(--pos-secondary, #202e41); border:1px solid var(--pos-border, #44546a); border-radius:7px; padding:7px 5px; color-scheme:dark; }
@@ -274,7 +269,6 @@ export default function Navbar() {
         </Link>
         <button type="button" className="pos-mobile-close" aria-label="Cerrar navegación" onClick={() => { closeMobile(); restoreMobileFocus(); }}><Icon name="close" /></button>
       </div>
-      {esPlatformAdmin && !inPlatform && <div className="pos-platform">{navLink(platformItem)}</div>}
       {!inPlatform && canAccessModule("branchSelector") && (sucursales.length > 1 || cargandoSucursales || !sucursalActiva) && <><div className="pos-branch">
         <span className="pos-branch-label">Sucursal actual</span>
         {cargandoSucursales ? <span className="pos-branch-name">Cargando…</span> : sucursalActiva && sucursales.length > 1 ?

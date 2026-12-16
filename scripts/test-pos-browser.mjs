@@ -63,6 +63,7 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
+  let fixturePlatformAdmin = false;
   let profileName = "QA admin", otherSessionsClosed = false, passwordUpdated = false;
   const accountSession = {id:"qa-session",started_at:"2026-12-16T12:00:00Z",last_activity:"2026-12-16T12:00:00Z",browser:"Chrome/130 Windows",current_session:true};
   let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
@@ -96,7 +97,7 @@ try {
     if(path==="/rest/v1/rpc/list_checkout_creation_recovery") return send([]);
     if(path==="/rest/v1/profiles"){if(req.method()==="PATCH"){assert.equal(url.searchParams.get("id"),"eq."+actor);const q=req.postDataJSON();assert.deepEqual(Object.keys(q),["full_name"]);profileName=q.full_name;return send({id:actor,full_name:profileName});}return send({id:actor,full_name:profileName,role:fixtureRole,active:true,business_id:business});}
     if(path==="/rest/v1/businesses") return send({id:business,name:"QA business",slug:"qa",active:true});
-    if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
+    if(path==="/rest/v1/rpc/is_platform_admin") return send(fixturePlatformAdmin);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
     if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
@@ -464,6 +465,7 @@ try {
   assert.ok(await opener.evaluate(node => document.activeElement === node));
   await navPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
   const mobileAccount=navPage.locator("#pos-account-menu");
+  assert.equal(await mobileAccount.locator('a[href="/superadmin"]').count(),0);
   assert.equal(await mobileAccount.getByRole("link",{name:"Configuración",exact:true}).count(),1);
   assert.equal(await mobileAccount.getByRole("link",{name:"Plan Básico",exact:true}).getAttribute("href"),"/plan");
   assert.equal(await mobileAccount.getByRole("button",{name:"Cerrar sesión",exact:true}).count(),1);
@@ -505,6 +507,26 @@ try {
   await navPage.evaluate(()=>window.dispatchEvent(new CustomEvent("pos-theme-change",{detail:"light"})));
   assert.deepEqual(hydrationErrors,[]);
   await navPage.close();
+  fixturePlatformAdmin=true;
+  const platformNavPage=await context.newPage();
+  try {
+    await platformNavPage.setViewportSize({width:1366,height:850});
+    await platformNavPage.goto(base+"/ventas");
+    await platformNavPage.getByRole("button",{name:"Mi cuenta",exact:true}).waitFor();
+    for(const width of [1366,375]){
+      await platformNavPage.setViewportSize({width,height:850});
+      await platformNavPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+      const platformAccount=platformNavPage.locator("#pos-account-menu");
+      const superadmin=platformAccount.getByRole("link",{name:"SUPERADMIN",exact:true});
+      await superadmin.waitFor();
+      assert.equal(await superadmin.getAttribute("href"),"/superadmin");
+      assert.equal(await platformNavPage.locator('#pos-sidebar a[href="/superadmin"]').count(),0);
+      assert.equal(await platformNavPage.locator("#pos-sidebar").getByText("Administración SaaS",{exact:true}).count(),0);
+      assert.equal(await platformAccount.locator("a,button").first().innerText(),"SUPERADMIN");
+      await platformNavPage.keyboard.press("Escape");
+    }
+  }finally{await platformNavPage.close();fixturePlatformAdmin=false;}
+  console.log("PASS: platform-admin shortcut in account menu on desktop and mobile");
   console.log("PASS: account menu, locked email, name edit, direct theme cycle, session revocation and mobile layout");
   console.log("PASS: persistent navigation, background toggle, keyboard, focus and hydration");
   // AF-006: synthetic closed-shift incident, assignment, documented resolution, audit.
@@ -595,6 +617,7 @@ try {
     await accessPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
     const account=accessPage.locator("#pos-account-menu");
     await account.waitFor();
+    assert.equal(await account.locator('a[href="/superadmin"]').count(),0);
     assert.equal(await account.locator('a[href="/configuracion"]').count(),settings?1:0);
     assert.equal(await account.locator('a[href="/plan"]').count(),role==="admin"?1:0);
     assert.equal(await account.getByRole("button",{name:"Cerrar sesión",exact:true}).count(),1);
