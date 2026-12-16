@@ -162,7 +162,11 @@ try{
  assert.equal(await purchase.getAttribute('aria-expanded'),'true');
  await activity.getByRole('button',{name:'Cerrar',exact:true}).click();
  await button('Historial').click();
- await p.getByRole('button',{name:'Eliminar movimiento QA mensualidades',exact:true}).click();
+ assert.equal(await p.locator('.movement-row .movement-delete-icon').count(),0);
+ await p.locator('.movement-open').filter({hasText:'QA mensualidades'}).first().click();
+ const detail=p.locator('.movement-detail-dialog[open]');
+ assert.equal(await detail.getByRole('button',{name:'Cerrar detalle',exact:true}).count(),0);
+ await detail.locator('.movement-detail-header').getByRole('button',{name:'Eliminar movimiento',exact:true}).click();
  await button('Confirmar eliminación').click();
  await button('Revertidos').click();
  await p.locator('.movement-open').filter({hasText:'QA mensualidades'}).first().click();
