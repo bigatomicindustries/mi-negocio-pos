@@ -217,10 +217,10 @@ export function remainingCreditCharges(card: Card, today: string) {
   return lots;
 }
 
-export function cardMonthlyPayment(card: Card, today: string) {
-  const month = today.slice(0, 7);
+export function cardMonthlyPayment(card: Card, today: string, paymentMonth = today) {
+  const month = paymentMonth.slice(0, 7);
   const payment = card.payment_day ?? (card.payment_due_date ? Number(card.payment_due_date.slice(8, 10)) : null);
-  const window = paymentWindow(card.cutoff_day, payment, today);
+  const window = paymentWindow(card.cutoff_day, payment, paymentMonth);
   const manual = card.payment_due_date?.slice(0, 7) === month && card.payment_pending_amount != null;
   const lots = remainingCreditCharges(card, today);
   const inWindow = (lot: CreditLot, cycle: NonNullable<ReturnType<typeof paymentWindow>>) =>
@@ -230,8 +230,9 @@ export function cardMonthlyPayment(card: Card, today: string) {
   const manualPaid = card.payment_due_date ? paidInWindow(paymentWindow(card.cutoff_day, payment, card.payment_due_date)) : 0;
   const manualBalance = Math.max(0, Math.round((card.payment_pending_amount ?? 0) * 100) - manualPaid);
   const manualWindow = card.payment_due_date ? paymentWindow(card.cutoff_day, payment, card.payment_due_date) : null;
-  const earlier = window ? lots.reduce((sum, lot) => {
-    if (!lot.date || (lot.due ? lot.due.slice(0,7) >= month : lot.date > window.previousCutoff)) return sum;
+  const actualWindow = paymentWindow(card.cutoff_day, payment, today);
+  const earlier = actualWindow ? lots.reduce((sum, lot) => {
+    if (!lot.date || (lot.due ? lot.due.slice(0,7) >= today.slice(0,7) : lot.date > actualWindow.previousCutoff)) return sum;
     if (manualWindow && inWindow(lot,manualWindow)) return sum;
     return sum + lot.remaining;
   }, 0) : 0;
@@ -242,6 +243,13 @@ export function cardMonthlyPayment(card: Card, today: string) {
   const cents = lots.reduce((sum, lot) => inWindow(lot,window) ? sum + lot.remaining : sum, 0);
   const openingUnknown = lots[0].remaining > 0;
   return { cents, overdue: overdue + (window.due < today ? cents : 0), source: "automatic", projected: today < window.cutoff, openingUnknown };
+}
+
+export function nextCardStatement(card: Card, today: string) {
+  const cycle = paymentCycle(card.cutoff_day, card.payment_day ?? (card.payment_due_date ? Number(card.payment_due_date.slice(8,10)) : null), today);
+  if (!cycle) return null;
+  const estimate = cardMonthlyPayment(card, today, cycle.nextDue);
+  return {due:cycle.nextDue, ...estimate};
 }
 
 export function creditIndicators(cards: Card[], today: string) {

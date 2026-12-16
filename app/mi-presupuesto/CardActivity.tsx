@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { entryDateLabel, operationLabel, money, paymentCycle, paymentDateLabel, installmentProjection, type Card, type Entry } from "./budget";
+import { entryDateLabel, operationLabel, money, paymentDateLabel, installmentProjection, nextCardStatement, type Card, type Entry } from "./budget";
 import { CardFace, bankFor, colorFor } from "./bank-appearance";
 import { MovementCategoryIcon } from "./movement-appearance";
 
@@ -21,7 +21,7 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
   const limit = card.credit_limit ?? card.opening_available;
   const used = (Math.round(limit * 100) - Math.round(card.available * 100)) / 100;
   const projection = installmentProjection(card,today);
-  const cycle = credit ? paymentCycle(card.cutoff_day, card.payment_day ?? null, today) : null;
+  const statement = credit ? nextCardStatement(card,today) : null;
 
   useEffect(() => {
     const el = dialog.current;
@@ -72,7 +72,8 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
             {credit && <div><dt>{used < 0 ? "Saldo a favor" : "Crédito utilizado"}</dt><dd>{money(Math.abs(used))}</dd></div>}
             <div><dt>{credit ? "Crédito disponible" : "Saldo disponible"}</dt><dd>{money(card.available)}</dd></div>
             {card.cutoff_day != null && <div><dt>Día de corte</dt><dd>{card.cutoff_day}</dd></div>}
-            {credit && <div><dt>Próximo vencimiento</dt><dd>{cycle ? paymentDateLabel(cycle.nextDue) : "Sin configurar"}</dd></div>}
+            {credit && <div><dt>Próximo vencimiento</dt><dd>{statement ? paymentDateLabel(statement.due) : "Sin configurar"}</dd></div>}
+            {statement && <div><dt>Próximo pago estimado</dt><dd>{statement.source==="missing" ? "Sin datos" : money(statement.cents/100)}</dd></div>}
           </dl>
         </div>
         {credit && projection.plans.length > 0 && <section className="card-activity-history"><h3>Compras a MSI</h3><p>Estimaciones según los abonos registrados; confirma los importes con tu banco.</p>{projection.plans.map(plan=><details key={plan.id} className="category"><summary>{plan.concept || "Compra MSI"} · {money(plan.remaining/100)} pendientes</summary><p>{plan.months} mensualidades · original {money(plan.total_cents/100)}</p>{plan.parts.map(part=><div className="row" key={part.number}><small>Mes {part.number} de {plan.months} · {paymentDateLabel(part.due)}</small><b>{part.remaining===0?"Pagado":money(part.remaining/100)}</b></div>)}</details>)}</section>}

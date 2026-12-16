@@ -57,7 +57,7 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
   const firstCutoff = cutoffOverride || (cutoff && date ? firstInstallmentCutoff(date,cutoff) : "");
   const validPlan = !!credit && msiSupported && cutoff > 0 && paymentDay > 0 && !!firstCutoff && months >= 2 && months <= 36 && Number.isInteger(months)
     && firstCutoff === firstInstallmentCutoff(firstCutoff,cutoff) && (imported || firstCutoff >= date)
-    && (!imported || firstNumber >= 1 && firstNumber <= months && Number.isInteger(firstNumber)) && Number(amount)*100 >= months;
+    && (!imported || firstNumber >= 1 && firstNumber <= months && Number.isInteger(firstNumber)) && Math.round(Number(amount)*100) >= months && Number(amount)<=999999999999.99 && /^\d+(?:\.\d{1,2})?$/.test(amount);
   const parts = validPlan ? installmentSchedule({total_cents:Math.round(Number(amount)*100), months, first_number:imported?firstNumber:1,first_cutoff:firstCutoff,cutoff_day:cutoff,payment_day:paymentDay}) : [];
   const options = (items: Card[]) => items.map(c => <option key={c.id} value={c.id}>
     {c.name} · {c.card_type}{c.archived_at ? " · Archivada" : ""} · {c.card_type === "Crédito" && operation === "payment" ? "Deuda " + money(Math.max(0, (c.credit_limit ?? c.opening_available) - c.available)) : money(c.available)}
@@ -167,9 +167,9 @@ export default function MovementForm({ cards, goals, owner, onSave }: {
               <label>Fecha de compra<input name="purchase_date" type="date" required max={today} value={date} onChange={e=>{setDate(e.target.value);setCutoffOverride("");}}/></label>}
             <label>Fecha de corte de la {imported?"primera mensualidad pendiente":"primera mensualidad"}<input name="first_cutoff" type="date" required value={firstCutoff} onChange={e=>setCutoffOverride(e.target.value)}/></label>
             <small>Usa el corte real del estado de cuenta si el banco procesó la compra en otro periodo. La última mensualidad absorbe diferencias de centavos.</small>
-            {imported && <label><input name="unrecorded" type="checkbox" required/> Esta deuda pendiente todavía no está incluida en el saldo inicial ni en otros movimientos de la tarjeta.</label>}
+            {imported && <label><input name="unrecorded" type="checkbox" required/> Esta deuda pendiente todavía no está incluida en el saldo inicial ni en otros movimientos de la tarjeta. Si ya está incluida, no la captures nuevamente.</label>}
             {credit.payment_pending_amount != null && <small>Si registraste manualmente el importe del estado de cuenta, este sustituye la estimación del mes. No sumes las mensualidades otra vez.</small>}
-            {parts.length>0 && <div className="category"><div className="row"><span>Saldo que ocupará crédito</span><b>{money(parts.reduce((n,p)=>n+p.cents,0)/100)}</b></div><div className="row"><span>Primera mensualidad · {parts[0].due}</span><b>{money(parts[0].cents/100)}</b></div><small>{parts.length} mensualidades pendientes</small></div>}
+            {parts.length>0 && <div className="category"><div className="row"><span>Saldo que ocupará crédito</span><b>{money(parts.reduce((n,p)=>n+p.cents,0)/100)}</b></div><div className="row"><span>Primera mensualidad · {parts[0].due}</span><b>{money(parts[0].cents/100)}</b></div><small>{parts.length} mensualidades pendientes · Último pago {parts.at(-1)?.due}</small></div>}
           </>}
           {operation === "expense" && <label>Categoría<select name="category" defaultValue="Otros">
             {categories.map(name => <option key={name}>{name}</option>)}</select></label>}
