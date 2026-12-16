@@ -750,3 +750,74 @@ html:has(.movement-dialog[open]) { overflow: hidden; }
   .budget .daily-axis { display:none; }
   .budget .daily-date { font-size:.69rem; }
 }
+
+/* History rows, reversible deletion, and per-purchase calendars. */
+.budget .movement-row { display:flex; align-items:center; gap:.35rem; min-width:0; }
+.budget .movement-row .movement-open { flex:1; min-width:0; width:auto; }
+.budget .movement-row .movement-description { display:grid; gap:.18rem; }
+.budget .movement-meta { display:flex; align-items:center; flex-wrap:wrap; gap:.3rem .4rem; }
+.budget .movement-tag { font-size:.69rem; font-weight:650; background:var(--budget-well); color:var(--pos-muted); padding:.12rem .38rem; border-radius:.3rem; white-space:nowrap; }
+.budget .movement-chevron { flex:none; color:var(--pos-muted); }
+.budget .movement-delete-icon,.budget .movement-detail-close { display:grid; place-items:center; width:2.5rem; height:2.5rem; flex:none; border-radius:.55rem; color:var(--pos-muted); }
+.budget .movement-delete-icon:hover,.budget .movement-delete-icon:focus-visible { color:var(--pos-error,#ad343a); background:var(--pos-danger-surface,#fce8e8); }
+.budget .movement-detail-close:hover { background:var(--pos-hover); }
+.budget .movement-detail-dialog { width:min(35rem,calc(100% - 1.5rem)); padding:clamp(.9rem,3vw,1.5rem); }
+.budget .movement-detail-header { align-items:flex-start; margin-bottom:1rem; }
+.budget .movement-detail-header small { font-size:.75rem; margin-bottom:.2rem; }
+.budget .movement-detail-summary { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:.65rem; padding:.8rem; border:1px solid var(--budget-line); border-radius:.8rem; background:var(--budget-well); }
+.budget .movement-detail-summary strong { font-size:1.1rem; text-align:right; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.budget .movement-detail-summary small { font-size:.78rem; }
+.budget .movement-detail-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.75rem; margin:1rem 0; padding-bottom:1rem; border-bottom:1px solid var(--budget-line); }
+.budget .movement-detail-facts dt { color:var(--pos-muted); font-size:.75rem; }
+.budget .movement-detail-facts dd { margin:.2rem 0 0; font-weight:600; font-size:.9rem; overflow-wrap:anywhere; }
+.budget .movement-detail .movement-detail-dialog form { max-width:none; }
+.budget .movement-detail-note,.budget .movement-delete-warning p { color:var(--pos-muted); font-size:.85rem; line-height:1.5; margin:.4rem 0; }
+.budget .movement-delete-warning { padding:.8rem; border:1px solid var(--pos-error,#ad343a); border-radius:.65rem; }
+.budget .movement-delete-warning b { color:var(--pos-error,#ad343a); }
+.budget .movement-detail-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:.55rem; margin-top:1rem; }
+.budget .movement-detail-actions button { width:auto; min-height:2.75rem; font-size:.85rem; font-weight:600; padding:.6rem .85rem; border-radius:.65rem; }
+.budget .movement-danger { color:var(--pos-error,#ad343a); background:var(--pos-danger-surface,#fce8e8); border:1px solid var(--pos-error,#ad343a); }
+.budget .movement-secondary { border:1px solid var(--budget-line); background:var(--budget-well); }
+.budget .msi-hint { color:var(--pos-muted); font-size:.8rem; line-height:1.5; margin:.45rem 0 .7rem; }
+.budget .msi-purchase-list { display:grid; gap:.65rem; }
+.budget .msi-purchase { border:1px solid var(--budget-line); border-radius:.8rem; overflow:hidden; }
+.budget .msi-purchase-toggle { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; gap:.65rem; width:100%; text-align:left; padding:.85rem; }
+.budget .msi-purchase-toggle:hover,.budget .msi-purchase-toggle[aria-expanded=true] { background:var(--budget-well); }
+.budget .msi-purchase-icon { display:grid; place-items:center; width:2.5rem; height:2.5rem; border-radius:.65rem; color:var(--budget-accent); background:var(--budget-selected); }
+.budget .msi-purchase-title,.budget .msi-purchase-amount { min-width:0; display:grid; gap:.18rem; overflow-wrap:anywhere; }
+.budget .msi-purchase-title b,.budget .msi-purchase-amount b { font-size:.9rem; }
+.budget .msi-purchase-amount { text-align:right; font-variant-numeric:tabular-nums; }
+.budget .msi-chevron { color:var(--pos-muted); }
+.budget .msi-purchase-toggle[aria-expanded=true] .msi-chevron { transform:rotate(180deg); }
+.budget .msi-schedule { padding:.85rem; border-top:1px solid var(--budget-line); }
+.budget .msi-schedule-overview { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; }
+.budget .msi-schedule-overview>div { display:grid; align-content:start; gap:.25rem; padding:.6rem; border-radius:.55rem; background:var(--budget-well); overflow-wrap:anywhere; }
+.budget .msi-schedule-overview b { font-size:.95rem; font-variant-numeric:tabular-nums; }
+.budget .msi-progress { margin:.85rem 0; }
+.budget .msi-schedule h4 { font-size:.9rem; font-weight:650; margin:.8rem 0 .4rem; }
+.budget .msi-schedule-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:.6rem; align-items:center; padding:.65rem 0; border-bottom:1px solid var(--budget-line); font-size:.85rem; }
+.budget .msi-schedule-row:last-child { border-bottom:0; }
+.budget .msi-part-number { padding:.25rem .4rem; border-radius:.35rem; background:var(--budget-well); color:var(--pos-muted); font-size:.72rem; font-variant-numeric:tabular-nums; }
+.budget .msi-part-date,.budget .msi-part-amount { min-width:0; overflow-wrap:anywhere; }
+.budget .msi-part-amount { text-align:right; font-variant-numeric:tabular-nums; }
+.budget .msi-part-status[data-status="Pagada"] { color:var(--pos-success); }
+.budget .msi-part-status[data-status="Vencida"] { color:var(--pos-error); }
+.budget .msi-part-status[data-status="Próxima"] { color:var(--budget-accent); }
+.budget .card-activity-purchase-link { display:flex; align-items:center; text-align:left; width:100%; min-width:0; gap:.65rem; padding:.3rem; border-radius:.55rem; }
+.budget .card-activity-purchase-link:hover { background:var(--pos-hover); }
+@media(max-width:440px) {
+  .budget .movement-chevron { display:none; }
+  .budget .movement-row .movement-open { gap:.4rem; }
+  .budget .movement-row .movement-category-icon { width:2rem; height:2rem; }
+  .budget .movement-row .movement-open strong { font-size:.85rem; max-width:39%; overflow-wrap:anywhere; }
+  .budget .movement-delete-icon { width:2rem; }
+  .budget .movement-detail-summary { grid-template-columns:auto minmax(0,1fr); }
+  .budget .movement-detail-summary strong { grid-column:2; text-align:left; }
+  .budget .movement-detail-actions button { flex:1 1 auto; }
+  .budget .msi-purchase-toggle { grid-template-columns:minmax(0,1fr) auto auto; padding:.65rem; gap:.45rem; }
+  .budget .msi-purchase-icon { display:none; }
+  .budget .msi-schedule { padding:.65rem; }
+  .budget .msi-schedule-overview { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .budget .msi-schedule-overview>div:last-child { grid-column:1/-1; }
+  .budget .msi-schedule-row { gap:.35rem; font-size:.78rem; }
+}

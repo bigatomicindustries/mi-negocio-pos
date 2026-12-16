@@ -13,6 +13,8 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
   const dialog = useRef<HTMLDialogElement>(null);
   const outside = useRef(false);
   const [page, setPage] = useState(0);
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const planButtons = useRef(new Map<string, HTMLButtonElement>());
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<ActivityResult | null>(null);
   const key = owner + "/" + card.id + "/" + page + "/" + retry;
@@ -22,10 +24,17 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
   const used = (Math.round(limit * 100) - Math.round(card.available * 100)) / 100;
   const projection = installmentProjection(card,today);
   const statement = credit ? nextCardStatement(card,today) : null;
+  const plans = projection.plans;
+  function openPlan(id: string) {
+    setSelectedPlan(id);
+    const button = planButtons.current.get(id);
+    button?.focus({preventScroll:true});
+    button?.scrollIntoView({block:"nearest",behavior:"instant"});
+  }
 
   useEffect(() => {
     const el = dialog.current;
-    if (el && !el.open) el.showModal();
+    if (el && !el.open) { el.showModal(); el.querySelector(".card-activity-scroll")?.scrollTo({top:0}); }
     return () => { if (el?.open) el.close(); };
   }, []);
 
@@ -76,7 +85,34 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
             {statement && <div><dt>Próximo pago estimado</dt><dd>{statement.source==="missing" ? "Sin datos" : money(statement.cents/100)}</dd></div>}
           </dl>
         </div>
-        {credit && projection.plans.length > 0 && <section className="card-activity-history"><h3>Compras a MSI</h3><p>Estimaciones según los abonos registrados; confirma los importes con tu banco.</p>{projection.plans.map(plan=><details key={plan.id} className="category"><summary>{plan.concept || "Compra MSI"} · {money(plan.remaining/100)} pendientes</summary><p>{plan.months} mensualidades · original {money(plan.total_cents/100)}</p>{plan.parts.map(part=><div className="row" key={part.number}><small>Mes {part.number} de {plan.months} · {paymentDateLabel(part.due)}</small><b>{part.remaining===0?"Pagado":money(part.remaining/100)}</b></div>)}</details>)}</section>}
+        {credit && plans.length > 0 && <section className="card-activity-history msi-purchases" aria-labelledby="msi-purchases-title">
+          <div className="row"><h3 id="msi-purchases-title">Compras a MSI</h3><small>{plans.length} {plans.length===1?"compra":"compras"}</small></div>
+          <p className="msi-hint">Selecciona una compra para consultar su calendario de mensualidades.</p>
+          <div className="msi-purchase-list">{plans.map(plan=>{
+            const expanded=selectedPlan===plan.id;
+            const paid=plan.first_number-1+plan.parts.filter(p=>p.remaining===0).length;
+            const next=plan.parts.find(p=>p.remaining>0);
+            return <div className="msi-purchase" key={plan.id}>
+              <button className="msi-purchase-toggle" type="button" ref={el=>{if(el)planButtons.current.set(plan.id,el);else planButtons.current.delete(plan.id);}} aria-expanded={expanded} aria-controls={`msi-schedule-${plan.id}`} onClick={()=>setSelectedPlan(expanded?null:plan.id)}>
+                <span className="msi-purchase-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-14 5h4m3 0h3"/></svg></span>
+                <span className="msi-purchase-title"><b>{plan.concept || "Compra MSI"}</b><small>{plan.months} MSI · {paid} de {plan.months} pagadas</small><small>{next ? "Próximo vencimiento: "+paymentDateLabel(next.due) : "Plan liquidado"}</small></span>
+                <span className="msi-purchase-amount"><b>{money(plan.remaining/100)}</b><small>{plan.remaining>0?"Pendiente":"Liquidado"}</small></span>
+                <svg className="msi-chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div id={`msi-schedule-${plan.id}`} className="msi-schedule" hidden={!expanded}>
+                <div className="msi-schedule-overview"><div><small>Importe original</small><b>{money(plan.total_cents/100)}</b></div><div><small>Próxima mensualidad</small><b>{next?money(next.remaining/100):money(0)}</b></div><div><small>Saldo pendiente</small><b>{money(plan.remaining/100)}</b></div></div>
+                <div className="msi-progress"><div className="row"><small>Avance del plan</small><small>{paid} de {plan.months} mensualidades</small></div><progress value={paid} max={plan.months} aria-label="Mensualidades pagadas"/></div>
+                <h4>Calendario de mensualidades MSI</h4>
+                {plan.first_number>1 && <p className="msi-hint">{plan.first_number-1} {plan.first_number===2?"mensualidad anterior registrada como pagada":"mensualidades anteriores registradas como pagadas"} al importar el plan.</p>}
+                <div className="msi-schedule-list">{plan.parts.map(part=>{
+                  const status=part.remaining===0?"Pagada":part.due<today?"Vencida":part.remaining<part.cents?"Pago parcial":part.number===next?.number?"Próxima":"Pendiente";
+                  return <div className="msi-schedule-row" key={part.number}><span className="msi-part-number">{part.number}/{plan.months}</span><div className="msi-part-date"><b>{paymentDateLabel(part.due)}</b><small>{part.remaining<part.cents?"Original: "+money(part.cents/100):"Fecha límite de pago"}</small></div><div className="msi-part-amount"><b>{money(part.remaining/100)}</b><small className="msi-part-status" data-status={status}>{status}</small></div></div>;
+                })}</div>
+                <small className="msi-hint">Estimación según los abonos registrados; confirma los importes con tu banco.</small>
+              </div>
+            </div>;
+          })}</div>
+        </section>}
         <section className="card-activity-history" aria-labelledby="card-activity-history-title">
           <div className="row"><h3 id="card-activity-history-title">Movimientos</h3><small>Historial de esta tarjeta</small></div>
           {!current ? <p role="status" className="card-activity-empty">Cargando movimientos…</p> :
@@ -85,11 +121,11 @@ export default function CardActivity({ card, owner, today, onClose }: { card: Ca
           <ul className="card-activity-list">{current.entries.map(entry => {
             const delta = entry.source_id === card.id ? entry.source_delta : entry.card_delta;
             const date = entryDateLabel(entry);
-            return <li className="card-activity-entry" key={entry.id}>
-              <MovementCategoryIcon kind={entry.kind} category={entry.category}/>
-              <div className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{operationLabel(entry)}{entry.pending && " · Programado"}{entry.unreconciled && " · Sin conciliar"}</small><small>{date}</small></div>
-              <strong data-kind={(delta ?? 0) > 0 ? "Ingreso" : "Gasto"}>{(delta ?? 0) > 0 ? "+" : "−"}{money(Number(entry.amount))}</strong>
-            </li>;
+            const linked = !!entry.msi && plans.some(p=>p.id===entry.id);
+            const content=<><MovementCategoryIcon kind={entry.kind} category={entry.category}/>
+              <span className="movement-description"><b>{entry.concept || entry.category || entry.kind}</b><small>{operationLabel(entry)}{entry.pending && " · Programado"}{entry.unreconciled && " · Sin conciliar"}</small><small>{date}{linked?" · Ver calendario":""}</small></span>
+              <strong data-kind={(delta ?? 0) > 0 ? "Ingreso" : "Gasto"}>{(delta ?? 0) > 0 ? "+" : "−"}{money(Number(entry.amount))}</strong></>;
+            return <li className="card-activity-entry" key={entry.id}>{linked ? <button type="button" className="card-activity-purchase-link" onClick={()=>openPlan(entry.id)} aria-label={`Ver calendario de ${entry.concept || "compra MSI"}`}>{content}</button> : content}</li>;
           })}</ul>}
           {(page > 0 || current?.hasMore) && <nav className="row card-activity-pagination" aria-label="Páginas de movimientos">
             <button type="button" disabled={page === 0 || !current} onClick={() => setPage(n => n - 1)}>Anterior</button>

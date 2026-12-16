@@ -135,11 +135,39 @@ try{
   console.log('CHECK',width,'px');
  }
  await p.locator('.movement-open').filter({hasText:'Transferencia'}).first().click();
- await button('Revertir registro').click();await button('Confirmar reversión').click();
+ await p.locator('.movement-detail-dialog[open]').getByRole('button',{name:'Eliminar movimiento',exact:true}).click();await button('Confirmar eliminación').click();
  await button('Revertidos').click();await p.locator('.movement-open').filter({hasText:'Transferencia'}).first().click();
  await button('Restaurar movimiento').click();await p.locator('.movement-detail dialog[open]').waitFor({state:'hidden'});
  await button('Todos').click();await p.locator('.movement-open').filter({hasText:'Transferencia'}).first().waitFor();
  await button('Inicio').click();await p.setViewportSize({width:390,height:844});await p.locator('.daily-spending').scrollIntoViewIfNeeded();await p.waitForTimeout(250);await p.screenshot({path:evidence+'/Grafica-390.png'});
- assert.deepEqual(errs,[]);console.log('PASS reverse + restore, no JS errors');
+ await p.locator('.movement-trigger').click();
+ const msi=p.locator('.ledger-dialog[open]');
+ await msi.locator('[name=account]').selectOption(credit);
+ await msi.getByLabel('Modalidad de compra').selectOption('msi');
+ await msi.locator('[name=amount]').fill('1200');
+ await msi.locator('[name=concept]').fill('QA mensualidades');
+ await msi.locator('[name=months]').fill('6');
+ await msi.locator('button[type=submit]').click();
+ await msi.waitFor({state:'hidden'}); await ready();
+ await button('Tarjetas').click();
+ await p.getByRole('button',{name:'Ver movimientos de Crédito azul'}).click();
+ const activity=p.locator('.card-activity-dialog[open]');
+ const purchase=activity.locator('.msi-purchase-toggle').filter({hasText:'QA mensualidades'});
+ await purchase.click();
+ await activity.getByRole('heading',{name:'Calendario de mensualidades MSI'}).waitFor();
+ assert.equal(await activity.locator('.msi-schedule-row').count(),6);
+ await purchase.click();
+ assert.equal(await purchase.getAttribute('aria-expanded'),'false');
+ await activity.getByRole('button',{name:'Ver calendario de QA mensualidades'}).click();
+ assert.equal(await purchase.getAttribute('aria-expanded'),'true');
+ await activity.getByRole('button',{name:'Cerrar',exact:true}).click();
+ await button('Historial').click();
+ await p.getByRole('button',{name:'Eliminar movimiento QA mensualidades',exact:true}).click();
+ await button('Confirmar eliminación').click();
+ await button('Revertidos').click();
+ await p.locator('.movement-open').filter({hasText:'QA mensualidades'}).first().click();
+ await button('Restaurar movimiento').click();
+ await p.locator('.movement-detail-dialog[open]').waitFor({state:'hidden'});
+ assert.deepEqual(errs,[]);console.log('PASS reverse + restore, MSI calendar and direct deletion, no JS errors');
 }catch(e){console.error((await p.locator('body').innerText()).slice(0,1000),errs,e.message);await p.screenshot({path:evidence+'/debug.png'});process.exitCode=1}
 finally{await browser.close();await db.end()}
