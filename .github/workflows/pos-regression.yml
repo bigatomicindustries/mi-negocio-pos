@@ -91,11 +91,14 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214223200_af_005_verified_point_exemption.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214224000_af_006_financial_incidents.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215030000_pos_audit_integrity_13.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215180000_offline_pos.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217023112_af_04_transfer_history_pagination.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217024108_af_05_weight_promotions.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217024438_af_05_special_price_rounding.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217024957_af_06_server_sale_drafts.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217025407_af_06_scope_and_handoff_validation.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217030639_af_07_branch_commercial_policy.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217031012_af_07_legacy_and_concurrency_guard.sql
       - name: Real SQL integration tests (final migrated schema)
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_mobile_compatibility.sql
@@ -113,6 +116,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_04_transfer_history.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_05_weight_promotions.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_06_server_sale_drafts.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/af_07_branch_prices.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/income_statement.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/aud_002_refund_rounding.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/ud_003_return_quote.sql

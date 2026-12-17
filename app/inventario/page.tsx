@@ -11,6 +11,7 @@ import { cargarInventario } from "./inventory-service";
 import { Button, EmptyState, Input, Notice, PageHeader, Skeleton } from "../components/ui";
 import { Modal, ConfirmDialog } from "../components/ui/Modal";
 import ProductForm from "./ProductForm";
+import BranchProductPolicyDialog from "./BranchProductPolicyDialog";
 import { InventoryFilters, ProductList, type StockFilter } from "./ProductList";
 import InventorySummary from "./InventorySummary";
 import { manualScope,readManual,prepareManual,submitManual,manualError,type PendingManual } from "@/lib/pending-manual-operation";
@@ -55,6 +56,8 @@ const [confirmation, setConfirmation] = useState<{
 const [mostrarNuevoProducto, setMostrarNuevoProducto] = useState(false);
 const [guardandoProducto, setGuardandoProducto] = useState(false);
 
+const [policyProduct,setPolicyProduct]=useState<{product:Producto;scope:string}|null>(null);
+const editorRequest=useRef(0);
 const [productoEditando, setProductoEditando] = useState<Producto | null>(null);
 const [guardandoEdicion, setGuardandoEdicion] = useState(false);
 const [cambiandoEstado, setCambiandoEstado] = useState<string | null>(null);
@@ -66,6 +69,7 @@ const [errorEliminados, setErrorEliminados] = useState("");
 const [revisionEliminados, setRevisionEliminados] = useState(0);
 const [aviso, setAviso] = useState("");
 
+useEffect(()=>{setProductoEditando(null);setPolicyProduct(null);editorRequest.current++;},[scope]);
 const [productoEditado, setProductoEditado] = useState({
   name: "",
   barcode: "",
@@ -338,9 +342,14 @@ setNuevoProducto({
 }
 }
 
-function abrirEditor(producto: Producto) {
+async function abrirEditor(producto: Producto) {
+  if(!sucursalActiva||!puedeAdministrar)return;
+  const request=++editorRequest.current,editorScope=scope;
   setError("");
-
+  const {data,error}=await supabase.rpc("get_branch_product_policy",{p_branch:sucursalActiva.id,p_product:producto.id});
+  if(request!==editorRequest.current||scopeActual.current!==editorScope)return;
+  if(error||!data||data.global_price==null||data.global_cost==null){setError(error?.message||"No se pudieron leer los valores globales.");return;}
+  producto={...producto,cost_price:Number(data.global_cost),sale_price:Number(data.global_price)};
   setProductoEditando(producto);
 
 setProductoEditado({
@@ -609,7 +618,7 @@ async function confirmarMovimiento(op:PendingManual){
           <ProductList products={productosFiltrados} canManage={puedeAdministrar}
             filtered={!!busqueda.trim() || filtroStock !== "todos"}
             onClear={() => { setBusqueda(""); setFiltroStock("todos"); }}
-            onEdit={abrirEditor} onStock={abrirExistencias} money={formatoDinero} quantity={formatoCantidadKg}/>
+            onEdit={abrirEditor} onPolicy={product=>{setError("");setPolicyProduct({product,scope});}} onStock={abrirExistencias} money={formatoDinero} quantity={formatoCantidadKg}/>
         </div>
       </div>
 
@@ -628,6 +637,7 @@ async function confirmarMovimiento(op:PendingManual){
         onDelete={() => revisarEstado(productoEditando, true)}
       />}
 
+      {puedeAdministrar&&policyProduct?.scope===scope&&<BranchProductPolicyDialog key={scope+policyProduct.product.id} product={policyProduct.product} branchId={sucursalActiva.id} branchName={sucursalActiva.name} onClose={()=>setPolicyProduct(null)} onSaved={()=>{if(scopeActual.current!==scope)return;setPolicyProduct(null);setAviso("Política de sucursal actualizada.");void cargarProductos();}}/>}
       {puedeAdministrar && productoSeleccionado && <Modal title="Gestionar existencias"
         busy={guardandoStock} onDismiss={cerrarExistenciasDesdeExterior}>
       <p className="mt-2 text-sm text-slate-500">{productoSeleccionado.name}</p>

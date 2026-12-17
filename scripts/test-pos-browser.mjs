@@ -72,7 +72,7 @@ try {
   let pointFixture=null, linkFixture=false;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
-  const productWrites = [];let af05Fixture=false;const af05Promos=[];
+  const productWrites = [];const af07Policies=new Map();const af07PolicyWrites=[];let af05Fixture=false;const af05Promos=[];
   const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
   // AF-06: shared mock database, not browser storage.
   const draftBooks=new Map(),draftRetired=new Set();
@@ -319,8 +319,10 @@ try {
     if(path==="/rest/v1/rpc/create_sale_return"){
       const q=req.postDataJSON();returnAttempts.push(q);returnedQuantity=1;return send({total:15});
     }
-    if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5},...(branchPurchaseFixture?[{id:branchBProduct,cost_price:8}]:[])]);
-    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows);
+    if(path==="/rest/v1/rpc/get_branch_product_costs"){const q=req.postDataJSON();return list(q.p_branch===secondBranch?[{id:branchBProduct,cost_price:8}]:[{id:product,cost_price:5}]);}
+    if(path==="/rest/v1/rpc/get_branch_product_policy"){const q=req.postDataJSON(),row=inventoryRows.find(r=>r.id===q.p_product);assert.ok(row);return send(af07Policies.get(q.p_product)??{global_price:row.sale_price,global_cost:row.cost_price,price_override:null,cost_mode:"inherit",cost_override:null,effective_price:row.sale_price,effective_cost:row.cost_price});}
+    if(path==="/rest/v1/rpc/set_branch_product_policy"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);af07PolicyWrites.push(q);const p={...q.p_expected,price_override:q.p_price,cost_mode:q.p_cost_mode,cost_override:q.p_cost,effective_price:q.p_price??q.p_expected.global_price,effective_cost:q.p_cost??q.p_expected.global_cost};af07Policies.set(q.p_product,p);return send(p);}
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows.map(r=>({...r,cost_price:af07Policies.get(r.id)?.effective_cost??r.cost_price,sale_price:af07Policies.get(r.id)?.effective_price??r.sale_price})));
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_summary")return send({count:3,pieces:inventoryRows.reduce((s,p)=>s+p.stock,0),kg:0,value:65,low_stock:inventoryRows.filter(p=>p.stock<=p.minimum_stock).length});
     if(path==="/rest/v1/cash_sessions"&&url.searchParams.get("select")==="id"&&url.searchParams.get("status")==="eq.open")return send(tillOpen?{id:manualCashId}:null);
     if(cashRecoveryFixture&&path==="/rest/v1/cash_sessions"){const exact=url.searchParams.get("id");return send(exact?recoveryCash:recoveryCash?.status==="open"?recoveryCash:null);}
@@ -1684,6 +1686,28 @@ try {
   await inv.getByRole("button",{name:"Agotados",exact:true}).click();
   assert.equal(await inv.getByText("QA replenishment",{exact:true}).count(),0);
   await inv.getByRole("button",{name:"Todos",exact:true}).click();
+  const af07Row=inv.getByRole("row").filter({hasText:"QA replenishment"});
+  await af07Row.getByRole("button",{name:"Precios y costos"}).click();
+  const af07Dialog=inv.getByRole("dialog",{name:"Precios y costos de sucursal"});
+  await af07Dialog.getByLabel("Precio de venta específico de esta sucursal").check();
+  await af07Dialog.getByLabel("Precio local",{exact:true}).fill("20");
+  await af07Dialog.getByLabel("Política de costo").selectOption("last_purchase");
+  await af07Dialog.getByLabel("Costo local inicial o actual").fill("14");
+  await af07Dialog.getByRole("button",{name:"Guardar política de sucursal"}).click();
+  await inv.getByText("Política de sucursal actualizada.",{exact:true}).waitFor();
+  await af07Row.getByText("$14.00",{exact:true}).waitFor();await af07Row.getByText("$20.00",{exact:true}).waitFor();
+  assert.equal(af07PolicyWrites[0].p_cost,14);assert.equal(af07PolicyWrites[0].p_price,20);
+  await af07Row.getByRole("button",{name:"Editar",exact:true}).click();
+  const af07Global=inv.getByRole("dialog",{name:"Editar producto"});
+  assert.equal(await af07Global.getByLabel("Costo",{exact:true}).inputValue(),"5");assert.equal(await af07Global.getByLabel("Precio de venta").inputValue(),"15");
+  await af07Global.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await af07Row.getByRole("button",{name:"Precios y costos"}).click();
+  await af07Dialog.getByLabel("Precio de venta específico de esta sucursal").uncheck();
+  await af07Dialog.getByLabel("Política de costo").selectOption("inherit");
+  await af07Dialog.getByRole("button",{name:"Guardar política de sucursal"}).click();
+  await af07Row.getByText("$15.00",{exact:true}).waitFor();
+  assert.equal(af07PolicyWrites[1].p_cost,null);assert.equal(af07PolicyWrites[1].p_price,null);
+  console.log("PASS AF-07: local price, purchase cost policy, global editor separation and inheritance");
   for (const width of [375,768,1366,1920]) {
     await inv.setViewportSize({width,height:812});
     assert.ok(await inv.evaluate(() => document.body.scrollWidth <= innerWidth + 1));

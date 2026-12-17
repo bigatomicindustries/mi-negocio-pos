@@ -50,6 +50,7 @@ export default function ProductForm({
         <label className="grid gap-1">Código de barras
           <Input value={value.barcode} placeholder="Opcional" onChange={e => onChange({barcode: e.target.value})}/>
         </label>
+        {product&&<p className="text-sm text-(--ui-muted)">Estos son los valores globales del catálogo. Para modificar únicamente la sucursal utiliza “Precios y costos” en el inventario.</p>}
         <div className="grid grid-cols-2 gap-3">
           {price("cost_price", "Costo")}
           {price("sale_price", "Precio de venta")}
