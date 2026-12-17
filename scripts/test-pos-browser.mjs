@@ -1811,6 +1811,28 @@ try {
   const created = inv.getByRole("row").filter({hasText:"QA granel nuevo"});
   await created.getByRole("button",{name:"Editar"}).click();
   const editor = inv.getByRole("dialog",{name:"Editar producto"});
+  const deleteIcon=editor.getByRole("button",{name:"Eliminar producto",exact:true});
+  const editorHeading=editor.getByRole("heading",{name:"Editar producto"});
+  const editorScroll=editor.locator("[data-dialog-scroll]");
+  await editorHeading.waitFor();
+  assert.equal(await deleteIcon.count(),1);
+  assert.equal(await deleteIcon.innerText(),"");
+  assert.equal(await deleteIcon.locator("svg").count(),1);
+  assert.equal(await editor.locator("header").getByRole("button",{name:"Eliminar producto"}).count(),1);
+  for(const width of [375,1366]){
+    await inv.setViewportSize({width,height:540});
+    assert.equal(await editor.evaluate(el=>getComputedStyle(el).overflowY),"hidden");
+    assert.ok(await editorScroll.evaluate(el=>el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==="auto"),"Product editor internal scroll at "+width);
+    const headingBox=await editorHeading.boundingBox(), iconBox=await deleteIcon.boundingBox();
+    assert.ok(iconBox.x>=headingBox.x+headingBox.width-1,"Trash icon is right of title");
+    await editorScroll.evaluate(el=>el.scrollTop=el.scrollHeight);
+    assert.ok(await editorScroll.evaluate(el=>el.scrollTop>0));
+    assert.ok(Math.abs((await editorHeading.boundingBox()).y-headingBox.y)<1,"Editor header stays fixed");
+    assert.ok(await editor.getByRole("button",{name:"Guardar cambios"}).evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),"Save remains onscreen");
+    await editorScroll.evaluate(el=>el.scrollTop=0);
+  }
+  await inv.setViewportSize({width:375,height:812});
+  console.log("PASS: product editor internal scrolling, fixed actions and icon-only delete");
   await editor.getByRole("button",{name:"Eliminar producto"}).click();
   const remove = inv.getByRole("alertdialog",{name:"Eliminar producto"});
   await remove.waitFor();
