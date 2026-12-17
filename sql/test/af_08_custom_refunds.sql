@@ -1,0 +1,68 @@
+begin;
+set local statement_timeout='40s';
+set local plpgsql.check_asserts=on;
+do $qa$
+declare
+ b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); other_br uuid:=gen_random_uuid();
+ u uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); foreign_user uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
+ op uuid:=gen_random_uuid(); req uuid:=gen_random_uuid(); req2 uuid:=gen_random_uuid(); args jsonb; result jsonb; q jsonb; items jsonb; sid uuid; cid uuid; itemid uuid; bad jsonb; summary jsonb;
+begin
+ select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
+ insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(cashier,cashier::text||'@example.test','authenticated','authenticated',now()),(foreign_user,foreign_user::text||'@example.test','authenticated','authenticated',now());
+ insert into public.businesses(id,name,slug) values(b,'QA recovery',b::text),(other_b,'QA foreign',other_b::text);
+ insert into public.subscriptions(business_id,plan_id,status,current_period_ends_at) values(b,plan,'active',now()+interval '30 days'),(other_b,plan,'active',now()+interval '30 days');
+ insert into public.profiles(id,full_name,role,business_id) values(u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b),(foreign_user,'QA foreign','admin',other_b);
+ insert into public.branches(id,business_id,name,is_main) values(br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
+ insert into public.profile_branches(profile_id,branch_id,business_id) values(u,br,b),(cashier,br,b),(foreign_user,other_br,other_b);
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(p,b,'QA product',5,150,'piece');
+ insert into public.branch_inventory(business_id,branch_id,product_id,stock) values(b,br,p,10) on conflict(branch_id,product_id) do update set stock=10;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+
+ set local role authenticated;
+ perform public.open_cash_session(100,br);
+ args:=jsonb_build_object('p_client_operation_id',op,'p_items',jsonb_build_array(jsonb_build_object('product_id',p,'quantity',2)),'p_paid_amount',300,'p_payment_method','mixed','p_payments',jsonb_build_object('cash',100,'card',200),'p_branch_id',br,'p_expected_total',300,'p_manual_kind',null,'p_manual_value',null);
+ assert public.prepare_recoverable_web_sale(args)->>'status'='pending';
+ result:=public.confirm_recoverable_web_sale(br,op);assert result->>'status'='committed',result::text;
+ sid:=(result->'response'->>'sale_id')::uuid;cid:=(result->'response'->>'cash_session_id')::uuid;
+ assert public.acknowledge_recoverable_web_sale(br,op);
+ reset role;
+ select id into strict itemid from public.sale_items where sale_id=sid;
+ set local role authenticated;
+ items:=jsonb_build_array(jsonb_build_object('sale_item_id',itemid,'quantity',1));
+ assert public.quote_sale_return(sid,items)->'refund_parts'='{"cash":100,"card":50}'::jsonb;
+ foreach bad in array array['{"cash":101,"card":49}'::jsonb,'{"card":149.99}','{"card":150.001}','{"card":150,"transfer":1}','{"card":150,"payment_link":0}','{"card":"150"}','{"cash":-1,"card":151}','[]','null'] loop
+  begin perform public.quote_sale_return_allocated(sid,items,bad);raise exception 'invalid split accepted: %',bad using errcode='XX000';exception when invalid_parameter_value then null;end;
+ end loop;
+ q:=public.quote_sale_return_allocated(sid,items,'{"cash":0,"card":150}');
+ assert q->'refund_parts'='{"card":150}'::jsonb and q->>'allocation_mode'='custom';
+ perform set_config('request.jwt.claim.sub',cashier::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',cashier,'role','authenticated')::text,true);
+ begin perform public.quote_sale_return_allocated(sid,items,'{"card":150}');raise exception 'cashier accepted' using errcode='XX000';exception when raise_exception then null;end;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ args:=jsonb_build_object('p_sale_id',sid,'p_request_id',req,'p_items',items,'p_reason','QA custom card','p_expected_quote',q);
+ assert public.prepare_pos_operation('sale_return',br,sid,req,args)->>'status'='pending';
+ result:=public.confirm_pos_operation(br,req);assert result->>'status'='committed',result::text;
+ assert result->'response'->'refund_parts'='{"card":150}'::jsonb;
+ assert public.confirm_pos_operation(br,req)=result;
+ assert public.ack_pos_operation(br,req);
+ summary:=public.get_pos_cash_summary(cid);assert (summary->>'expected')::numeric=200,summary::text;
+ begin perform public.quote_sale_return_allocated(sid,items,'{"card":150}');raise exception 'prior refund ignored' using errcode='XX000';exception when invalid_parameter_value then null;end;
+ q:=public.quote_sale_return_allocated(sid,items,'{"cash":100,"card":50}');
+ args:=jsonb_build_object('p_sale_id',sid,'p_request_id',req2,'p_items',items,'p_reason','QA remainder','p_expected_quote',q);
+ assert public.prepare_pos_operation('sale_return',br,sid,req2,args)->>'status'='pending';
+ result:=public.confirm_pos_operation(br,req2);assert result->>'status'='committed',result::text;
+ assert public.ack_pos_operation(br,req2);
+ assert (public.get_pos_cash_summary(cid)->>'expected')::numeric=100;
+ reset role;
+ assert (select stock from public.branch_inventory where branch_id=br and product_id=p)=10;
+ assert (select count(*) from public.sale_returns where sale_id=sid and refund_allocation_mode='custom')=2;
+ assert (select count(*) from public.cash_movements where business_id=b and movement_type='expense')=1;
+ assert (select sum(amount) from public.cash_movements where business_id=b and movement_type='expense')=100;
+end $qa$;
+set constraints all immediate;
+rollback;
+select 'PASS AF-08: custom card-only refund, exact cents, authorization, prior balances, journal replay, inventory and cash' result;
