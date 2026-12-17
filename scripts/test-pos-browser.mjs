@@ -122,6 +122,7 @@ try {
     if(path==="/rest/v1/rpc/is_platform_admin") return send(fixturePlatformAdmin);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
+    if(af05Fixture&&path==="/rest/v1/rpc/get_inventory_movements")return send([]);
     if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
     if(path==="/rest/v1/rpc/get_pos_sales_page") {
       const q=req.postDataJSON();
@@ -627,9 +628,10 @@ try {
     console.log("PERF synthetic: promotions structure and parallel reads in "+Math.round(performance.now()-promoStart)+"ms");
   }finally{
     releaseInitialPromos();
-    await af05Page.unroute("**/rest/v1/products?**",delayInitialPromo);
-    await af05Page.unroute("**/rest/v1/pos_promotions?**",delayInitialPromo);
   }
+  await af05Page.locator('section[aria-busy="false"][class]').filter({has:af05Page.locator("[data-promotions-toolbar]")}).waitFor();
+  await af05Page.unroute("**/rest/v1/products?**",delayInitialPromo);
+  await af05Page.unroute("**/rest/v1/pos_promotions?**",delayInitialPromo);
   const promoToolbar=af05Page.locator("[data-promotions-toolbar]");
   const promoSearch=promoToolbar.getByRole("textbox",{name:"Buscar promociones"});
   const promoFilter=promoToolbar.getByRole("combobox",{name:"Filtrar estado"});
@@ -682,6 +684,7 @@ try {
   await af05Page.locator('section[aria-busy="false"]').filter({has:promoToolbar}).waitFor();
   await af05Page.getByRole("link",{name:"Movimientos",exact:true}).click();
   await af05Page.getByRole("heading",{name:"Movimientos de inventario",exact:true}).waitFor();
+  await af05Page.getByText("Movimientos registrados",{exact:true}).waitFor();
   let releaseRevalidation;
   const revalidationGate=new Promise(resolve=>releaseRevalidation=resolve);
   const delayRevalidation=async route=>{if(route.request().method()==="GET")await revalidationGate;await route.fallback();};
@@ -697,9 +700,9 @@ try {
     console.log("PERF synthetic: cached promotions visible in "+Math.round(performance.now()-revisitStart)+"ms with response held");
   }finally{
     releaseRevalidation();
-    await af05Page.unroute("**/rest/v1/pos_promotions?**",delayRevalidation);
   }
   await af05Page.locator('section[aria-busy="false"]').filter({has:promoToolbar}).waitFor();
+  await af05Page.unroute("**/rest/v1/pos_promotions?**",delayRevalidation);
   assert.ok(await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).isEnabled());
   console.log("PASS: parallel reads, stable loading, cached display and fresh write gating");
   await af05Page.close();af05Fixture=false;fixtureTier="basic-v1";
