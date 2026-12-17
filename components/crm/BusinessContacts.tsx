@@ -1,4 +1,5 @@
 "use client";
+import {ContactPosHistory} from "./OpportunityPosConversion";
 import {formatFollowUp} from "@/lib/followUpDate";
 import {useEffect,useRef,useState} from "react";
 import ContactChannelFields, {type ChannelRow} from "./ContactChannelFields";
@@ -162,6 +163,7 @@ export default function BusinessContacts({businessId,totalContacts,onSaved,userI
     <div className="grid grid-cols-3 gap-2">{[["Oportunidades",linked.length],["Valor estimado",money(total)],["Tareas pendientes",linkedTasks.filter(t=>!t.completada_at).length]].map(([label,value])=><div key={label} className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">{label}</p><p className="mt-1 break-words text-lg font-bold">{value}</p></div>)}</div>
     <h4 className="font-semibold">Oportunidades vinculadas</h4>
     <div className="max-h-56 divide-y overflow-y-auto">{linked.map(o=><button type="button" onClick={()=>onOpenOpportunity(o,selected)} key={o.id} className="flex w-full text-left hover:bg-slate-50 items-start justify-between gap-3 py-3 text-sm"><span><strong className="block">{o.titulo}</strong><span className="text-slate-500 capitalize">{o.etapa}</span></span><span className="shrink-0 font-semibold">{money(Number(o.valor_estimado))}</span></button>)}{!linked.length&&<p className="py-3 text-sm text-slate-500">Este contacto todavía no tiene oportunidades.</p>}</div>
+    <ContactPosHistory key={selected.id} contactId={selected.id}/>
     <h4 className="font-semibold">Próximos seguimientos</h4>
     <div className="max-h-44 divide-y overflow-y-auto">{linkedTasks.filter(t=>!t.completada_at).sort((a,b)=>a.vence_at.localeCompare(b.vence_at)).map(t=><button type="button" onClick={()=>viewTask(t)} key={t.id} className="block w-full py-2 text-left text-sm hover:bg-slate-50">{t.titulo}<span className="block text-xs text-slate-500">{formatFollowUp(t.vence_at,t.fecha_sin_hora)}</span></button>)}{!linkedTasks.some(t=>!t.completada_at)&&<p className="py-3 text-sm text-slate-500">Sin tareas pendientes.</p>}</div>
     {logs.length>0&&<section><h4 className="font-semibold">Actividades recientes</h4>{logs.slice(0,5).map(log=><button key={log.id} type="button" onClick={()=>viewLog(log)} className="block w-full truncate py-2 text-left text-sm hover:bg-slate-50"><strong>{activityLabel(log.tipo)}</strong> · {log.descripcion}</button>)}</section>}
