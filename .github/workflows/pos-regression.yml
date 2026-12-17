@@ -30,6 +30,7 @@ jobs:
     env:
       NEXT_PUBLIC_SUPABASE_URL: https://pos-qa.example.test
       NEXT_PUBLIC_SUPABASE_ANON_KEY: synthetic-test-only-key
+      SUPABASE_SERVICE_ROLE_KEY: synthetic-test-only-service-key
       NEXT_TELEMETRY_DISABLED: '1'
     steps:
       - uses: actions/checkout@v4
