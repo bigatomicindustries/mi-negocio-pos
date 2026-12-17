@@ -43,15 +43,15 @@ export default function ProductForm({
     </label>;
   };
   return <Modal title={product ? "Editar producto" : "Nuevo producto"} busy={busy} onDismiss={onDismiss}
-    scrollContent={!!product}
+    scrollContent
     headerActions={product && onDelete && <button type="button" aria-label="Eliminar producto" title="Eliminar producto"
       disabled={busy} aria-busy={deleting} onClick={onDelete}
       className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-(--ui-border) text-(--ui-error) hover:bg-(--ui-error-bg) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50">
       <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/></svg>
     </button>}
-    footer={product && <div className="flex flex-wrap justify-end gap-2">
+    footer={<div className="flex flex-wrap justify-end gap-2">
       <Button tone="secondary" disabled={busy} onClick={onCancel}>Cancelar</Button>
-      <Button type="submit" form={formId} busy={saving} disabled={busy}>{saving ? "Guardando…" : "Guardar cambios"}</Button>
+      <Button type="submit" form={formId} busy={saving} disabled={busy}>{saving ? "Guardando…" : product ? "Guardar cambios" : "Crear producto"}</Button>
     </div>}>
     <form id={formId} noValidate onSubmit={e => { e.preventDefault(); if (!busy) onSubmit(); }}>
       <fieldset disabled={busy} className="grid gap-3">
@@ -82,10 +82,6 @@ export default function ProductForm({
         </div>
         {product && <p className="text-sm text-(--ui-muted)">Registra las entradas y salidas desde “Existencias”.</p>}
         {error && <Notice tone="error">{error}</Notice>}
-        {!product && <>
-          <Button type="submit" busy={saving}>{saving ? "Guardando…" : "Crear producto"}</Button>
-          <Button tone="secondary" onClick={onCancel}>Cancelar</Button>
-        </>}
       </fieldset>
     </form>
   </Modal>;
