@@ -85,7 +85,7 @@ try {
     const scope=scopeFor(q.p_branch_id),r=serverDraft(scope),id=q.p_client_operation_id;
     if(r.book.active?.id===id){draftRetired.add(id);draftBooks.set(scope,{...r,book:{...r.book,active:null},revision:r.revision+1});}
   };
-  const draftSync=async page=>{await page.getByText("Sincronizando borradores con el servidor…",{exact:true}).waitFor({state:"hidden"});};
+  const draftSync=async page=>{await page.locator('main[data-draft-sync="idle"]').waitFor();assert.equal(await page.getByText("Sincronizando borradores con el servidor…",{exact:true}).count(),0,"Routine draft sync must remain silent");};
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,PATCH,PUT,DELETE,OPTIONS","content-type":"application/json"};
