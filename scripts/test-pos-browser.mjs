@@ -1829,6 +1829,26 @@ try {
   await inv.setViewportSize({width:375,height:812});
   await inv.getByRole("button",{name:/Nuevo producto/}).press("Enter");
   const form = inv.getByRole("dialog",{name:"Nuevo producto"});
+  const newProductScroll=form.locator("[data-dialog-scroll]");
+  const newProductHeading=form.getByRole("heading",{name:"Nuevo producto",exact:true});
+  await newProductHeading.waitFor();
+  assert.equal(await form.getByRole("button",{name:"Eliminar producto"}).count(),0);
+  for(const width of [375,1366]){
+    await inv.setViewportSize({width,height:480});
+    assert.equal(await form.evaluate(el=>getComputedStyle(el).overflowY),"hidden");
+    assert.ok(await newProductScroll.evaluate(el=>el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==="auto"),"New product internal scroll at "+width);
+    const y=(await newProductHeading.boundingBox()).y;
+    await newProductScroll.evaluate(el=>el.scrollTop=el.scrollHeight);
+    assert.ok(await newProductScroll.evaluate(el=>el.scrollTop>0));
+    assert.ok(Math.abs((await newProductHeading.boundingBox()).y-y)<1,"New product header stays fixed");
+    for(const name of ["Crear producto","Cancelar"]){
+      const action=form.locator("footer").getByRole("button",{name,exact:true});
+      assert.ok(await action.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),"Fixed action visible: "+name);
+    }
+    await newProductScroll.evaluate(el=>el.scrollTop=0);
+  }
+  await inv.setViewportSize({width:375,height:812});
+  console.log("PASS: new product internal scroll and fixed footer on mobile and desktop");
   await form.getByRole("button",{name:"Crear producto"}).click();
   await form.getByRole("alert").getByText("Escribe el nombre del producto.").waitFor();
   await form.getByLabel("Nombre",{exact:true}).fill("QA granel nuevo");
