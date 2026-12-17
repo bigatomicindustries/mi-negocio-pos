@@ -1889,9 +1889,11 @@ try {
   await inv.getByRole("heading",{name:"Historial de cajas",exact:true}).waitFor();
   let releaseInventory;
   const inventoryGate=new Promise(resolve=>releaseInventory=resolve);
-  const holdInventory=async route=>{if(route.request().method()==="POST")await inventoryGate;await route.fallback();};
-  await inv.route("**/rest/v1/rpc/get_pos_inventory_rows",holdInventory);
-  const inventoryRequested=inv.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/rest/v1/rpc/get_pos_inventory_rows");
+  let inventoryIntercepted;
+  const inventoryRequested=new Promise(resolve=>inventoryIntercepted=resolve);
+  const inventoryRoute=url=>url.pathname==="/rest/v1/rpc/get_pos_inventory_rows";
+  const holdInventory=async route=>{if(route.request().method()==="POST"){inventoryIntercepted();await inventoryGate;}await route.fallback();};
+  await inv.route(inventoryRoute,holdInventory);
   try{
     await inv.getByRole("link",{name:"Inventario",exact:true}).click();
     await inventoryRequested;
@@ -1902,7 +1904,7 @@ try {
   }finally{releaseInventory();}
   await inv.getByText("Última consulta · Actualizando datos…",{exact:true}).waitFor({state:"hidden"});
   await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).waitFor();
-  await inv.unroute("**/rest/v1/rpc/get_pos_inventory_rows",holdInventory);
+  await inv.unroute(inventoryRoute,holdInventory);
   assert.ok(await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).isEnabled());
   console.log("PASS: cached inventory is visible on return, stock and product actions wait for fresh data");
   await inv.getByRole("button",{name:"Por reponer",exact:true}).click();
