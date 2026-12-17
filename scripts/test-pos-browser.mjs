@@ -816,7 +816,7 @@ try {
   for (const [tier,role,employees,branches,settings] of [["basic-v1","admin",false,false,true],["pro-v1","admin",true,false,true],["business-v1","admin",true,true,true],["business-v1","manager",false,false,true],["business-v1","cashier",false,false,false]]) {
     fixtureTier=tier; fixtureRole=role; transferFixture=tier==="business-v1";
     await accessPage.goto(base+"/configuracion");
-    if(settings) await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
+    if(settings) await accessPage.locator("main:not([data-page-loading])").getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
     else await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
     assert.equal(await accessPage.locator('main a[href="/usuarios"]').count()>0,employees);
     assert.equal(await accessPage.locator('main a[href="/sucursales"]').count()>0,branches);
