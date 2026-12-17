@@ -66,3 +66,23 @@ create table public.crm_catalogo (
 alter table public.crm_catalogo enable row level security;
 revoke all on public.crm_catalogo from public,anon,authenticated;
 alter table public.crm_negocio_oportunidades add column partidas jsonb not null default '[]', add column archivado_at timestamptz;
+
+-- Trial guard dependencies from the real business_trials migration.
+create table pos_private.business_trials (
+ business_id uuid primary key references public.businesses on delete cascade,
+ owner_id uuid unique,
+ activated_at timestamptz,
+ welcomed_at timestamptz
+);
+
+create function pos_private.trial_end(tenant uuid) returns timestamptz language sql stable security definer set search_path='' as $$
+ select t.activated_at + interval '720 hours' from pos_private.business_trials t
+ where t.business_id=tenant and not exists (
+ select from public.subscriptions s join public.plans p on p.id=s.plan_id
+ where s.business_id=tenant and p.slug <> 'free' and p.active and s.status in ('active','trialing','past_due'))
+$$;
+create function public.my_trial_end() returns timestamptz language sql stable security definer set search_path='' as $$
+ select pos_private.trial_end(public.current_business_id())
+$$;
+revoke all on function public.my_trial_end() from public,anon;
+grant execute on function public.my_trial_end() to authenticated;
