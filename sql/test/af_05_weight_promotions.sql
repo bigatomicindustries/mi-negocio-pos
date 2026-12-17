@@ -26,6 +26,8 @@ begin
  insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(kg,b,'QA weight',20,100,'kg');
  insert into public.branch_inventory(business_id,branch_id,product_id,stock) values(b,br,kg,20) on conflict(branch_id,product_id) do update set stock=20;
  set local role authenticated;
+ assert public.pos_weight_promotion_discount('wholesale',75.55,0.5,100,0.5)=12.22;
+ assert public.pos_weight_promotion_discount('group_price',4,0.5,19.99,0.25)=2;
  insert into public.pos_promotions(business_id,name,kind,scope,product_id,min_quantity,value,active) values(b,'QA volume','percent','product',kg,2.125,10,true) returning id into promo;
  items:=jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',2.124));
  assert (public.quote_pos_sale(items,br)->>'total')::numeric=212.40;
