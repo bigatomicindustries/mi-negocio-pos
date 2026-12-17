@@ -47,8 +47,8 @@ create function pos_private.crm_cotizacion_prepare() returns trigger language pl
 declare
  opp public.crm_negocio_oportunidades%rowtype;
  contact public.crm_contactos%rowtype;
- item jsonb; rate numeric; qty numeric; unit_price numeric; gross numeric; discounted numeric; net numeric; tax numeric;
- gross_sum numeric:=0; net_sum numeric:=0; tax_sum numeric:=0; discount_sum numeric:=0; result jsonb:='[]'::jsonb;
+ item jsonb; rate numeric; qty numeric; unit_price numeric; gross numeric; discounted numeric; net numeric; tax numeric; before_net numeric;
+ net_sum numeric:=0; tax_sum numeric:=0; discount_sum numeric:=0; result jsonb:='[]'::jsonb;
  business_zone text; today date; trial_end timestamptz;
 begin
  if auth.uid() is null then raise exception 'Sesión requerida'; end if;
@@ -81,8 +81,9 @@ begin
   if not found or rate not in (0,8,16) then raise exception 'Producto sin IVA verificable; actualiza las partidas de la oportunidad'; end if;
   gross:=round(qty*unit_price,2); discounted:=round(gross*(1-new.descuento_pct/100),2);
   net:=round(discounted*100/(100+rate),2); tax:=discounted-net;
-  gross_sum:=gross_sum+gross; net_sum:=net_sum+net; tax_sum:=tax_sum+tax; discount_sum:=discount_sum+gross-discounted;
-  result:=result||jsonb_build_array(jsonb_build_object('nombre',left(item->>'nombre',240),'cantidad',qty,'precio',unit_price,'iva_tasa',rate,'subtotal',net,'iva',tax,'descuento',gross-discounted,'total',discounted));
+  before_net:=round(gross*100/(100+rate),2);
+  net_sum:=net_sum+net; tax_sum:=tax_sum+tax; discount_sum:=discount_sum+before_net-net;
+  result:=result||jsonb_build_array(jsonb_build_object('nombre',left(item->>'nombre',240),'cantidad',qty,'precio',unit_price,'iva_tasa',rate,'subtotal',net,'iva',tax,'descuento',before_net-net,'total',discounted));
  end loop;
  -- Folio por negocio; el bloqueo se libera al terminar la transacción.
  perform pg_advisory_xact_lock(hashtextextended('crm_cotizaciones:'||new.business_id::text,0));
