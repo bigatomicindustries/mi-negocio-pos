@@ -32,6 +32,7 @@ begin
  select id into strict itemid from public.sale_items where sale_id=sid;
  set local role authenticated;
  items:=jsonb_build_array(jsonb_build_object('sale_item_id',itemid,'quantity',1));
+ assert (public.get_sale_return_details(sid)->>'custom_refund_allowed')::boolean;
  assert public.quote_sale_return(sid,items)->'refund_parts'='{"cash":100,"card":50}'::jsonb;
  foreach bad in array array['{"cash":101,"card":49}'::jsonb,'{"card":149.99}','{"card":150.001}','{"card":150,"transfer":1}','{"card":150,"payment_link":0}','{"card":"150"}','{"cash":-1,"card":151}','[]','null'] loop
   begin perform public.quote_sale_return_allocated(sid,items,bad);raise exception 'invalid split accepted: %',bad using errcode='XX000';exception when invalid_parameter_value then null;end;
