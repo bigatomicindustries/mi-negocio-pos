@@ -96,7 +96,7 @@ export default function ReportsPage() {
   const [previous,setPrevious]=useState<{key:string;data:Report|null;error:boolean}|null>(null);
   const [result,setResult]=useState<{key:string;data:Report|null;error:string}|null>(null);
   const selected=branch && sucursales.some(s=>s.id===branch)?branch:"";
-  const key=JSON.stringify([negocio?.id,perfil?.id,from,to,selected,revision]);
+  const key=JSON.stringify([negocio?.id,perfil?.id,perfil?.role,sucursalActiva?.id,sucursales.map(b=>b.id).sort(),from,to,selected,revision]);
   const cacheKey="reports:"+key;
   const validRange=!!from&&!!to&&from<=to&&to<=today()&&(Date.parse(to)-Date.parse(from))/86400000<=365;
   useEffect(()=>{

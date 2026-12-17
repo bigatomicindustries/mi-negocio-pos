@@ -201,7 +201,7 @@ async function submitPurchaseOperation(candidate:PendingPurchase|null){
   const receipt=result.response?confirmPurchaseReceipt(result.response,op):result.status==="rejected"?{status:"rejected" as const,message:result.message||"Operación rechazada"}:null;
   if(!receipt)throw new Error("Respuesta de compra incompleta. Reintenta la misma operación.");
   if(current()){
-   if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);setRevisionCompras(v=>v+1);}
+   if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);cache.clear();setRevisionCompras(v=>v+1);}
    else setError("El servidor confirmó que no se registró la operación: "+receipt.message);
   }
   // Do not acknowledge automatically: a crash before the result is seen must
@@ -232,7 +232,7 @@ async function acknowledgePurchaseOperation(){
   if(scopeRef.current===key){
    setPendingState({key,operation:null,error:""});setItemsCompra([]);setBusqueda("");setNotas("");setProveedorId("");setPagarDesdeCaja(false);
    setItemsDevolucion([]);setNotasDevolucion("");setReembolsoACaja(false);setItemsDetalle([]);
-   if(server.status==="committed"){setConfirmation((operation.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+operation.args.p_number);setRevisionCompras(v=>v+1);}
+   if(server.status==="committed"){setConfirmation((operation.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+operation.args.p_number);cache.clear();setRevisionCompras(v=>v+1);}
   }
  }catch(e){if(scopeRef.current===key){setError("No se pudo conciliar. Consulta el estado antes de repetir. "+(e&&typeof e==="object"&&"message" in e?String(e.message):""));try{const {operation,server}=await recoverPurchase(key,branchId);setPendingState({key,operation,server,error:""});}catch{/* retain last known pending operation */}}}
  finally{operationInFlight.current=false;setPendingBusy(false);}
@@ -424,7 +424,7 @@ async function cancelarCompra() {
 
     if (error) throw error;
 
-    if(!current()){setRevisionCompras(v=>v+1);return;}
+    if(!current()){cache.clear();setRevisionCompras(v=>v+1);return;}
     // Actualizamos el historial sin recargar la página
     setCompras((actuales) =>
       actuales.map((compra) =>
@@ -448,7 +448,7 @@ async function cancelarCompra() {
     );
 
     setMostrarCancelarCompra(false);
-    setRevisionCompras((actual) => actual + 1);
+    cache.clear();setRevisionCompras((actual) => actual + 1);
   } catch (error: any) {
     if(!current())return;
     console.log("Error cancelando compra:", error);
@@ -488,7 +488,7 @@ async function crearProveedor() {
 
     if (error) throw error;
 
-    if(!current()){setRevisionCompras(v=>v+1);return;}
+    if(!current()){cache.clear();setRevisionCompras(v=>v+1);return;}
     // Lo agregamos al catálogo sin recargar la página
     setProveedores((actuales) =>
       [...actuales, data].sort((a, b) =>
@@ -571,7 +571,7 @@ const { data: resultadoProducto, error } = await supabase.rpc(
 );
 
 if (error) throw error;
-if(!current()){setRevisionCompras(v=>v+1);return;}
+if(!current()){cache.clear();setRevisionCompras(v=>v+1);return;}
 
 // The RPC returns the persisted product and its unit. Do not send another
 // create request just because a second catalog read failed.

@@ -2,7 +2,7 @@
 
 import {PageLoading} from "../components/RouteLoading";
 import {Skeleton} from "../components/ui";
-import {useDisplayCache} from "../components/DisplayCache";
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -113,13 +113,13 @@ function Promociones({negocioId}:{negocioId:string}){
   setSaving(true);
   try{
     const response=editing?await supabase.from("pos_promotions").update(payload).eq("id",editing).eq("business_id",negocioId).select("id").single():await supabase.from("pos_promotions").insert({...payload,business_id:negocioId}).select("id").single();
-    if(response.error)throw response.error;cache.delete(cacheKey);initialForm.current=JSON.stringify(form);setDiscardConfirm(false);setOpened(false);setNotice("Promoción guardada.");await load();
+    if(response.error)throw response.error;cache.clear();initialForm.current=JSON.stringify(form);setDiscardConfirm(false);setOpened(false);setNotice("Promoción guardada.");await load();
   }catch(e){setError(typeof e==="object"&&e&&"message" in e?String(e.message):"No se pudo guardar la promoción.");}
   finally{setSaving(false);}
  };
  const toggle=async(p:Promo)=>{
   if(saving)return;setSaving(true);setError("");setNotice("");
-  try{const {error}=await supabase.from("pos_promotions").update({active:!p.active}).eq("id",p.id).eq("business_id",negocioId).select("id").single();if(error)throw error;cache.delete(cacheKey);setNotice(p.active?"Promoción pausada.":"Promoción habilitada.");await load();}
+  try{const {error}=await supabase.from("pos_promotions").update({active:!p.active}).eq("id",p.id).eq("business_id",negocioId).select("id").single();if(error)throw error;cache.clear();setNotice(p.active?"Promoción pausada.":"Promoción habilitada.");await load();}
   catch(e){setError(typeof e==="object"&&e&&"message" in e?String(e.message):"No se pudo actualizar.");}finally{setSaving(false);}
  };
  const name=(id:string|null)=>products.find(p=>p.id===id)?.name??"Producto no disponible";
@@ -133,6 +133,7 @@ function Promociones({negocioId}:{negocioId:string}){
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{["Activa","Programada","Pausada","Vencida"].map(s=><div key={s} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">{s}s</p><p className="mt-2 text-3xl font-bold text-slate-900">{hasData?promos.filter(p=>status(p)===s).length:<span aria-hidden="true" className="inline-block h-6 w-12 rounded bg-slate-200"/>}</p></div>)}</div>
     {notice&&<p role="status" className="rounded-xl bg-green-50 p-3 text-green-800">{notice}</p>}
     {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
+    {loading&&hasData&&<SnapshotNotice/>}
     <section aria-busy={loading} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center gap-3" data-promotions-toolbar="true"><input aria-label="Buscar promociones" placeholder="Buscar promoción…" className={field+" min-w-0 sm:w-auto sm:flex-1 sm:min-w-48 sm:max-w-sm"} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filtrar estado" className={field+" sm:w-48 sm:shrink-0"} value={filter} onChange={e=>setFilter(e.target.value)}>{["Todas","Activa","Programada","Pausada","Vencida"].map(s=><option key={s}>{s}</option>)}</select><button onClick={startNew} disabled={loading||!hasData||saving} type="button" className="w-full shrink-0 whitespace-nowrap sm:ml-auto sm:w-auto rounded-xl bg-green-600 px-5 py-3 font-semibold text-white hover:bg-green-700 disabled:opacity-50">+ Nueva promoción</button></div>
       {!hasData?(loading?<Skeleton label="Cargando promociones" count={3}/>:<button className={button} onClick={()=>void load()}>Reintentar</button>):visible.length===0?<p className="p-8 text-center text-slate-500">No hay promociones con estos filtros. Crea tu primera promoción.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-slate-200 text-slate-500"><tr><th className="p-3">Promoción</th><th className="p-3">Beneficio</th><th className="p-3">Vigencia</th><th className="p-3">Estado</th><th className="p-3">Acciones</th></tr></thead><tbody>{visible.map(p=><tr key={p.id} className="border-b border-slate-100"><td className="p-3"><p className="font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.scope==="product"?name(p.product_id):p.scope==="bundle"?p.requirements.map(r=>r.quantity+(products.find(x=>x.id===r.product_id)?.sale_unit==="kg"?" kg de ":" × ")+name(r.product_id)).join(", "):"Toda la venta"}</p></td><td className="p-3 font-semibold">{benefit(p,products.find(x=>x.id===p.product_id)?.sale_unit)}</td><td className="p-3 whitespace-nowrap">{new Date(p.starts_at).toLocaleString("es-MX")}<br/><span className="text-slate-500">{p.ends_at?new Date(p.ends_at).toLocaleString("es-MX"):"Sin vencimiento"}</span></td><td className="p-3"><span className={status(p)==="Activa"?"rounded-lg bg-green-50 px-2 py-1 font-semibold text-green-700":"text-slate-500"}>{status(p)}</span></td><td className="p-3"><div className="flex flex-wrap gap-2"><button className={button} disabled={loading||saving} onClick={()=>edit(p)}>Editar</button><button className={button} disabled={loading||saving} onClick={()=>edit(p,true)}>Duplicar</button><button className={button} disabled={loading||saving} onClick={()=>void toggle(p)}>{p.active?"Pausar":"Habilitar"}</button></div></td></tr>)}</tbody></table></div>}
