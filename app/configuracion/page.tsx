@@ -1,5 +1,6 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -52,7 +53,7 @@ export default function ConfiguracionPage() {
   const [paymentsOpen,setPaymentsOpen] = useState(false);
   const [receiptOpen,setReceiptOpen] = useState(false);
   const [paymentNotice,setPaymentNotice] = useState("");
-  if (cargando) return <main className="p-6 text-slate-500">Cargando configuración...</main>;
+  if (cargando) return <PageLoading path="/configuracion"/>;
   if (!canAccessModule("settings")) return <main className="p-6"><h1 className="text-2xl font-bold text-slate-900">Configuración</h1><p className="mt-2 text-slate-600">No tienes permiso para administrar esta sección.</p></main>;
   return <main className="min-h-screen bg-slate-50 px-4 py-8 sm:px-6 sm:py-12">
     <div className="mx-auto max-w-6xl space-y-7">

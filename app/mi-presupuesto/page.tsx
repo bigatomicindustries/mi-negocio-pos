@@ -1,5 +1,6 @@
 "use client";
 
+import {Skeleton as LoadingSkeleton} from "../components/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -175,7 +176,7 @@ function PersonalBudget({ owner }: { owner: string }) {
   const periodControls = <PeriodControls period={period} day={day} onPeriod={v => {setPeriod(v); setHistoryPage(0);}} onDay={v => {setDay(v); setHistoryPage(0);}} />;
   const loadStatus = result?.key === key
     ? <p role="alert">No se pudo cargar tu presupuesto. <button onClick={refresh}>Reintentar</button></p>
-    : <p role="status">Cargando presupuesto…</p>;
+    : <LoadingSkeleton label="Cargando presupuesto" count={3}/>;
   return <main ref={budgetRef} className="budget">
     <div className="budget-heading">
       <div><h1>Mi Presupuesto</h1><p className="subtitle">Controla tus ingresos, gastos y metas.</p></div>
@@ -273,7 +274,7 @@ function PersonalBudget({ owner }: { owner: string }) {
             </div>
           </div>
           {!data && loadStatus}
-          {page === undefined && view === "Historial" && <p role="status">Cargando historial…</p>}
+          {page === undefined && view === "Historial" && <LoadingSkeleton label="Cargando historial" count={3}/>}
           {page === null && <p role="alert">No se pudo cargar el historial. <button onClick={refresh}>Reintentar</button></p>}
           {history?.length === 0 && <div className="budget-empty"><span aria-hidden="true">↔</span><h3>Sin movimientos</h3><p>No hay resultados para este periodo y filtro.</p></div>}
           {[...historyGroups.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([date, entries]) => <section className="history-day" key={date}>

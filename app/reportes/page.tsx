@@ -1,5 +1,7 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
+import {Skeleton as LoadingSkeleton} from "../components/ui";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
@@ -112,7 +114,7 @@ export default function ReportsPage() {
     void (async()=>{try{const {data,error}=await supabase.rpc("get_pos_reports",{p_from:shiftDay(from,-days),p_to:shiftDay(from,-1),p_branch_id:selected||null});if(error||!data)throw error; if(live)setPrevious({key,data:data as Report,error:false});}catch{if(live)setPrevious({key,data:null,error:true});}})();
     return()=>{live=false};
   },[compare,key,from,to,selected,allowed,cargando,cargandoSucursales,negocio?.id,perfil?.id]);
-  if(cargando||cargandoSucursales)return <main className="p-6">Cargando acceso…</main>;
+  if(cargando||cargandoSucursales)return <PageLoading path="/reportes"/>;
   if(!allowed)return <main className="p-6">No tienes permiso para consultar reportes.</main>;
   const report=result?.key===key?result.data:null;
   const error=result?.key===key?result.error:"";
@@ -168,7 +170,7 @@ export default function ReportsPage() {
       <p className="text-xs text-(--ui-muted)">Horario de Ciudad de México · Devoluciones por fecha de registro.</p>
       {compare&&<p role="status" className="text-xs text-(--ui-muted)">{previous?.key===key?(previous.error?"No se pudo consultar el periodo anterior.":`Comparación: ${shiftDay(from,-(Math.round((Date.parse(to)-Date.parse(from))/86400000)+1))} al ${shiftDay(from,-1)}`):"Consultando periodo anterior…"}</p>}
     </section>
-    {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s||!gross?<p role="status" className="p-5 text-(--ui-muted)">Cargando reportes…</p>:<>
+    {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s||!gross?<LoadingSkeleton label="Cargando reportes" layout="metrics" count={4}/>:<>
       <section aria-label="Resumen del negocio" className="space-y-2">
         <h2 className="text-lg font-semibold">Resumen</h2>
         <div className="pos-mobile-metrics grid grid-cols-2 gap-3 lg:grid-cols-4">

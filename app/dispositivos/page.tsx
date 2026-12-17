@@ -1,3 +1,4 @@
+import {PageLoading} from "../components/RouteLoading";
 
 "use client";
 
@@ -351,13 +352,7 @@ useEffect(() => {
     };
   }
 
-  if (!perfil) {
-    return (
-      <main className="mx-auto max-w-6xl p-6">
-        <p className="text-slate-500">Verificando permisos...</p>
-      </main>
-    );
-  }
+  if (!perfil) return <PageLoading path="/dispositivos"/>;
 
   if (perfil.role !== "admin") {
     return null;

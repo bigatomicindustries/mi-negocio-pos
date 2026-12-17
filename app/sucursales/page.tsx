@@ -1,5 +1,6 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 
 import { useEffect, useState } from "react";
@@ -272,15 +273,7 @@ setSucursalesAdmin(
     cargandoSucursales ||
     loading
   ) {
-    return (
-      <main className="min-h-screen bg-slate-50 px-6 py-12">
-        <div className="mx-auto max-w-5xl">
-          <p className="text-slate-500">
-            Cargando sucursales...
-          </p>
-        </div>
-      </main>
-    );
+    return <PageLoading path="/sucursales"/>;
   }
 
   if (perfil?.role !== "admin" || !suscripcion) return error ? <p role="alert" className="p-6">{error}</p> : null;
