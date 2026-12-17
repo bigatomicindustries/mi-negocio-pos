@@ -1,5 +1,8 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
+import {Skeleton} from "../components/ui";
+import {useDisplayCache} from "../components/DisplayCache";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
@@ -29,11 +32,15 @@ function benefit(p:Promo,unit?:Product["sale_unit"]){
 
 export default function PromocionesPage(){
  const {negocio,puedeAdministrar,cargando}=useAuth();
- return cargando?<main className="p-6">Cargando…</main>:!negocio||!puedeAdministrar?<main className="p-6">No tienes permiso para administrar promociones.</main>:<Promociones negocioId={negocio.id}/>;
+ return cargando?<PageLoading path="/promociones"/>:!negocio||!puedeAdministrar?<main className="p-6">No tienes permiso para administrar promociones.</main>:<Promociones negocioId={negocio.id}/>;
 }
 function Promociones({negocioId}:{negocioId:string}){
- const [products,setProducts]=useState<Product[]>([]);
- const [promos,setPromos]=useState<Promo[]>([]);
+ const cache=useDisplayCache();
+ const cacheKey="promotions:"+negocioId;
+ const [snapshot]=useState(()=>cache.get<{products:Product[];promos:Promo[]}>(cacheKey));
+ const [products,setProducts]=useState<Product[]>(snapshot?.products??[]);
+ const [promos,setPromos]=useState<Promo[]>(snapshot?.promos??[]);
+ const [hasData,setHasData]=useState(!!snapshot);
  const [form,setForm]=useState<Form>(empty);
  const [editing,setEditing]=useState<string|null>(null);
  const [opened,setOpened]=useState(false);
@@ -61,24 +68,24 @@ function Promociones({negocioId}:{negocioId:string}){
  const [notice,setNotice]=useState("");
  const [search,setSearch]=useState("");
  const [filter,setFilter]=useState("Todas");
- const load=useCallback(async()=>{
+ const load=useCallback(async(signal?:AbortSignal)=>{
    setLoading(true);setError("");
    try{
-     const allProducts:Product[]=[]; const allPromos:Promo[]=[];
-     for(let start=0;;start+=500){
+     const readProducts=async()=>{const rows:Product[]=[];for(let start=0;;start+=500){
        const {data,error}=await supabase.from("products").select("id,name,sale_price,cost_price,sale_unit").eq("business_id",negocioId).in("sale_unit",["piece","kg"]).order("id").range(start,start+499);
-       if(error)throw error;allProducts.push(...(data??[]));if((data??[]).length<500)break;
-     }
-     for(let start=0;;start+=500){
+       if(error)throw error;rows.push(...(data??[]));if(signal?.aborted||(data??[]).length<500)break;
+     }return rows.sort((a,b)=>a.name.localeCompare(b.name,"es"));};
+     const readPromos=async()=>{const rows:Promo[]=[];for(let start=0;;start+=500){
        const {data,error}=await supabase.from("pos_promotions").select("id,name,kind,scope,product_id,min_quantity,value,requirements,starts_at,ends_at,active").eq("business_id",negocioId).order("id").range(start,start+499);
-       if(error)throw error;allPromos.push(...((data??[]) as Promo[]));if((data??[]).length<500)break;
-     }
-     setProducts(allProducts.sort((a,b)=>a.name.localeCompare(b.name,"es")));
-     setPromos(allPromos.sort((a,b)=>b.starts_at.localeCompare(a.starts_at)));
-   }catch(e){setError(e instanceof Error?e.message:"No se pudieron cargar las promociones. Verifica la conexión y la migración.");}
-   finally{setLoading(false);}
- },[negocioId]);
- useEffect(()=>{void load();},[load]);
+       if(error)throw error;rows.push(...((data??[]) as Promo[]));if(signal?.aborted||(data??[]).length<500)break;
+     }return rows.sort((a,b)=>b.starts_at.localeCompare(a.starts_at));};
+     const [products,promos]=await Promise.all([readProducts(),readPromos()]);
+     if(signal?.aborted)return;
+     cache.set(cacheKey,{products,promos});setProducts(products);setPromos(promos);setHasData(true);
+   }catch(e){if(!signal?.aborted){cache.delete(cacheKey);setHasData(false);setError(e instanceof Error?e.message:"No se pudieron cargar las promociones. Verifica la conexión y la migración.");}}
+   finally{if(!signal?.aborted)setLoading(false);}
+ },[negocioId,cache,cacheKey]);
+ useEffect(()=>{const controller=new AbortController();void load(controller.signal);return()=>controller.abort();},[load]);
  const change=(patch:Partial<Form>)=>{setDiscardConfirm(false);setForm(f=>({...f,...patch}));};
  const dismiss=()=>{setDiscardConfirm(false);setOpened(false);setError("");};
  const closeFromOutside=()=>{if(!saving&&!discardConfirm&&!hasPendingChanges())dismiss();};
@@ -106,13 +113,13 @@ function Promociones({negocioId}:{negocioId:string}){
   setSaving(true);
   try{
     const response=editing?await supabase.from("pos_promotions").update(payload).eq("id",editing).eq("business_id",negocioId).select("id").single():await supabase.from("pos_promotions").insert({...payload,business_id:negocioId}).select("id").single();
-    if(response.error)throw response.error;initialForm.current=JSON.stringify(form);setDiscardConfirm(false);setOpened(false);setNotice("Promoción guardada.");await load();
+    if(response.error)throw response.error;cache.delete(cacheKey);initialForm.current=JSON.stringify(form);setDiscardConfirm(false);setOpened(false);setNotice("Promoción guardada.");await load();
   }catch(e){setError(typeof e==="object"&&e&&"message" in e?String(e.message):"No se pudo guardar la promoción.");}
   finally{setSaving(false);}
  };
  const toggle=async(p:Promo)=>{
   if(saving)return;setSaving(true);setError("");setNotice("");
-  try{const {error}=await supabase.from("pos_promotions").update({active:!p.active}).eq("id",p.id).eq("business_id",negocioId).select("id").single();if(error)throw error;setNotice(p.active?"Promoción pausada.":"Promoción habilitada.");await load();}
+  try{const {error}=await supabase.from("pos_promotions").update({active:!p.active}).eq("id",p.id).eq("business_id",negocioId).select("id").single();if(error)throw error;cache.delete(cacheKey);setNotice(p.active?"Promoción pausada.":"Promoción habilitada.");await load();}
   catch(e){setError(typeof e==="object"&&e&&"message" in e?String(e.message):"No se pudo actualizar.");}finally{setSaving(false);}
  };
  const name=(id:string|null)=>products.find(p=>p.id===id)?.name??"Producto no disponible";
@@ -123,12 +130,12 @@ function Promociones({negocioId}:{negocioId:string}){
  return <main className="min-h-screen bg-slate-50 px-4 py-7 sm:px-8">
    <div className="mx-auto max-w-7xl space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-4"><div><h1 className="text-3xl font-bold text-slate-900">Promociones</h1><p className="mt-2 text-slate-500">Configura descuentos y precios especiales para todas las sucursales del negocio. La cotización valida el precio y costo efectivos de cada sucursal.</p></div></header>
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{["Activa","Programada","Pausada","Vencida"].map(s=><div key={s} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">{s}s</p><p className="mt-2 text-3xl font-bold text-slate-900">{promos.filter(p=>status(p)===s).length}</p></div>)}</div>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{["Activa","Programada","Pausada","Vencida"].map(s=><div key={s} className="rounded-2xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">{s}s</p><p className="mt-2 text-3xl font-bold text-slate-900">{hasData?promos.filter(p=>status(p)===s).length:<span aria-hidden="true" className="inline-block h-6 w-12 rounded bg-slate-200"/>}</p></div>)}</div>
     {notice&&<p role="status" className="rounded-xl bg-green-50 p-3 text-green-800">{notice}</p>}
     {error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center gap-3" data-promotions-toolbar="true"><input aria-label="Buscar promociones" placeholder="Buscar promoción…" className={field+" min-w-0 sm:w-auto sm:flex-1 sm:min-w-48 sm:max-w-sm"} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filtrar estado" className={field+" sm:w-48 sm:shrink-0"} value={filter} onChange={e=>setFilter(e.target.value)}>{["Todas","Activa","Programada","Pausada","Vencida"].map(s=><option key={s}>{s}</option>)}</select><button onClick={startNew} type="button" className="w-full shrink-0 whitespace-nowrap sm:ml-auto sm:w-auto rounded-xl bg-green-600 px-5 py-3 font-semibold text-white hover:bg-green-700">+ Nueva promoción</button></div>
-      {loading?<p className="p-6 text-slate-500">Cargando promociones…</p>:visible.length===0?<p className="p-8 text-center text-slate-500">No hay promociones con estos filtros. Crea tu primera promoción.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-slate-200 text-slate-500"><tr><th className="p-3">Promoción</th><th className="p-3">Beneficio</th><th className="p-3">Vigencia</th><th className="p-3">Estado</th><th className="p-3">Acciones</th></tr></thead><tbody>{visible.map(p=><tr key={p.id} className="border-b border-slate-100"><td className="p-3"><p className="font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.scope==="product"?name(p.product_id):p.scope==="bundle"?p.requirements.map(r=>r.quantity+(products.find(x=>x.id===r.product_id)?.sale_unit==="kg"?" kg de ":" × ")+name(r.product_id)).join(", "):"Toda la venta"}</p></td><td className="p-3 font-semibold">{benefit(p,products.find(x=>x.id===p.product_id)?.sale_unit)}</td><td className="p-3 whitespace-nowrap">{new Date(p.starts_at).toLocaleString("es-MX")}<br/><span className="text-slate-500">{p.ends_at?new Date(p.ends_at).toLocaleString("es-MX"):"Sin vencimiento"}</span></td><td className="p-3"><span className={status(p)==="Activa"?"rounded-lg bg-green-50 px-2 py-1 font-semibold text-green-700":"text-slate-500"}>{status(p)}</span></td><td className="p-3"><div className="flex flex-wrap gap-2"><button className={button} onClick={()=>edit(p)}>Editar</button><button className={button} onClick={()=>edit(p,true)}>Duplicar</button><button className={button} disabled={saving} onClick={()=>void toggle(p)}>{p.active?"Pausar":"Habilitar"}</button></div></td></tr>)}</tbody></table></div>}
+    <section aria-busy={loading} className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center gap-3" data-promotions-toolbar="true"><input aria-label="Buscar promociones" placeholder="Buscar promoción…" className={field+" min-w-0 sm:w-auto sm:flex-1 sm:min-w-48 sm:max-w-sm"} value={search} onChange={e=>setSearch(e.target.value)}/><select aria-label="Filtrar estado" className={field+" sm:w-48 sm:shrink-0"} value={filter} onChange={e=>setFilter(e.target.value)}>{["Todas","Activa","Programada","Pausada","Vencida"].map(s=><option key={s}>{s}</option>)}</select><button onClick={startNew} disabled={loading||!hasData||saving} type="button" className="w-full shrink-0 whitespace-nowrap sm:ml-auto sm:w-auto rounded-xl bg-green-600 px-5 py-3 font-semibold text-white hover:bg-green-700 disabled:opacity-50">+ Nueva promoción</button></div>
+      {!hasData?(loading?<Skeleton label="Cargando promociones" count={3}/>:<button className={button} onClick={()=>void load()}>Reintentar</button>):visible.length===0?<p className="p-8 text-center text-slate-500">No hay promociones con estos filtros. Crea tu primera promoción.</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b border-slate-200 text-slate-500"><tr><th className="p-3">Promoción</th><th className="p-3">Beneficio</th><th className="p-3">Vigencia</th><th className="p-3">Estado</th><th className="p-3">Acciones</th></tr></thead><tbody>{visible.map(p=><tr key={p.id} className="border-b border-slate-100"><td className="p-3"><p className="font-semibold">{p.name}</p><p className="text-xs text-slate-500">{p.scope==="product"?name(p.product_id):p.scope==="bundle"?p.requirements.map(r=>r.quantity+(products.find(x=>x.id===r.product_id)?.sale_unit==="kg"?" kg de ":" × ")+name(r.product_id)).join(", "):"Toda la venta"}</p></td><td className="p-3 font-semibold">{benefit(p,products.find(x=>x.id===p.product_id)?.sale_unit)}</td><td className="p-3 whitespace-nowrap">{new Date(p.starts_at).toLocaleString("es-MX")}<br/><span className="text-slate-500">{p.ends_at?new Date(p.ends_at).toLocaleString("es-MX"):"Sin vencimiento"}</span></td><td className="p-3"><span className={status(p)==="Activa"?"rounded-lg bg-green-50 px-2 py-1 font-semibold text-green-700":"text-slate-500"}>{status(p)}</span></td><td className="p-3"><div className="flex flex-wrap gap-2"><button className={button} disabled={loading||saving} onClick={()=>edit(p)}>Editar</button><button className={button} disabled={loading||saving} onClick={()=>edit(p,true)}>Duplicar</button><button className={button} disabled={loading||saving} onClick={()=>void toggle(p)}>{p.active?"Pausar":"Habilitar"}</button></div></td></tr>)}</tbody></table></div>}
     </section>
     <div className="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-900">Las promociones se aplican automáticamente en el POS web. No son acumulables en un mismo producto: se compara la mejor combinación de ofertas individuales con cada descuento de venta o paquete. Se excluyen beneficios que reduzcan el precio por debajo del costo. Los productos por kilogramo admiten cantidades de hasta tres decimales. Compra X, paga Y y los descuentos de toda la venta conservan su regla por piezas.</div>
     {opened&&<dialog ref={dialogRef} aria-modal="true" aria-labelledby="pos-promo-dialog-title" className="pos-promo-dialog fixed inset-0 m-auto overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl sm:rounded-3xl"
