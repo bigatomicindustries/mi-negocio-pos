@@ -5,7 +5,7 @@ do $qa$
 declare
  b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); foreign_b uuid:=gen_random_uuid(); foreign_br uuid:=gen_random_uuid();
  u uuid:=gen_random_uuid(); foreign_u uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
- c uuid; crm uuid; o uuid; a jsonb; r jsonb; hist jsonb; args jsonb; op uuid; scope text; bad boolean; quote_sale uuid;
+ c uuid; crm uuid; o uuid; a jsonb; r jsonb; hist jsonb; args jsonb; op uuid; scope text; bad boolean; o2 uuid; link_op uuid; rid uuid; claim jsonb; cart jsonb;
 begin
  select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
  insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(foreign_u,foreign_u::text||'@example.test','authenticated','authenticated',now());
@@ -51,8 +51,32 @@ begin
  bad:=false;begin perform public.crm_pos_prepare(o,foreign_br,jsonb_build_object(crm::text,p::text));exception when others then bad:=true;end;assert bad;
  reset role;
  assert (select count(*) from public.sales where business_id=b)=1;
+ -- Exercise the same checkout link path with a simulated provider event, no external charge.
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ insert into public.mercadopago_connections(business_id,mercadopago_user_id,access_token,live_mode) values(b,'1234567','QA-FIXTURE',true);
+ insert into public.crm_negocio_oportunidades(business_id,contacto_id,titulo,created_by,etapa,valor_estimado,partidas) values(b,c,'QA link',u,'ganado',15,jsonb_build_array(jsonb_build_object('id',crm,'nombre','QA CRM','precio',15,'cantidad',1))) returning id into o2;
+ set local role authenticated;
+ a:=public.crm_pos_prepare(o2,br,jsonb_build_object(crm::text,p::text));link_op:=(a->>'operation_id')::uuid;
+ cart:=jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1));
+ claim:=public.prepare_checkout_link(link_op,br,cart,null,null,15,null,null);
+ rid:=(claim->>'id')::uuid;
+ assert public.crm_pos_history(o2,null,0)->0->>'status'='payment_pending';
+ assert (select stock from public.branch_inventory where branch_id=br and product_id=p)=8;
+ reset role;
+ perform public.record_checkout_payment(rid,'crm-fixture','approved',now(),15,'MXN','1234567',now());
+ perform public.record_checkout_payment(rid,'crm-fixture','approved',now(),15,'MXN','1234567',now());
+ set local role authenticated;
+ hist:=public.crm_pos_history(o2,null,0);
+ assert hist->0->>'status'='sold';
+ assert hist->0->>'payment_method'='payment_link';
+ assert (hist->0->>'sale_total')::numeric=15;
+ assert public.crm_pos_prepare(o2,br,jsonb_build_object(crm::text,p::text))->>'operation_id'=link_op::text;
+ reset role;
+ assert (select count(*) from public.sales where business_id=b)=2;
+ assert (select stock from public.branch_inventory where branch_id=br and product_id=p)=7;
  assert not has_table_privilege('authenticated','pos_internal.crm_pos_conversions','select');
 end $qa$;
 set constraints all immediate;
 rollback;
-select 'PASS CRM POS: cash sale, stock, history, idempotency and tenant isolation' as result;
+select 'PASS CRM POS: cash and simulated link payment, stock, history, idempotency and tenant isolation' as result;
