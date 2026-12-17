@@ -52,6 +52,7 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
  const load=useCallback((s:Session,force=false):Promise<void>=>{
   if(s.loading)return s.loading;
   if(s.flight||s.dirty&&!force)return Promise.resolve();
+  const startBook=s.book;
   const run=async()=>{
    try{
     let result=await readRemote(s);
@@ -66,7 +67,7 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
      if(window.localStorage.getItem(s.key)===legacy.raw)window.localStorage.removeItem(s.key);
     }
     // Never overwrite an optimistic edit started during an ordinary refresh.
-    if((s.dirty&&!force)||result.revision<s.revision)return;
+    if((s.dirty&&(!force||s.book!==startBook))||result.revision<s.revision)return;
     apply(s,result);
    }catch(e){s.error=message(e);}
    finally{publish(s);}

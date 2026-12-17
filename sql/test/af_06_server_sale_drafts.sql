@@ -5,7 +5,7 @@ do $qa$
 declare
  b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); other_br uuid:=gen_random_uuid();
  u uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); foreign_user uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
- op uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); d jsonb; e jsonb; cart jsonb; book jsonb; empty jsonb:='{"version":1,"active":null,"waiting":[]}'; r jsonb; args jsonb; rev bigint; scope text;
+ op uuid:=gen_random_uuid(); op2 uuid:=gen_random_uuid(); d jsonb; e jsonb; cart jsonb; book jsonb; empty jsonb:='{"version":1,"active":null,"waiting":[]}'; r jsonb; args jsonb; rev bigint; scope text; link_id uuid:=gen_random_uuid(); many jsonb; linkdraft jsonb; link_items jsonb;
 begin
  select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
  insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(cashier,cashier::text||'@example.test','authenticated','authenticated',now()),(foreign_user,foreign_user::text||'@example.test','authenticated','authenticated',now());
@@ -56,7 +56,27 @@ begin
  assert public.acknowledge_recoverable_web_sale(br,op);
  assert public.save_sale_draft_book(br,2,empty,false,scope)->'book'=empty;
  assert public.save_sale_draft_book(br,0,book,true,scope)->'book'=empty; -- discarded too
+ -- More than 30 waiting records and one active draft for the payment link.
+ select jsonb_agg(jsonb_set(d,'{id}',to_jsonb(gen_random_uuid()))) into many from generate_series(1,35);
+ linkdraft:=jsonb_set(jsonb_set(d,'{id}',to_jsonb(link_id)),'{manualValue}','"5"');
+ book:=jsonb_build_object('version',1,'active',linkdraft,'waiting',many);
+ r:=public.save_sale_draft_book(br,3,book,false,scope);
+ assert jsonb_array_length(public.get_sale_draft_book(br,scope)->'book'->'waiting')=35;
+ args:=jsonb_set(args,'{p_client_operation_id}',to_jsonb(link_id));
+ begin perform public.prepare_recoverable_web_sale(args);raise exception 'stale discount accepted' using errcode='XX000';exception when serialization_failure then null;end;
  reset role;
+ -- Exercise the real link table trigger; no provider request is made.
+ link_items:=jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1));
+ insert into public.pos_payment_requests(business_id,branch_id,seller_id,operation_id,collector_id,input,snapshot,amount,concept)
+ values(b,br,u,link_id,'QA-only',jsonb_build_object('items',link_items,'kind','percent','value',5),'{}',14.25,'QA AF06');
+ set local role authenticated;
+ r:=public.get_sale_draft_book(br,scope);
+ assert r->'book'->'active'='null'::jsonb and jsonb_array_length(r->'book'->'waiting')=35;
+ assert public.save_sale_draft_book(br,0,book,true,scope)->'book'=r->'book';
+ args:=jsonb_set(jsonb_set(args,'{p_manual_kind}','"percent"'),'{p_manual_value}','5');
+ begin perform public.prepare_recoverable_web_sale(args);raise exception 'link UUID accepted as cash sale' using errcode='XX000';exception when serialization_failure then null;end;
+ reset role;
+ assert (select state from pos_internal.sale_draft_ids where business_id=b and id=link_id)='link';
  assert (select count(*) from public.sales where business_id=b)=1;
  assert (select stock from public.branch_inventory where product_id=p and branch_id=br)=9;
  assert not has_table_privilege('authenticated','pos_internal.sale_draft_books','select');
@@ -65,4 +85,4 @@ begin
 end $qa$;
 set constraints all immediate;
 rollback;
-select 'PASS AF-06: server drafts, owner isolation, CAS, import replay, atomic handoff and no resurrection' result;
+select 'PASS AF-06: server drafts, 35 waiting, owner isolation, CAS, import replay, atomic sale/link handoff and no resurrection' result;
