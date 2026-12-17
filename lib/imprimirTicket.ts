@@ -34,7 +34,7 @@ export function receiptHtml(negocio: string, venta: VentaTicket, items: Producto
   const detail = (value: unknown) => String(value ?? "").trim() ? `<div class="detail">${escapeHtml(value)}</div>` : "";
   const method = venta.payment_method==="mixed"?"Mixto":venta.payment_method === "card" ? "Tarjeta" : venta.payment_method === "transfer" ? "Transferencia" : venta.payment_method==="payment_link"?"Enlace de pago":"Efectivo";
   const date = new Date(venta.created_at).toLocaleString("es-MX", {day:"2-digit",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"});
-  const products = items.map(item => `<div class="product"><div class="row"><span>${escapeHtml(item.name)}</span><span>${moneyText(item.subtotal)}</span></div><div class="detail">${escapeHtml(ticketQuantity(item))} × ${moneyText(item.unit_price)}</div></div>`).join("");
+  const products = items.map(item => `<div class="product"><div class="row"><span>${escapeHtml(item.name)}</span><span>${moneyText(item.subtotal)}</span></div><div class="detail">${escapeHtml(ticketQuantity(item))} × ${item.sale_unit==="kg"&&Math.round(item.quantity*item.unit_price*100)!==Math.round(item.subtotal*100)?"≈ ":""}${moneyText(item.unit_price)}</div></div>`).join("");
   return `<!doctype html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ticket ${escapeHtml(venta.number)}</title><style>
     *{box-sizing:border-box}html,body{margin:0;background:#fff;color:#111}body{font-family:Arial,sans-serif;font-size:${width===58?10:12}px;line-height:1.3;padding:2mm}
     .ticket{width:100%;max-width:${width-10}mm;margin:0 auto;overflow-wrap:anywhere}.center{text-align:center}
