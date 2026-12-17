@@ -36,6 +36,14 @@ begin
  assert r=public.offline_device_prepare(br,l,device,c,10000,3,key_hex);
  assert (r->>'fundCents')::numeric=10000;
  begin
+   perform public.register_web_cash_movement(c,'income',1,'QA no autorizado',gen_random_uuid());
+   raise exception 'other cash writer accepted' using errcode='XX000';
+ exception when sqlstate '55000' then null; end;
+ begin
+   perform public.close_cash_session(c,100);
+   raise exception 'legacy cash close accepted' using errcode='XX000';
+ exception when raise_exception then assert sqlerrm like 'Finaliza la terminal%'; end;
+ begin
    perform public.offline_device_prepare(br,l,device,c,20000,3,key_hex);
    raise exception 'changed preparation accepted' using errcode='XX000';
  exception when insufficient_privilege then null; end;
@@ -91,6 +99,8 @@ begin
  assert (select count(*) from public.sales where client_operation_id=op)=1;
  assert (select count(*) from public.cash_movements where reference_id=movement)=1;
  assert not has_table_privilege('authenticated','pos_internal.offline_device_v3','SELECT');
+ assert not has_table_privilege('authenticated','pos_internal.offline_device_write_context','INSERT');
+ assert not exists(select 1 from pos_internal.offline_device_write_context);
  assert not has_function_privilege('authenticated','pos_internal.offline_pos_v1(uuid,text,uuid,jsonb)','EXECUTE');
 end $qa$;
 select 'ok' as offline_device_v3;

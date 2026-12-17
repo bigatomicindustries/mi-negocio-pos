@@ -101,7 +101,7 @@ function Terminal({scope}){
    if(!deviceMode&&!cash)throw Error("Abre la caja de esta sucursal antes de continuar.");
    if(deviceMode&&!signedEnabled)throw Error("Preparación firmada deshabilitada.");
    if(localStorage.getItem("pos:web-sale:v1:"+scope.businessId+":"+scope.userId+":"+branch))throw Error("Recupera el cobro pendiente del POS.");
-   if(!confirm("Se reservarán hasta "+cap+" piezas de cada producto elegible. La caja no podrá cerrarse hasta finalizar la terminal. ¿Continuar?"))return;
+   if(!confirm(deviceMode?"Se abrirá una caja central con fondo fijo y se reservará inventario ahora. Activa localmente después. Durante la reserva no se permiten otros cobros de esta sucursal. ¿Continuar?":"Se reservarán hasta "+cap+" piezas de cada producto elegible. La caja no podrá cerrarse hasta finalizar la terminal. ¿Continuar?"))return;
    if(!enabled||requireData(await supabase.rpc("offline_pilot_enabled",{p_branch:branch}))!==true)
      throw Error("La sucursal no tiene autorización para iniciar el piloto.");
    if(!await navigator.storage?.persist?.()||!await navigator.storage.persisted())

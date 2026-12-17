@@ -15,6 +15,55 @@ create table pos_internal.offline_device_v3(
 alter table pos_internal.offline_device_v3 enable row level security;
 revoke all on pos_internal.offline_device_v3 from public,anon,authenticated,service_role;
 
+-- A private, transaction-scoped marker allows only the signed writer to post
+-- against the delegated drawer. No client-settable GUC or service key.
+create table pos_internal.offline_device_write_context(
+ lease uuid primary key references pos_internal.offline_device_v3(lease),
+ transaction_id bigint not null
+);
+alter table pos_internal.offline_device_write_context enable row level security;
+revoke all on pos_internal.offline_device_write_context from public,anon,authenticated,service_role;
+
+create function pos_internal.guard_delegated_drawer_write() returns trigger
+language plpgsql security definer set search_path='' as $
+declare old_cash uuid; new_cash uuid;
+begin
+ if tg_op<>'INSERT' then old_cash:=old.cash_session_id; end if;
+ if tg_op<>'DELETE' then new_cash:=new.cash_session_id; end if;
+ if exists(select 1 from pos_internal.offline_sessions s
+   join pos_internal.offline_device_v3 d on d.lease=s.id
+   where s.finished is null and s.cash_id in (old_cash,new_cash)
+   and not exists(select 1 from pos_internal.offline_device_write_context w
+     where w.lease=s.id and w.transaction_id=pg_catalog.txid_current()))
+ then raise exception 'Caja reservada para terminal firmada. Concilia primero.' using errcode='55000'; end if;
+ if tg_op='DELETE' then return old; end if;
+ return new;
+end $;
+revoke all on function pos_internal.guard_delegated_drawer_write() from public,anon,authenticated,service_role;
+create trigger offline_device_sales_guard before insert or update or delete on public.sales
+ for each row execute function pos_internal.guard_delegated_drawer_write();
+create trigger offline_device_movements_guard before insert or update or delete on public.cash_movements
+ for each row execute function pos_internal.guard_delegated_drawer_write();
+
+-- New external payment intents and advance preparation share the branch lock.
+-- Do not block updates of existing external payments: late notifications must
+-- remain observable and will be caught by the closing reconciliation checks.
+create function pos_internal.guard_delegated_payment_intent() returns trigger
+language plpgsql security definer set search_path='' as $
+begin
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('offline-device-prepare:'||new.branch_id::text,0));
+ if exists(select 1 from pos_internal.offline_sessions s
+   join pos_internal.offline_device_v3 d on d.lease=s.id
+   where s.finished is null and s.business_id=new.business_id and s.branch_id=new.branch_id)
+ then raise exception 'Sucursal reservada para terminal firmada; no inicies otro cobro.' using errcode='55000'; end if;
+ return new;
+end $;
+revoke all on function pos_internal.guard_delegated_payment_intent() from public,anon,authenticated,service_role;
+create trigger offline_device_payment_guard before insert on public.pos_payment_requests
+ for each row execute function pos_internal.guard_delegated_payment_intent();
+create trigger offline_device_point_guard before insert on public.pos_point_orders
+ for each row execute function pos_internal.guard_delegated_payment_intent();
+
 -- The old writers remain private; public compatibility wrappers reject attempts
 -- to bypass signatures on the new class of leases.
 alter function public.offline_pos_v1(uuid,text,uuid,jsonb) set schema pos_internal;
@@ -161,11 +210,18 @@ begin
    -- The v2 writer owns sale validation and idempotence.
    if (payload->>'createdAt')::timestamptz < (d.activation->>'createdAt')::timestamptz
    then raise exception 'Venta anterior a apertura' using errcode='22023'; end if;
-   return pos_internal.offline_pos_v1(p_branch,'sale',p_lease,payload);
+   insert into pos_internal.offline_device_write_context values(p_lease,pg_catalog.txid_current());
+   r:=pos_internal.offline_pos_v1(p_branch,'sale',p_lease,payload);
+   delete from pos_internal.offline_device_write_context where lease=p_lease;
+   return r;
  end if;
  if p_action in ('movement','close') and (payload->>'createdAt')::timestamptz < (d.activation->>'createdAt')::timestamptz
  then raise exception 'Movimiento anterior a apertura' using errcode='22023'; end if;
- return pos_internal.offline_cash_v3(p_branch,p_lease,p_device,p_action,payload);
+ if p_action='audit' then return pos_internal.offline_cash_v3(p_branch,p_lease,p_device,p_action,payload); end if;
+ insert into pos_internal.offline_device_write_context values(p_lease,pg_catalog.txid_current());
+ r:=pos_internal.offline_cash_v3(p_branch,p_lease,p_device,p_action,payload);
+ delete from pos_internal.offline_device_write_context where lease=p_lease;
+ return r;
 end $$;
 revoke all on function public.offline_device_submit(uuid,uuid,uuid,text,text,text) from public,anon,service_role;
 grant execute on function public.offline_device_submit(uuid,uuid,uuid,text,text,text) to authenticated;
