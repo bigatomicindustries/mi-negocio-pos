@@ -1,6 +1,6 @@
-import {PageLoading} from "../components/RouteLoading";
-
 "use client";
+
+import {PageLoading} from "../components/RouteLoading";
 
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 

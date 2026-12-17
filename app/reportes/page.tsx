@@ -1,5 +1,6 @@
 "use client";
 
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 import {PageLoading} from "../components/RouteLoading";
 import {Skeleton as LoadingSkeleton} from "../components/ui";
 import { useEffect, useState } from "react";
@@ -84,6 +85,7 @@ function paymentRows(cash:Report["cash"]):[string,number][] {
 
 export default function ReportsPage() {
   const {canAccessModule,cargando,cargandoSucursales,sucursales,sucursalActiva,negocio,perfil}=useAuth();
+  const cache=useDisplayCache();
   const allowed=canAccessModule("reports");
   const [from,setFrom]=useState(()=>today().slice(0,7)+"-01");
   const [to,setTo]=useState(today);
@@ -95,6 +97,8 @@ export default function ReportsPage() {
   const [result,setResult]=useState<{key:string;data:Report|null;error:string}|null>(null);
   const selected=branch && sucursales.some(s=>s.id===branch)?branch:"";
   const key=JSON.stringify([negocio?.id,perfil?.id,from,to,selected,revision]);
+  const cacheKey="reports:"+key;
+  const validRange=!!from&&!!to&&from<=to&&to<=today()&&(Date.parse(to)-Date.parse(from))/86400000<=365;
   useEffect(()=>{
     if(cargando||cargandoSucursales||!allowed||!negocio?.id||!perfil?.id) return;
     let active=true;
@@ -103,11 +107,11 @@ export default function ReportsPage() {
       try{
         const {data,error}=await supabase.rpc("get_pos_reports",{p_from:from,p_to:to,p_branch_id:selected||null});
         if(error||!data) throw error??new Error("Sin respuesta del servidor");
-        if(active)setResult({key,data:data as Report,error:""});
-      }catch(e){if(active)setResult({key,data:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar los reportes."});}
+        if(active){cache.set(cacheKey,data);setResult({key,data:data as Report,error:""});}
+      }catch(e){if(active){cache.delete(cacheKey);setResult({key,data:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar los reportes."});}}
     }
     void load(); return ()=>{active=false};
-  },[key,from,to,selected,allowed,cargando,cargandoSucursales,negocio?.id,perfil?.id]);
+  },[key,from,to,selected,allowed,cargando,cargandoSucursales,negocio?.id,perfil?.id,cache,cacheKey]);
   useEffect(()=>{
     if(!compare||cargando||cargandoSucursales||!allowed||!negocio?.id||!perfil?.id||!from||!to||from>to||to>today()||(Date.parse(to)-Date.parse(from))/86400000>365)return;
     let live=true;const days=Math.round((Date.parse(to)-Date.parse(from))/86400000)+1;
@@ -116,7 +120,9 @@ export default function ReportsPage() {
   },[compare,key,from,to,selected,allowed,cargando,cargandoSucursales,negocio?.id,perfil?.id]);
   if(cargando||cargandoSucursales)return <PageLoading path="/reportes"/>;
   if(!allowed)return <main className="p-6">No tienes permiso para consultar reportes.</main>;
-  const report=result?.key===key?result.data:null;
+  const fresh=result?.key===key;
+  const report=fresh?result.data:validRange?cache.get<Report>(cacheKey)??null:null;
+  const cached=!fresh&&!!report;
   const error=result?.key===key?result.error:"";
   const s=report?.summary;
   const income=report?.income_statement;
@@ -125,7 +131,7 @@ export default function ReportsPage() {
   const compareText=(now:number|undefined,old:number|undefined)=>{if(!compare||!prev||typeof now!=="number"||typeof old!=="number")return undefined;const delta=now-old;return (delta>0?"+":"")+money(delta)+" vs. periodo anterior"+(old>0?` (${delta>0?"+":""}${number(delta/old*100)}%)`:"");};
   function preset(days:number|null){const t=today();setTo(t);setFrom(days===null?t.slice(0,7)+"-01":shiftDay(t,1-days));}
   function exportar(){
-    if(!report||!s||!gross)return;
+    if(!fresh||!report||!s||!gross)return;
     const rows:CsvValue[][]=[["Sección","Concepto","Unidad","Cantidad","Tickets","Ventas netas MXN","Costo MXN","Utilidad MXN","Devoluciones MXN","Importe/valor"]];
     const add=(section:string,concept:string,value:CsvValue)=>rows.push([section,concept,"",null,null,null,null,null,null,value]);
     add("Filtros","Desde",from);add("Filtros","Hasta",to);add("Filtros","Sucursal",sucursales.find(b=>b.id===selected)?.name??"Todas las autorizadas");
@@ -164,12 +170,13 @@ export default function ReportsPage() {
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={compare} onChange={e=>setCompare(e.target.checked)}/> Comparar con periodo anterior</label>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="Contenido del CSV" className="min-w-0 rounded-lg border border-(--ui-border) p-2 text-sm" value={exportScope} onChange={e=>setExportScope(e.target.value)}><option value="all">Reporte completo</option><option value="sales">Ventas y sucursales</option><option value="products">Productos</option><option value="finance">Finanzas</option></select>
-          <Button tone="secondary" disabled={!report} onClick={exportar}>Exportar CSV</Button>
+          <Button tone="secondary" disabled={!fresh||!report} onClick={exportar}>Exportar CSV</Button>
         </div>
       </div>
       <p className="text-xs text-(--ui-muted)">Horario de Ciudad de México · Devoluciones por fecha de registro.</p>
       {compare&&<p role="status" className="text-xs text-(--ui-muted)">{previous?.key===key?(previous.error?"No se pudo consultar el periodo anterior.":`Comparación: ${shiftDay(from,-(Math.round((Date.parse(to)-Date.parse(from))/86400000)+1))} al ${shiftDay(from,-1)}`):"Consultando periodo anterior…"}</p>}
     </section>
+    {cached&&<SnapshotNotice/>}
     {error?<p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>:!report||!s||!gross?<LoadingSkeleton label="Cargando reportes" layout="metrics" count={4}/>:<>
       <section aria-label="Resumen del negocio" className="space-y-2">
         <h2 className="text-lg font-semibold">Resumen</h2>
@@ -240,7 +247,7 @@ export default function ReportsPage() {
         </Fold>
         <div id="registro-financiero" className="scroll-mt-4">
           <Fold title="Registro financiero" summary={selected?"Capturar y clasificar gastos e ingresos":"Selecciona una sucursal para registrar conceptos"} initialOpen={!!selected}>
-            {selected?<ResultEntriesPanel key={JSON.stringify([negocio?.id,perfil?.id,selected,from,to])} branchId={selected} actor={perfil?.id} from={from} to={to} onChanged={()=>setRevision(v=>v+1)}/>:<div className="flex flex-wrap items-center gap-2"><p className="text-sm text-(--ui-muted)">Selecciona una sucursal para capturar o clasificar conceptos financieros.</p>{sucursalActiva&&<Button tone="secondary" onClick={()=>setBranch(sucursalActiva.id)}>Usar sucursal actual</Button>}</div>}
+            {selected&&fresh?<ResultEntriesPanel key={JSON.stringify([negocio?.id,perfil?.id,selected,from,to])} branchId={selected} actor={perfil?.id} from={from} to={to} onChanged={()=>{cache.clear();setRevision(v=>v+1);}}/>:<div className="flex flex-wrap items-center gap-2"><p className="text-sm text-(--ui-muted)">Selecciona una sucursal para capturar o clasificar conceptos financieros.</p>{sucursalActiva&&<Button tone="secondary" onClick={()=>setBranch(sucursalActiva.id)}>Usar sucursal actual</Button>}</div>}
           </Fold>
         </div>
         <Fold title="Devoluciones y pérdidas" summary={number(s.return_count)+" devoluciones · "+money(s.refunds)+" devueltos"}><Table head={["Concepto","Importe"]} rows={[[number(s.return_count)+" devoluciones",money(s.refunds)],[number(s.loss_movements)+" ajustes negativos (merma estimada)",money(s.losses)],["Faltantes de arqueo",money(s.cash_shortages)],["Sobrantes de arqueo",money(s.cash_overages)]]}/></Fold>

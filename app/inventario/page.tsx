@@ -1,4 +1,5 @@
 "use client";
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 import { fetchAllPages } from "@/lib/pagination";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +31,8 @@ const {
   const [busqueda, setBusqueda] = useState("");
   const [filtroStock,setFiltroStock]=useState<StockFilter>("todos");
   const scope=manualScope(negocio?.id,perfil?.id,sucursalActiva?.id,"inventory");
+  const cache=useDisplayCache();
+  const cacheKey="inventory:"+scope+":"+puedeAdministrar;
   const [pendiente,setPendiente]=useState<PendingManual|null>(null);
   const scopeActual=useRef(scope);
   const inventoryRequest = useRef(0);
@@ -188,9 +191,11 @@ const { productos: inventario, resumen } = await cargarInventario(sucursalActiva
 if (request !== inventoryRequest.current || scope !== scopeActual.current) return;
 setProductos(inventario);
 setSummary(resumen);
+cache.set(cacheKey,{products:inventario,summary:resumen});
 
 } catch (error: any) {
   if (request !== inventoryRequest.current || scope !== scopeActual.current) return;
+  cache.delete(cacheKey);
   console.error(
     "Error al cargar productos:",
     error
@@ -558,6 +563,13 @@ async function confirmarMovimiento(op:PendingManual){
     }).format(valor);
   }
 
+  const cached=loading&&!cargando&&!cargandoSucursales&&sucursalActiva&&scope?cache.get<{products:Producto[];summary:Record<string,number>}>(cacheKey):undefined;
+  if(cached) return <main aria-busy="true" className="min-h-screen bg-background px-6 py-6 text-foreground"><div className="mx-auto max-w-7xl">
+    <PageHeader title="Inventario" description={<>Productos y existencias · <strong>{sucursalActiva?.name}</strong></>}>{puedeAdministrar&&<Button disabled>+ Nuevo producto</Button>}</PageHeader>
+    <SnapshotNotice/>
+    <InventorySummary totalProductos={Number(cached.summary.count??0)} piezasInventario={Number(cached.summary.pieces??0)} kilosInventario={Number(cached.summary.kg??0)} valorInventario={Number(cached.summary.value??0)} productosStockBajo={Number(cached.summary.low_stock??0)} puedeAdministrar={puedeAdministrar} formatoCantidadKg={formatoCantidadKg} formatoDinero={formatoDinero}/>
+    <div className="mt-5"><ProductList products={cached.products} canManage={puedeAdministrar} readOnly filtered={false} onClear={()=>{}} onEdit={()=>{}} onPolicy={()=>{}} onStock={()=>{}} money={formatoDinero} quantity={formatoCantidadKg}/></div>
+  </div></main>;
   if (cargando || cargandoSucursales || loading) return (
     <main aria-busy="true" className="mx-auto w-full max-w-7xl space-y-4 p-6">
       <PageHeader title="Inventario" description="Productos y existencias"/>

@@ -24,6 +24,7 @@ function ContenidoPrivado({
 const {
   perfil,
   negocio,
+  sucursalActiva, sucursales, planSlug,
   puedeOperar,
   negocioSuspendido,
   esPlatformAdmin,
@@ -32,6 +33,7 @@ const {
   canAccessModule,
 } = useAuth();
 
+  const cacheScope=JSON.stringify([perfil?.id,negocio?.id,perfil?.role,planSlug,puedeOperar,sucursalActiva?.id,sucursales.map(b=>b.id).sort()]);
   const esRutaSuperAdmin =
     pathname.startsWith("/superadmin");
 
@@ -50,7 +52,7 @@ const {
     return (
       <>
         <Navbar />
-        <DisplayCacheProvider key={(perfil?.id||"none")+":"+(negocio?.id||"none")+":platform"}>{children}</DisplayCacheProvider>
+        <DisplayCacheProvider scope={cacheScope} key={(perfil?.id||"none")+":"+(negocio?.id||"none")+":platform"}>{children}</DisplayCacheProvider>
       </>
     );
   }
@@ -96,7 +98,7 @@ return (
     <Navbar />
 
     <BusinessTrial key={perfil?.id}><div className="relative">
-      <DisplayCacheProvider key={(perfil?.id||"none")+":"+(negocio?.id||"none")+":"+(perfil?.role||"none")}>{children}</DisplayCacheProvider>
+      <DisplayCacheProvider scope={cacheScope} key={(perfil?.id||"none")+":"+(negocio?.id||"none")+":"+(perfil?.role||"none")}>{children}</DisplayCacheProvider>
 
       {mostrarBloqueoSuscripcion && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-(--pos-overlay-color)/50 p-4 backdrop-blur-sm">
