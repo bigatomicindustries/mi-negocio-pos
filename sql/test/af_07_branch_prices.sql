@@ -36,6 +36,10 @@ begin
  items:=jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1));
  assert (public.quote_pos_sale(items,br)->>'total')::numeric=15;
  assert (public.quote_pos_sale(items,br2)->>'total')::numeric=20;
+ insert into public.pos_promotions(business_id,name,kind,scope,product_id,min_quantity,value,active) values(b,'QA regional promo','percent','product',p,1,40,true) returning id into promo;
+ assert (public.quote_pos_sale(items,br)->>'total')::numeric=9;
+ assert (public.quote_pos_sale(items,br2)->>'total')::numeric=20; -- 40% violates local cost floor
+ update public.pos_promotions set active=false where id=promo;
  begin perform public.set_branch_product_policy(br2,p,21,'fixed',10,'{}');raise exception 'stale policy accepted' using errcode='XX000';exception when serialization_failure then null;end;
  begin perform public.get_branch_product_policy(other_br,p);raise exception 'foreign accepted' using errcode='XX000';exception when insufficient_privilege then null;end;
  perform public.open_cash_session(100,br);
