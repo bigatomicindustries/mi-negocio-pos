@@ -1,6 +1,8 @@
 begin;
 -- Mirror live SELECT grants for the invoker RPC in the disposable CI snapshot.
 grant select on public.products,public.branch_inventory,public.pos_promotions to authenticated;
+grant insert(business_id,name,kind,scope,product_id,min_quantity,value,requirements,starts_at,ends_at,active) on public.pos_promotions to authenticated;
+grant update(name,kind,scope,product_id,min_quantity,value,requirements,starts_at,ends_at,active) on public.pos_promotions to authenticated;
 set local statement_timeout='40s';
 set local plpgsql.check_asserts=on;
 do $qa$
