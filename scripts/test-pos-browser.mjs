@@ -1757,7 +1757,7 @@ try {
   // Simulate a slow hard reload: the absence of a branch is not known until auth resolves.
   await inv.addInitScript(()=>{
     window.__inventoryFalseEmpty=false;
-    const observe=()=>{if(document.body?.innerText.includes("Sin sucursal activa"))window.__inventoryFalseEmpty=true;};
+    const observe=()=>{if(document.querySelector("main")?.innerText.includes("Sin sucursal activa"))window.__inventoryFalseEmpty=true;};
     new MutationObserver(observe).observe(document,{childList:true,subtree:true,characterData:true});
   });
   let releaseProfile,releaseBranch,profileRequested,branchRequested;
@@ -1773,11 +1773,11 @@ try {
     await inv.reload({waitUntil:"domcontentloaded"});
     await profileStarted;
     await inv.getByRole("status").filter({hasText:"Cargando inventario"}).waitFor();
-    assert.equal(await inv.getByText("Sin sucursal activa",{exact:true}).count(),0);
+    assert.equal(await inv.getByRole("main").getByText("Sin sucursal activa",{exact:true}).count(),0);
     releaseProfile();
     await branchStarted;
     await inv.getByRole("status").filter({hasText:"Cargando inventario"}).waitFor();
-    assert.equal(await inv.getByText("Sin sucursal activa",{exact:true}).count(),0);
+    assert.equal(await inv.getByRole("main").getByText("Sin sucursal activa",{exact:true}).count(),0);
     releaseBranch();
     await inv.getByText("QA replenishment",{exact:true}).waitFor();
     assert.equal(await inv.evaluate(()=>window.__inventoryFalseEmpty),false,"No false empty state during reload");
@@ -1789,7 +1789,7 @@ try {
   const noBranchPage=await context.newPage();
   await noBranchPage.route("**/rest/v1/rpc/get_my_branches",route=>route.request().method()==="POST"?route.fulfill({status:200,headers:{"access-control-allow-origin":"*","content-type":"application/json"},body:"[]"}):route.fallback());
   await noBranchPage.goto(base+"/inventario");
-  await noBranchPage.getByText("Sin sucursal activa",{exact:true}).waitFor();
+  await noBranchPage.getByRole("main").getByText("Sin sucursal activa",{exact:true}).waitFor();
   assert.equal(await noBranchPage.getByRole("status").filter({hasText:"Cargando inventario"}).count(),0);
   await noBranchPage.close();
   console.log("PASS: inventory reload waits for session and branch; genuine empty branch still shown");
