@@ -49,3 +49,15 @@ test("una identidad incorrecta no modifica ni transmite operaciones",async()=>{
   await assert.rejects(syncOfflineBatch(f.h,{...f,check:s=>assertOfflineIdentity(s,{...scope,userId:ids[8]}),send:()=>assert.fail()}));
   assert.equal(f.h.state.sales[0].status,"queued");
 });
+
+import {quoteReservedCash} from "../lib/offline-operations.mjs";
+test("cotización local y cobro usan los mismos centavos y reserva",()=>{
+  const {h}=fixture();
+  const items=[{product_id:ids[5],quantity:2}];
+  const total=quoteReservedCash(h.state,items);
+  assert.equal(total,3000);
+  assert.equal(recordCash(h.state,items,total,now+3).sale.total,total);
+  assert.throws(()=>quoteReservedCash(h.state,[{product_id:ids[5],quantity:4}]));
+  assert.throws(()=>quoteReservedCash(h.state,[...items,...items]));
+  assert.throws(()=>quoteReservedCash({...h.state,stopped:true},items));
+});

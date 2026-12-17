@@ -1,7 +1,7 @@
 name: POS regression tests
 on:
   push:
-    branches: [main, 'test/**', 'fix/**']
+    branches: [main, 'test/**', 'fix/**', 'feature/offline-first-pos']
   pull_request:
     branches: [main]
   workflow_dispatch:

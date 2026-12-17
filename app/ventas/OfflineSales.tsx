@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import NativeOfflineSales from "./NativeOfflineSales";
 
 export default function OfflineSales() {
   const [offline, setOffline] = useState(false);
@@ -25,11 +26,7 @@ export default function OfflineSales() {
     {open && <dialog ref={node => { if (node && !node.open) node.showModal(); }}
       onClose={() => setOpen(false)} aria-label="Cobro local"
       className="m-auto h-[95dvh] w-[96vw] rounded-2xl p-3 backdrop:bg-black/50">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-        <p>Carrito local independiente. No repitas cobros pendientes del POS.</p>
-        <button className="rounded-lg border px-4 py-2" onClick={() => setOpen(false)}>Volver al POS</button>
-      </div>
-      <iframe className="h-[80dvh] w-full" title="Venta en efectivo" src="/offline-terminal/index.html" />
+      <NativeOfflineSales onClose={() => setOpen(false)} />
     </dialog>}
   </>;
 }
