@@ -33,7 +33,7 @@ const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
 let quoteReturnFixture=false,failReturnQuote=false;const returnQuoteAttempts=[];
 const quoteAttempts=[];
 const recoveryJournal=new Map(); let loseSaleResponse=false;
-const durableJournal=new Map();let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
+const durableJournal=new Map();let transferHistoryFixture=false;const transferHistoryRequests=[];let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
 const extraRecovery=Array.from({length:131},(_,i)=>({operation_id:'qa-pending-'+i,user_id:'qa-other-'+i,cashier:'QA cajero '+i,status:i%2?'committed':'pending',created_at:'2026-12-10T12:00:00Z',total:15,payment_method:'cash',sale_number:'QA-REC-'+i,message:null,own:false,args:null}));
 const catalogRequests=[];let saleStock=2;let kgFixture=false;const kgProduct="10000000-0000-4000-8000-000000000095";
 const extraProducts=Array.from({length:55},(_,i)=>({stock:3,minimum_stock:0,product:{id:"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"ZZ extra "+String(i+1).padStart(2,"0"),barcode:String(100000000000+i),sale_price:15,sale_unit:"piece"}}));
@@ -229,6 +229,12 @@ try {
       return send(r);
     }
     if(path==="/rest/v1/rpc/ack_pos_operation"){const r=durableJournal.get(req.postDataJSON().p_operation_id);assert.ok(r&&r.status!=="pending");r.acknowledged_at=new Date().toISOString();return send(true);}
+    if(path==="/rest/v1/rpc/list_inventory_transfer_history"){
+      const q=req.postDataJSON();transferHistoryRequests.push(q);
+      const rows=transferHistoryFixture?Array.from({length:61},(_,i)=>({id:"10000000-0000-4000-8000-"+String(i+200).padStart(12,"0"),source_branch_id:branch,destination_branch_id:secondBranch,status:i===60?"cancelled":"received",note:null,sent_at:i===60?"2025-01-01T06:00:00Z":"2026-12-10T06:00:00Z",received_at:null,source_branch:{name:"QA branch"},destination_branch:{name:"QA second branch"},items:[{product_id:product,product_name:i===60?"QA historical product":"QA product",sale_unit:"piece",quantity:1}]})):[];
+      const filtered=rows.filter(r=>(!q.p_folio||r.id.includes(q.p_folio))&&(!q.p_product||r.items.some(i=>i.product_name.toLowerCase().includes(q.p_product.toLowerCase())))&&(!q.p_status||r.status===q.p_status)&&(!q.p_counterparty||r.destination_branch_id===q.p_counterparty)&&(!q.p_from||r.sent_at.slice(0,10)>=q.p_from)&&(!q.p_to||r.sent_at.slice(0,10)<=q.p_to));
+      return send({rows:filtered.slice(q.p_offset,q.p_offset+q.p_limit),total:filtered.length,branches:transferHistoryFixture?[{id:secondBranch,name:"QA second branch"}]:[]});
+    }
     if(transferFixture&&path==="/rest/v1/inventory_transfers")return list([]);
     if(path==="/rest/v1/rpc/prepare_recoverable_web_sale"){
       const q=req.postDataJSON().p_args;
@@ -529,6 +535,39 @@ try {
   console.log("PASS: platform-admin shortcut in account menu on desktop and mobile");
   console.log("PASS: account menu, locked email, name edit, direct theme cycle, session revocation and mobile layout");
   console.log("PASS: persistent navigation, background toggle, keyboard, focus and hydration");
+  // AF-04: exercise history beyond 50, combined server filters and mobile layout.
+  fixtureTier="business-v1";transferFixture=true;transferHistoryFixture=true;
+  const historyPage=await context.newPage({viewport:{width:1280,height:900}});
+  await historyPage.goto(base+"/transferencias");
+  const history=historyPage.getByRole("region",{name:"Historial de transferencias"});
+  await history.getByText(/1–25 de 61 transferencias/).waitFor();
+  await history.getByRole("button",{name:"Siguiente"}).click();
+  await history.getByText(/26–50 de 61 transferencias/).waitFor();
+  await history.getByRole("button",{name:"Siguiente"}).click();
+  await history.getByText(/51–61 de 61 transferencias/).waitFor();
+  await history.getByText("QA historical product",{exact:true}).waitFor();
+  assert.ok(await history.getByRole("button",{name:"Siguiente"}).isDisabled());
+  await history.getByRole("button",{name:"Anterior"}).click();
+  await history.getByText(/26–50 de 61 transferencias/).waitFor();
+  await history.getByLabel("Folio",{exact:true}).fill("000000000260");
+  await history.getByLabel("Producto",{exact:true}).fill("historical");
+  await history.getByLabel("Sucursal de origen o destino").selectOption(secondBranch);
+  await history.getByLabel("Desde (envío)").fill("2025-01-01");
+  await history.getByLabel("Hasta (envío)").fill("2025-01-01");
+  await history.getByLabel("Estado",{exact:true}).selectOption("cancelled");
+  await history.getByRole("button",{name:"Buscar transferencias"}).click();
+  await history.getByText(/1–1 de 1 transferencias/).waitFor();
+  await history.getByText("QA historical product",{exact:true}).waitFor();
+  assert.deepEqual(transferHistoryRequests.at(-1),{p_branch_id:branch,p_folio:"000000000260",p_from:"2025-01-01",p_to:"2025-01-01",p_product:"historical",p_counterparty:secondBranch,p_status:"cancelled",p_offset:0,p_limit:25});
+  await history.getByLabel("Folio",{exact:true}).fill("missing");
+  await history.getByRole("button",{name:"Buscar transferencias"}).click();
+  await history.getByText("No hay transferencias que coincidan con los filtros.").waitFor();
+  await history.getByRole("button",{name:"Limpiar filtros"}).click();
+  await history.getByText(/1–25 de 61 transferencias/).waitFor();
+  await historyPage.setViewportSize({width:375,height:812});
+  assert.ok(await historyPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"transfer history fits mobile");
+  await historyPage.close();transferHistoryFixture=false;transferFixture=false;fixtureTier="basic-v1";
+  console.log("PASS AF-04: 61 transfers, old folio, combined filters, clearing, empty results, mobile");
   // AF-006: synthetic closed-shift incident, assignment, documented resolution, audit.
   const incidents=await context.newPage();await incidents.setViewportSize({width:1280,height:900});
   await incidents.goto(base+"/historial");
