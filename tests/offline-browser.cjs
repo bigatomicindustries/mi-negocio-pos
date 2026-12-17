@@ -109,5 +109,45 @@ const path = require("node:path");
     });
     assert.deepEqual(result,[true,true,1,1500,1,true,true]);
     console.log("PASS offline reload, cash, cold /ventas, encrypted backup, stale writer");
+    // New synthetic delegated drawer on the same offline origin, no network.
+    await page.evaluate(async()=>{
+      const m=await import("/offline-terminal/core.mjs");
+      const pass="synthetic-only-pass", h=await m.unlockVault(pass), id=()=>crypto.randomUUID();
+      const scope={...h.state.scope,cashId:id(),lease:id()};
+      const state={...m.makeSnapshot(scope,[{id:id(),name:"Producto v3 QA",barcode:"345",stock:3,price:1000}]),
+        protocol:2,deviceV3:{device:id(),keyHex:"ab".repeat(32),fundCents:5000,movements:[]}};
+      await m.saveVault(h,state);
+    });
+    await page.reload();
+    await unlock(page);
+    await page.waitForSelector("#activateV3");
+    assert.ok(await page.locator("#charge").isDisabled());
+    page.once("dialog",d=>d.accept());
+    await page.click("#activateV3");
+    await page.waitForSelector("#movesV3");
+    await page.fill("#moveAmount","5");
+    await page.fill("#moveConcept","Entrada QA");
+    await page.click("#saveMove");
+    await page.waitForFunction(()=>document.querySelector("#cashV3Info").textContent.includes("55.00"));
+    await page.fill("#search","345");
+    await page.press("#search","Enter");
+    await page.fill("#paid","10");
+    await page.click("#charge");
+    await page.waitForSelector("#sales button");
+    await page.fill("#countV3","65");
+    page.once("dialog",d=>d.accept());
+    await page.click("#saveCount");
+    await page.waitForFunction(()=>document.querySelector("#movesV3").hidden);
+    await page.reload();
+    await unlock(page);
+    const v3=await page.evaluate(async()=>{
+      const m=await import("/offline-terminal/core.mjs");
+      const {state:s}=await m.unlockVault("synthetic-only-pass");
+      return [s.deviceV3.activation.fundCents,s.deviceV3.movements.length,s.sales.length,m.deviceCashBalance(s),s.cashCount.counted,s.stopped];
+    });
+    assert.deepEqual(v3,[5000,1,1,6500,6500,true]);
+    assert.ok(await page.locator("#charge").isDisabled());
+    console.log("PASS offline v3 activation, movement, sale, cash count and reload");
+
   }finally{await context?.close();server.close();fs.rmSync(profile,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});
