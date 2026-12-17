@@ -607,7 +607,29 @@ try {
   // AF-05: configure fractional product promotion and mixed bundle in the actual UI.
   af05Fixture=true;fixtureTier="business-v1";
   const af05Page=await context.newPage({viewport:{width:1280,height:900}});
-  await af05Page.goto(base+"/promociones");
+  // Hold both independent responses: the UI must show its structure, not false zero data.
+  let releaseInitialPromos;
+  const initialPromoGate=new Promise(resolve=>releaseInitialPromos=resolve);
+  const delayInitialPromo=async route=>{if(route.request().method()==="GET")await initialPromoGate;await route.fallback();};
+  await af05Page.route("**/rest/v1/products?**",delayInitialPromo);
+  await af05Page.route("**/rest/v1/pos_promotions?**",delayInitialPromo);
+  const initialProductRequest=af05Page.waitForRequest(req=>req.method()==="GET"&&new URL(req.url()).pathname==="/rest/v1/products");
+  const initialPromoRequest=af05Page.waitForRequest(req=>req.method()==="GET"&&new URL(req.url()).pathname==="/rest/v1/pos_promotions");
+  const promoStart=performance.now();
+  try{
+    await af05Page.goto(base+"/promociones",{waitUntil:"domcontentloaded"});
+    await Promise.all([initialProductRequest,initialPromoRequest]);
+    await af05Page.getByRole("heading",{name:"Promociones",exact:true}).waitFor();
+    await af05Page.getByRole("status").filter({hasText:"Cargando promociones"}).waitFor();
+    assert.equal(await af05Page.getByText(/No hay promociones con estos filtros/).count(),0,"No false empty promotions while loading");
+    assert.equal(await af05Page.getByText("Cargando acceso…",{exact:true}).count(),0);
+    assert.ok(await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).isDisabled());
+    console.log("PERF synthetic: promotions structure and parallel reads in "+Math.round(performance.now()-promoStart)+"ms");
+  }finally{
+    releaseInitialPromos();
+    await af05Page.unroute("**/rest/v1/products?**",delayInitialPromo);
+    await af05Page.unroute("**/rest/v1/pos_promotions?**",delayInitialPromo);
+  }
   const promoToolbar=af05Page.locator("[data-promotions-toolbar]");
   const promoSearch=promoToolbar.getByRole("textbox",{name:"Buscar promociones"});
   const promoFilter=promoToolbar.getByRole("combobox",{name:"Filtrar estado"});
@@ -654,6 +676,32 @@ try {
   await af05Dialog.locator('button[type="submit"]').click();
   await af05Page.getByText("Promoción guardada.",{exact:true}).waitFor();
   assert.deepEqual(af05Promos[1].requirements,[{product_id:kgProduct,quantity:0.375},{product_id:product,quantity:2}]);
+  // Re-enter through the real navigation; only the display snapshot may be reused.
+  await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).waitFor();
+  await af05Page.getByText("QA paquete mixto",{exact:true}).waitFor();
+  await af05Page.locator('section[aria-busy="false"]').filter({has:promoToolbar}).waitFor();
+  await af05Page.getByRole("link",{name:"Movimientos",exact:true}).click();
+  await af05Page.getByRole("heading",{name:"Movimientos de inventario",exact:true}).waitFor();
+  let releaseRevalidation;
+  const revalidationGate=new Promise(resolve=>releaseRevalidation=resolve);
+  const delayRevalidation=async route=>{if(route.request().method()==="GET")await revalidationGate;await route.fallback();};
+  await af05Page.route("**/rest/v1/pos_promotions?**",delayRevalidation);
+  const revalidationRequest=af05Page.waitForRequest(req=>req.method()==="GET"&&new URL(req.url()).pathname==="/rest/v1/pos_promotions");
+  const revisitStart=performance.now();
+  try{
+    await af05Page.getByRole("link",{name:"Promociones",exact:true}).click();
+    await revalidationRequest;
+    await af05Page.getByText("QA paquete mixto",{exact:true}).waitFor();
+    assert.ok(await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).isDisabled(),"No writes while the cached snapshot is revalidated");
+    assert.equal(await af05Page.getByText("Cargando acceso…",{exact:true}).count(),0);
+    console.log("PERF synthetic: cached promotions visible in "+Math.round(performance.now()-revisitStart)+"ms with response held");
+  }finally{
+    releaseRevalidation();
+    await af05Page.unroute("**/rest/v1/pos_promotions?**",delayRevalidation);
+  }
+  await af05Page.locator('section[aria-busy="false"]').filter({has:promoToolbar}).waitFor();
+  assert.ok(await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).isEnabled());
+  console.log("PASS: parallel reads, stable loading, cached display and fresh write gating");
   await af05Page.close();af05Fixture=false;fixtureTier="basic-v1";
   console.log("PASS AF-05: decimal weight promotion, mixed bundle, integer piece validation");
   // AF-04: exercise af04History beyond 50, combined server filters and mobile layout.
