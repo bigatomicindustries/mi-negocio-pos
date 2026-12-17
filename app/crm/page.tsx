@@ -1,4 +1,5 @@
 "use client";
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 import {PageLoading} from "../components/RouteLoading";
 import {formatFollowUp,followUpDeadline} from "@/lib/followUpDate";
 import {Suspense,useCallback,useEffect,useRef,useState} from "react";
@@ -116,7 +117,11 @@ function NegocioCRMContent(){
   return ()=>clearTimeout(timer);
  },[search,boardQuery]);
  const [agendaRevision,setAgendaRevision]=useState(0);
- const [metrics,setMetrics]=useState<{counts:Record<string,number>;amounts:Record<string,number>;agenda:{counts:Record<string,number>;rows:(Task&{oportunidad_titulo:string})[]}}|null>(null);
+ const cache=useDisplayCache();
+ const metricsCacheKey="crm-summary:"+negocio?.id;
+ const [freshMetrics,setMetrics]=useState<{counts:Record<string,number>;amounts:Record<string,number>;agenda:{counts:Record<string,number>;rows:(Task&{oportunidad_titulo:string})[]}}|null>(null);
+ const cachedMetrics=allowed&&!checking&&!freshMetrics&&agendaRevision===0?cache.get<NonNullable<typeof freshMetrics>>(metricsCacheKey):undefined;
+ const metrics=freshMetrics??cachedMetrics;
  const [contactCount,setContactCount]=useState(0);
  const [contacts,setContacts]=useState<Contact[]>([]);
  const [error,setError]=useState(""),[saving,setSaving]=useState(false);
@@ -307,7 +312,7 @@ function NegocioCRMContent(){
   if(r.error)setError("No se pudo actualizar la tarea: "+r.error.message);else if(!r.data?.length)setError("No se actualizó la tarea. Verifica tus permisos o si todavía existe.");else await load();
   }catch{setError("No se pudo completar la operación. Revisa tu conexión y verifica si se guardó antes de reintentar.");}finally{setSaving(false);}
  }
- useEffect(()=>{if(!allowed||!negocio?.id){setMetrics(null);return;}let cancelled=false;async function refreshAlerts(){try{const r=await supabase.rpc("crm_indicadores_negocio",{p_business_id:negocio!.id});if(!cancelled){if(r.error){setMetrics(null);return;}setMetrics(r.data);}}catch{}}void refreshAlerts();const timer=setInterval(refreshAlerts,60000);return()=>{cancelled=true;clearInterval(timer);};},[allowed,negocio?.id,agendaRevision]);
+ useEffect(()=>{if(!allowed||!negocio?.id){setMetrics(null);return;}let cancelled=false;async function refreshAlerts(){try{const r=await supabase.rpc("crm_indicadores_negocio",{p_business_id:negocio!.id});if(!cancelled){if(r.error){cache.delete(metricsCacheKey);setMetrics(null);return;}cache.set(metricsCacheKey,r.data);setMetrics(r.data);}}catch{if(!cancelled){cache.delete(metricsCacheKey);setMetrics(null);}}}void refreshAlerts();const timer=setInterval(refreshAlerts,60000);return()=>{cancelled=true;clearInterval(timer);};},[allowed,negocio?.id,agendaRevision,cache,metricsCacheKey]);
  if(cargando||checking)return <PageLoading path="/crm"/>;
  if(!allowed)return <main className="mx-auto max-w-3xl p-8"><h1 className="text-2xl font-bold">CRM no disponible</h1><p className="mt-3 text-slate-600">Tu cuenta no tiene acceso al CRM de este negocio. Consulta al administrador.</p>{error&&<p role="alert" className="mt-3 text-red-700">{error}</p>}</main>;
  const contactName=(id:string)=>{const c=contacts.find(x=>x.id===id);return c?[[c.nombre,c.apellido].filter(Boolean).join(" "),c.empresa].filter(Boolean).join(" · "):"Contacto no disponible";};
@@ -325,6 +330,7 @@ function NegocioCRMContent(){
      <button type="button" aria-label="Cerrar notificación" onClick={()=>setNotice("")} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-emerald-700"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
     </div>
    </div>,document.body)}
+  {cachedMetrics&&section==="resumen"&&<SnapshotNotice/>}
   {(section==="resumen"||section==="actividades")&&<div className="space-y-5">
    {section==="resumen"&&<>{!readOnly&&<button type="button" onClick={()=>openDialog("opportunity")} className="crm-mobile-create rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white md:hidden">+ Nueva oportunidad</button>}<div className="crm-summary-metrics pos-mobile-metrics grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[
     {label:"Valor del pipeline",value:metrics?money(totalAmount):"—",detail:metrics?openStages.reduce((sum,stage)=>sum+Number(metrics.counts[stage]||0),0)+" abiertas":"Sin datos actualizados",href:"oportunidades"},

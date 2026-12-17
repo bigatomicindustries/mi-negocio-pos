@@ -1,5 +1,6 @@
 "use client";
 
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 import {Skeleton as LoadingSkeleton} from "../components/ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAuth } from "@/context/AuthContext";
@@ -60,7 +61,9 @@ function PersonalBudget({ owner }: { owner: string }) {
   const [goalBusy, setGoalBusy] = useState(false);
   const [goalNotice, setGoalNotice] = useState("");
   const key = [day, period, revision, today].join("/");
-  const refresh = () => { setHistoryPage(0); setRevision(n => n + 1); };
+  const cache=useDisplayCache();
+  const cacheKey="personal-budget:"+owner+":"+key;
+  const refresh = () => { cache.clear();setHistoryPage(0); setRevision(n => n + 1); };
 
   useEffect(() => {
     let active = true;
@@ -70,14 +73,14 @@ function PersonalBudget({ owner }: { owner: string }) {
         const { data, error } = await supabase.rpc("personal_budget_overview", {
           start_day, end_day, reference_day: day,
         });
-        if (active) setResult({ key, data: error ? null : data });
+        if (active) {if(error||!data)cache.delete(cacheKey);else cache.set(cacheKey,data);setResult({ key, data: error ? null : data });}
       } catch {
-        if (active) setResult({ key, data: null });
+        if (active) {cache.delete(cacheKey);setResult({ key, data: null });}
       }
     }
     void read();
     return () => { active = false; };
-  }, [key, day, period]);
+  }, [key, day, period, cache, cacheKey]);
 
   const historyKey = JSON.stringify([key, historySearch, filter, historyPage]);
   useEffect(() => {
@@ -164,7 +167,9 @@ function PersonalBudget({ owner }: { owner: string }) {
 
   const data = result?.key === key ? result.data : null;
   const { start_day, end_day } = periodBounds(day, period);
-  const entries = data?.entries.filter(e => e.date_only && e.date_only >= start_day && e.date_only < end_day) ?? [];
+  const cachedSummary=result?.key!==key?cache.get<Summary>(cacheKey):undefined;
+  const dashboardData=data??cachedSummary;
+  const entries = dashboardData?.entries.filter(e => e.date_only && e.date_only >= start_day && e.date_only < end_day) ?? [];
   const page = historyResult?.key === historyKey ? historyResult.entries : undefined;
   const history = page?.slice(0, 25);
   const historyGroups = new Map<string, NonNullable<typeof history>>();
@@ -195,9 +200,10 @@ function PersonalBudget({ owner }: { owner: string }) {
           goals={data?.goals ?? []} owner={owner} onSave={refresh} />
       </div>
       {periodControls}
-      {data ? <BudgetDashboard entries={entries} cards={data.cards} period={period} day={day} summary={data}
-        monthlyEntries={data.entries} monthlyLoading={false} onRetryMonth={refresh}
-        dailyEntries={data.entries} dailyLoading={false} today={data.today} /> : loadStatus}
+      {cachedSummary&&<SnapshotNotice/>}
+      {dashboardData ? <BudgetDashboard entries={entries} cards={dashboardData.cards} period={period} day={day} summary={dashboardData}
+        monthlyEntries={dashboardData.entries} monthlyLoading={false} onRetryMonth={refresh}
+        dailyEntries={dashboardData.entries} dailyLoading={false} today={dashboardData.today} /> : loadStatus}
     </section>
     <section className="panel" hidden={view !== "Metas"}><div className="goal-heading">
         <h2>Mis metas de ahorro</h2>

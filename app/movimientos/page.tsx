@@ -1,7 +1,8 @@
 "use client";
 
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 import {PageLoading} from "../components/RouteLoading";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { nombreRol } from "@/lib/roles";
 import { useAuth } from "@/context/AuthContext";
@@ -56,6 +57,8 @@ export default function MovimientosPage() {
     cargandoSucursales,
   } = useAuth();
 
+  const cache=useDisplayCache();
+  const request=useRef(0);
   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -70,88 +73,46 @@ const [sucursalHistorialId, setSucursalHistorialId] =
   const [filtroTipo, setFiltroTipo] =
     useState<FiltroTipo>("all");
 
-useEffect(() => {
-  if (cargandoSucursales) return;
-
-  async function cargarSucursalesHistorial() {
-    setLoading(true);
-    setError("");
-
-    const { data, error } = await supabase.rpc(
-      "get_my_branches_history"
-    );
-
-    if (error) {
-      console.error(
-        "Error cargando sucursales históricas:",
-        error
-      );
-
-      setError(error.message);
-      setSucursalesHistorial([]);
-      setSucursalHistorialId("");
-      setMovimientos([]);
-      setLoading(false);
-      return;
-    }
-
-    const sucursales =
-      (data as SucursalHistorial[]) ?? [];
-
-    setSucursalesHistorial(sucursales);
-
-    if (sucursales.length === 0) {
-      setSucursalHistorialId("");
-      setMovimientos([]);
-      setLoading(false);
-      return;
-    }
-
-    const sucursalInicial =
-      sucursales.find(
-        (sucursal) =>
-          sucursal.id === sucursalActiva?.id
-      ) ??
-      sucursales.find(
-        (sucursal) => sucursal.is_main
-      ) ??
-      sucursales[0];
-
-    setSucursalHistorialId(sucursalInicial.id);
-
-    await cargarMovimientos(sucursalInicial.id);
+useEffect(()=>{
+  if(cargandoSucursales)return;
+  let live=true;
+  setLoading(true);setError("");setSucursalHistorialId("");setSucursalesHistorial([]);setMovimientos([]);
+  async function authorize(){
+    try{
+      const {data,error}=await supabase.rpc("get_my_branches_history");
+      if(!live)return;
+      if(error)throw error;
+      const branches=(data??[]) as SucursalHistorial[];
+      setSucursalesHistorial(branches);
+      const initial=branches.find(b=>b.id===sucursalActiva?.id)??branches.find(b=>b.is_main)??branches[0];
+      setSucursalHistorialId(initial?.id??"");
+      if(!initial)setLoading(false);
+    }catch(e){if(live){setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar las sucursales.");setLoading(false);}}
   }
-
-  cargarSucursalesHistorial();
-}, [cargandoSucursales]);
-
-async function cargarMovimientos(branchId: string) {
-  setLoading(true);
-  setError("");
-
-  const { data, error } = await supabase.rpc(
-    "get_inventory_movements",
-    {
-      p_branch_id: branchId,
-    }
-  );
-
-  if (error) {
-    console.error("Error al cargar movimientos:", error);
-    setError(error.message);
-    setMovimientos([]);
-    setLoading(false);
-    return;
-  }
-
-  setMovimientos((data as Movimiento[]) ?? []);
-  setLoading(false);
-}
-
+  void authorize();return()=>{live=false;request.current++;};
+},[cargandoSucursales,sucursalActiva?.id,cache]);
+useEffect(()=>{
+  if(cargandoSucursales||!sucursalHistorialId||!sucursalesHistorial.some(b=>b.id===sucursalHistorialId))return;
+  const id=++request.current, key="movements:"+sucursalHistorialId;
+  setLoading(true);setError("");setMovimientos([]);
+  void (async()=>{
+    try{
+      const {data,error}=await supabase.rpc("get_inventory_movements",{p_branch_id:sucursalHistorialId});
+      if(id!==request.current)return;
+      if(error)throw error;
+      const rows=(data??[]) as Movimiento[];
+      cache.set(key,rows);setMovimientos(rows);
+    }catch(e){if(id===request.current){cache.delete(key);setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar los movimientos.");}}
+    finally{if(id===request.current)setLoading(false);}
+  })();
+  return()=>{request.current++;};
+},[cargandoSucursales,sucursalHistorialId,sucursalesHistorial,cache]);
+const cachedMovements=loading&&!error&&!cargandoSucursales&&sucursalHistorialId&&sucursalesHistorial.some(b=>b.id===sucursalHistorialId)?cache.get<Movimiento[]>("movements:"+sucursalHistorialId):undefined;
+const displayMovimientos=cachedMovements??movimientos;
   const movimientosFiltrados = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
 
-    return movimientos.filter((movimiento) => {
+    return displayMovimientos.filter((movimiento) => {
       const coincideTipo =
         filtroTipo === "all" ||
         movimiento.movement_type === filtroTipo;
@@ -177,9 +138,9 @@ const coincideBusqueda =
 
       return coincideTipo && coincideBusqueda;
     });
-  }, [movimientos, busqueda, filtroTipo]);
+  }, [displayMovimientos, busqueda, filtroTipo]);
 
-  const entradas = movimientos.reduce(
+  const entradas = displayMovimientos.reduce(
     (total, movimiento) =>
       movimiento.quantity > 0
         ? total + movimiento.quantity
@@ -187,7 +148,7 @@ const coincideBusqueda =
     0
   );
 
-  const salidas = movimientos.reduce(
+  const salidas = displayMovimientos.reduce(
     (total, movimiento) =>
       movimiento.quantity < 0
         ? total + Math.abs(movimiento.quantity)
@@ -227,7 +188,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
     }).format(new Date(fecha));
   }
 
-  if (loading || cargandoSucursales) return <PageLoading path="/movimientos"/>;
+  if ((loading&&!cachedMovements) || cargandoSucursales) return <PageLoading path="/movimientos"/>;
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12">
@@ -249,6 +210,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
 
         </div>
 
+        {cachedMovements&&<SnapshotNotice/>}
         {/* ERROR */}
 
         {error && (
@@ -267,7 +229,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
             </p>
 
             <p className="mt-2 text-3xl font-bold text-slate-900">
-              {movimientos.length}
+              {displayMovimientos.length}
             </p>
           </div>
 
@@ -299,14 +261,14 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
 
 <select
   value={sucursalHistorialId}
-  onChange={async (e) => {
+  onChange={(e) => {
     const branchId = e.target.value;
 
     setSucursalHistorialId(branchId);
     setBusqueda("");
     setFiltroTipo("all");
 
-    await cargarMovimientos(branchId);
+    setLoading(true);setMovimientos([]);
   }}
   className="rounded-xl border border-slate-300 bg-white px-5 py-4 outline-none focus:border-green-500"
 >
