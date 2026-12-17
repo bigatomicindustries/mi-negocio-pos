@@ -7,6 +7,7 @@ import { moduleForPath } from "@/lib/pos-access";
 import { BusinessTrial } from "./BusinessTrial";
 import Navbar from "./Navbar";
 import AuthGuard from "./AuthGuard";
+import OfflineSyncPanel from "./OfflineSyncPanel";
 import {
   AuthProvider,
   useAuth,
@@ -91,6 +92,7 @@ return (
   <>
     <Navbar />
 
+    <OfflineSyncPanel />
     <BusinessTrial key={perfil?.id}><div className="relative">
       {children}
 

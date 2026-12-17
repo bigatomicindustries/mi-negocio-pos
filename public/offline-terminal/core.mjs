@@ -3,8 +3,10 @@ export const MAX_LEASE_MS=8*60*60*1000;
 export const DB_NAME="mi-negocio-offline-v3";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function cents(value){
-  const n=Number(value), c=Math.round(n*100);
-  if(value===""||value===null||!Number.isSafeInteger(c)||c<0||Math.abs(n*100-c)>0.00001)throw Error("Importe inválido");
+  if(!["string","number"].includes(typeof value)||!/^\d+(?:\.\d{1,2})?$/.test(String(value)))throw Error("Importe inválido");
+  const [whole,fraction=""]=String(value).split(".");
+  const c=Number(whole+fraction.padEnd(2,"0"));
+  if(value===""||value===null||!Number.isSafeInteger(c)||c<0)throw Error("Importe inválido");
   return c;
 }
 export function validateScope(s){
@@ -23,7 +25,8 @@ export function makeSnapshot(scope,products,now=Date.now()){
 export function pending(s){return s.sales.filter(x=>!["synced","refunded"].includes(x.status))}
 export function recordCash(s,items,paid,now=Date.now(),id=globalThis.crypto.randomUUID()){
   validateScope(s.scope);
-  if(s.stopped||s.finished||now<s.preparedAt||now>=s.expiresAt)throw Error("Autorización local vencida. Reconecta.");
+  if(s.deviceV3&&!s.deviceV3.activation)throw Error("Activa primero la caja delegada.");
+  if(s.stopped||s.finished||!Number.isSafeInteger(now)||now<(s.lastCapture??s.preparedAt)||now>=s.expiresAt)throw Error("Autorización local vencida. Reconecta.");
   if(!uuid.test(id)||s.sales.some(x=>x.id===id))throw Error("Identificador repetido");
   if(!Number.isSafeInteger(paid)||paid<0||!Array.isArray(items)||!items.length||items.length>500)throw Error("Venta inválida");
   const next=structuredClone(s);const seen=new Set();let total=0;
@@ -35,6 +38,13 @@ export function recordCash(s,items,paid,now=Date.now(),id=globalThis.crypto.rand
   });
   if(!Number.isSafeInteger(total)||total<=0||paid<total)throw Error("Efectivo insuficiente");
   const sale={id,createdAt:new Date(now).toISOString(),lines,total,paid,status:"queued"};
+  if(s.protocol===2){
+    sale.sequence=s.sales.length+1;
+    sale.catalogVersion=s.scope.lease;
+    sale.discount=0;
+    sale.cash={received:paid,change:paid-total,net:total};
+    next.lastCapture=now;
+  }
   next.sales.push(sale);return {state:next,sale};
 }
 export function saleArgs(s,sale){
@@ -104,7 +114,7 @@ async function readRecord(){
 async function writeRecord(record,expected){
   const db=await openDb();
   try{await new Promise((resolve,reject)=>{
-    const tx=db.transaction("vault","readwrite"),store=tx.objectStore("vault"),r=store.get("terminal");let reason;
+    const tx=db.transaction("vault","readwrite",{durability:"strict"}),store=tx.objectStore("vault"),r=store.get("terminal");let reason;
     r.onsuccess=()=>{if((r.result?.revision??null)!==expected){reason=Error("Otra pestaña modificó la terminal; vuelve a desbloquear");tx.abort();return}store.put(record,"terminal")};
     tx.oncomplete=resolve;tx.onabort=()=>reject(reason||tx.error||Error("No se guardó el registro"));tx.onerror=()=>reject(tx.error);
   })}finally{db.close()}
@@ -171,7 +181,11 @@ export async function reconcileOne(state,id,send,action="sale"){
   const sale=state.sales.find(v=>v.id===id);
   if(!sale||!pending(state).includes(sale))return state;
   const {createdAt,lines,total,paid}=sale;
-  const response=await send(action,state.scope.lease,{id,createdAt,lines,total,paid});
+  const payload={id,createdAt,lines,total,paid};
+  if(state.protocol===2)payload.sequence=sale.sequence;
+  const response=await send(action,state.scope.lease,payload);
+  if(state.protocol===2&&(response?.operation!==id||response.lease!==state.scope.lease||
+    response.sequence!==sale.sequence||response.total!==total))throw Error("Acuse incompatible. Conserva el ticket.");
   if(response?.status==="refunded")return withStatus(state,id,"refunded");
   if(response?.status!=="synced"||!uuid.test(response.serverId))throw Error("Sin confirmación. Reintenta la misma venta.");
   return withStatus(state,id,"synced",{serverId:response.serverId,serverNumber:response.serverNumber});
@@ -186,7 +200,9 @@ export async function readBackup(data,pass){
   validateScope(state.scope);
   if(!uuid.test(state.scope.lease)||!Array.isArray(state.sales))throw Error("Respaldo inválido");
   // Restored records may be reconciled, never used to sell more stock.
-  return {...state,stopped:true};
+  if(state.opening)throw Error("La apertura aún no había sido confirmada.");
+  if(state.protocol===2)manifest(state);
+  return {...state,stopped:true,restored:true};
 }
 
 // Cancellation is an explicit operation, never inferred from an empty/stale queue.
@@ -201,4 +217,119 @@ export async function cancelPendingSale(state,id,send){
   const result=next.sales.find(v=>v.id===id);
   if(!result||!["refunded","synced"].includes(result.status))throw Error("Cancelación sin confirmar. No devuelvas el efectivo.");
   return next;
+}
+
+export function openingIntent(scope,limit){
+  validateScope(scope);
+  if(!uuid.test(scope.lease)||!Number.isInteger(limit)||limit<1||limit>100)throw Error("Reserva inválida");
+  return {version:1,protocol:2,scope,opening:{limit,cash:scope.cashId,protocol:2},
+    preparedAt:0,expiresAt:0,stopped:true,catalog:[],sales:[]};
+}
+
+export async function resumeOpening(intent,send,now=Date.now){
+  if(!intent.opening||intent.restored||intent.sales.length)throw Error("Apertura inválida");
+  const {scope,opening}=intent;
+  const r=await send("open",scope.lease,opening);
+  if(r?.protocol!==2||r.lease!==scope.lease||!Number.isSafeInteger(r.startMs)||
+     r.expiresMs!==r.startMs+MAX_LEASE_MS||now()<r.startMs-30000)
+    throw Error("Verifica la hora y la versión del servidor antes de reintentar.");
+  const state=makeSnapshot(scope,r.catalog,r.startMs);
+  return {...state,protocol:2};
+}
+
+export function manifest(state){
+  const seen=new Set();
+  return state.sales.map((sale,index)=>{
+    if(!uuid.test(sale.id)||seen.has(sale.id)||sale.sequence!==index+1||
+       sale.catalogVersion!==state.scope.lease)throw Error("Secuencia local incompleta. Conserva los respaldos.");
+    seen.add(sale.id);
+    return sale.id;
+  });
+}
+
+export async function closeLease(state,send){
+  if(state.restored||state.opening||!state.stopped||pending(state).length)
+    throw Error("Se requiere la terminal original detenida y conciliada.");
+  const data=state.protocol===2?{manifest:manifest(state)}:{};
+  const result=await send("finish",state.scope.lease,data);
+  if(result?.finished!==true||(state.protocol===2&&result.lease!==state.scope.lease))
+    throw Error("Cierre incierto. Reintenta sin volver a vender.");
+  return {...state,finished:true};
+}
+
+export async function verifyBackup(state,send){
+  if(state.protocol!==2)return;
+  const ids=manifest(state);
+  const result=await send("audit",state.scope.lease);
+  if(result?.lease!==state.scope.lease||!Array.isArray(result.manifest)||
+    result.manifest.some((id,i)=>ids[i]!==id)||
+    state.sales.some((s,i)=>["synced","refunded"].includes(s.status)&&result.manifest[i]!==s.id))
+    throw Error("Copia desactualizada o incompatible. Busca un respaldo más reciente.");
+}
+
+export function suspendCart(state,cart){
+  if(state.stopped||state.finished||state.suspended||!Object.keys(cart).length)
+    throw Error("Revisa el carrito suspendido y la autorización.");
+  // Suspending never reserves additional stock or posts a payment.
+  const items=Object.entries(cart).map(([product_id,quantity])=>({product_id,quantity}));
+  for(const item of items){
+    const p=state.catalog.find(x=>x.id===item.product_id);
+    if(!p||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>p.stock)
+      throw Error("Revisa las existencias antes de suspender.");
+  }
+  return {...state,suspended:{lease:state.scope.lease,items}};
+}
+
+export function recoverCart(state){
+  const saved=state.suspended;
+  if(!saved||saved.lease!==state.scope.lease||state.stopped)
+    throw Error("Carrito suspendido no disponible.");
+  const cart={};
+  let adjusted=false;
+  for(const {product_id,quantity} of saved.items){
+    const available=state.catalog.find(p=>p.id===product_id)?.stock??0;
+    if(quantity>available)adjusted=true;
+    if(available)cart[product_id]=Math.min(quantity,available);
+  }
+  return {cart,adjusted,state:{...state,suspended:null}};
+}
+
+function localV3(state,now){
+  if(!state.deviceV3 || state.opening || state.finished || state.restored || state.stopped ||
+    !Number.isSafeInteger(now) || now<(state.lastCapture??state.preparedAt) || now>=state.expiresAt)
+    throw Error("Autorización de caja local no disponible.");
+  return state.deviceV3;
+}
+export function activateDeviceCash(state,fundCents,now=Date.now()){
+  const v=localV3(state,now);
+  if(v.activation || state.sales.length || state.suspended || fundCents!==v.fundCents)
+    throw Error("El fondo debe coincidir con el autorizado. No vuelvas a abrir la caja.");
+  return {...state,lastCapture:now,deviceV3:{...v,activation:{createdAt:new Date(now).toISOString(),fundCents}}};
+}
+export function deviceCashBalance(state){
+  const v=state.deviceV3;
+  if(!v || !Number.isSafeInteger(v.fundCents))throw Error("Caja delegada inválida.");
+  let amount=v.fundCents;
+  for(const s of state.sales)if(s.status!=="refunded")amount+=s.total;
+  for(const e of v.movements)amount+=(e.payload.movementType==="income"?1:-1)*e.payload.amountCents;
+  if(!Number.isSafeInteger(amount))throw Error("Saldo fuera de rango.");
+  return amount;
+}
+export function captureDeviceMovement(state,type,amount,concept,now=Date.now(),id=crypto.randomUUID()){
+  const v=localV3(state,now);concept=String(concept??"").trim();
+  if(!v.activation || !["income","expense"].includes(type) || !Number.isSafeInteger(amount) || amount<=0 ||
+    amount>=100000000000 || !concept || concept.length>500 || !uuid.test(id) ||
+    v.movements.some(e=>e.payload.id===id) || state.sales.some(s=>s.id===id))
+    throw Error("Movimiento inválido.");
+  if(type==="expense"&&amount>deviceCashBalance(state))throw Error("Fondos locales insuficientes.");
+  const payload={id,sequence:v.movements.length+1,createdAt:new Date(now).toISOString(),
+    salesManifest:manifest(state),movementType:type,amountCents:amount,concept};
+  return {...state,lastCapture:now,deviceV3:{...v,movements:[...v.movements,{payload,status:"queued"}]}};
+}
+export function captureDeviceCount(state,counted,now=Date.now()){
+  const v=localV3(state,now);
+  if(!v.activation || state.suspended || !Number.isSafeInteger(counted) || counted<0 || counted>=100000000000)
+    throw Error("Revisa el efectivo contado y los carritos pendientes.");
+  return {...state,stopped:true,lastCapture:now,cashCount:{counted,createdAt:new Date(now).toISOString(),
+    lease:state.scope.lease,cashId:state.scope.cashId}};
 }
