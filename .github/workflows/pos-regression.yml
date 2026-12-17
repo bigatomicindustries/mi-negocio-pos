@@ -96,6 +96,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217024438_af_05_special_price_rounding.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217024957_af_06_server_sale_drafts.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217025407_af_06_scope_and_handoff_validation.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217030639_af_07_branch_commercial_policy.sql
       - name: Real SQL integration tests (final migrated schema)
         run: |
           psql -X -v ON_ERROR_STOP=1 -f sql/test/checkout_mobile_compatibility.sql
@@ -113,6 +114,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_04_transfer_history.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_05_weight_promotions.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/af_06_server_sale_drafts.sql
+          psql -X -v ON_ERROR_STOP=1 -f sql/test/af_07_branch_prices.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/income_statement.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/aud_002_refund_rounding.sql
           psql -X -v ON_ERROR_STOP=1 -f sql/test/ud_003_return_quote.sql
