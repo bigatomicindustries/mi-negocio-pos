@@ -2,7 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { openingIntent, resumeOpening, closeLease, verifyBackup, hasVault, createVault, unlockVault, saveVault, refreshVault, exclusive, pending, reconcileOne, cancelPendingSale, readBackup } from "../../public/offline-terminal/core.mjs";
+import { openingIntent, resumeOpening, closeLease, verifyBackup, hasVault, createVault, unlockVault, saveVault, refreshVault, exclusive, pending, cancelPendingSale, readBackup } from "../../public/offline-terminal/core.mjs";
+
+import { syncOfflineBatch } from "@/lib/offline-operations.mjs";
 
 const environment=process.env.NEXT_PUBLIC_SUPABASE_URL==="https://jfprzmxwrkbufsbqwvnc.supabase.co" ? "prod" :
   process.env.NEXT_PUBLIC_SUPABASE_URL==="https://pablbrladwjuczhazsms.supabase.co" ? "dev" : null;
@@ -131,7 +133,7 @@ function Terminal({scope}){
    if(r?.abandoned!==true||r.lease!==lease)throw Error("No se pudo confirmar. Conserva la solicitud.");
    await save(h,{...h.state,opening:null,finished:true});
  }
- async function sync(h,refundId){
+ async function sync(h,refundId,automatic=false){
    if(!h||h.state.finished||h.state.opening)throw Error("Desbloquea la terminal activa.");
    if(refundId){
      const next=await cancelPendingSale(h.state,refundId,rpc);
@@ -140,30 +142,10 @@ function Terminal({scope}){
      setMessage("Cancelación confirmada. Verifica que el efectivo no haya sido devuelto antes; conserva el comprobante.");
      return;
    }
-   const errors=[];
-   // A second tab may have appended sales since the previous attempt.
-   // Release the cross-tab lock between batches.
-   for(const sale of pending(h.state).slice(0,10)){
-     let next;
-     const attempts=(sale.attempts||0)+1;
-     const sending={...h.state,sales:h.state.sales.map(x=>x.id===sale.id?{...x,attempts,status:"sending"}:x)};
-     await save(h,sending);
-     try{
-       next=await reconcileOne(h.state,sale.id,rpc);
-       next.lastSync=Date.now();
-       delay.current=3000;
-     }catch(e){
-       delay.current=Math.min(120000,delay.current*2);
-       const review=!!e.code;
-       await save(h,{...h.state,autoSync:review?false:h.state.autoSync,sales:h.state.sales.map(x=>x.id===sale.id?
-         {...x,status:review?"review":"queued",lastError:review?"Requiere revisión":"Respuesta pendiente"}:x)});
-       if(review)setAuto(false);
-       errors.push(review?"Revisa la autorización y el ticket antes de reintentar.":"Sin confirmación. Se conserva el ticket.");
-       break;
-     }
-     await save(h,next);
-   }
-   setMessage(errors.length?"Pendientes: "+errors[0]:pending(h.state).length?"Quedan ventas por conciliar. Continúa o activa el reintento automático.":"Conciliación terminada. Verifica los folios.");
+   const result=await syncOfflineBatch(h,{send:rpc,save:next=>save(h,next),check,automatic});
+   delay.current=result.status==="retry"||result.status==="review"?Math.min(120000,delay.current*2):3000;
+   if(result.status==="review")setAuto(false);
+   setMessage(result.status==="review"?"Revisa la autorización y el ticket antes de reintentar.":result.status==="retry"?"Sin confirmación. Se conserva el ticket.":result.remaining?"Quedan ventas por conciliar. Continúa o activa el reintento automático.":"Conciliación terminada. Verifica los folios.");
  }
  async function finish(h){
    if(!h||pending(h.state).length)throw Error("Concilia los pendientes antes de finalizar.");
@@ -185,7 +167,7 @@ function Terminal({scope}){
    if(!auto||!local||local.finished||local.opening||busy)return;
    const online=()=>void run(async h=>{
      if(!h||h.state.finished||!pending(h.state).length)return;
-     await sync(h);
+     await sync(h,undefined,true);
    });
    window.addEventListener("online",online);
    const timer=setTimeout(online,pending(local).length?delay.current:15000);
