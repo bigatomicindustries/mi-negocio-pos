@@ -91,6 +91,12 @@ function Till({branch,session:h,close}:{branch:string;session:SesionCaja;close:(
   const [loadingSale,setLoadingSale]=useState(false);
   const [ticket,setTicket]=useState<{venta:Venta;items:ItemVenta[]}|null>(null);
   const dialog=useRef<HTMLDialogElement>(null);
+  const backdropPointer=useRef<number|null>(null);
+  const backdropReleased=useRef(false);
+  function outsideDialog(e:React.PointerEvent<HTMLDialogElement>){
+    const r=e.currentTarget.getBoundingClientRect();
+    return e.target===e.currentTarget&&(e.clientX<r.left||e.clientX>=r.right||e.clientY<r.top||e.clientY>=r.bottom);
+  }
   useEffect(()=>{
     const el=dialog.current;
     if(!ticket)el?.showModal();
@@ -124,12 +130,18 @@ function Till({branch,session:h,close}:{branch:string;session:SesionCaja;close:(
 
   const s=details?.summary;
   if(ticket)return <DetalleVenta {...ticket} onCerrar={()=>{setTicket(null);setRetry(n=>n+1);}}/>;
-  return <dialog ref={dialog} aria-label="Detalle de caja" onCancel={close}
-    className="fixed inset-0 m-auto max-h-[90dvh] w-[94vw] max-w-2xl overflow-auto rounded-2xl bg-white p-4 text-slate-900 backdrop:bg-black/50 sm:p-6 [overflow-wrap:anywhere]">
-    <header className="flex items-center justify-between gap-3">
+  return <dialog ref={dialog} aria-label="Detalle de caja" aria-modal="true" onCancel={e=>{e.preventDefault();close();}}
+    onPointerDown={e=>{backdropReleased.current=false;backdropPointer.current=e.isPrimary&&e.button===0&&outsideDialog(e)?e.pointerId:null;}}
+    onPointerUp={e=>{backdropReleased.current=backdropPointer.current===e.pointerId&&outsideDialog(e);backdropPointer.current=null;}}
+    onPointerCancel={()=>{backdropPointer.current=null;backdropReleased.current=false;}}
+    onClick={e=>{const dismiss=backdropReleased.current;backdropReleased.current=false;backdropPointer.current=null;if(dismiss&&e.target===e.currentTarget)close();}}
+    className="fixed inset-0 m-auto max-h-[90dvh] w-[94vw] max-w-2xl overflow-hidden rounded-2xl bg-white p-0 text-slate-900 backdrop:bg-black/50 [overflow-wrap:anywhere]">
+    <div className="flex max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-1.5rem))] min-h-0 flex-col">
+    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
       <h2 className="text-xl font-bold">Detalle de caja</h2>
       <button className="rounded-lg border px-3 py-2" onClick={close}>Cerrar</button>
     </header>
+    <div data-till-detail-scroll="true" className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [scrollbar-width:thin] [scrollbar-gutter:stable] mx-1 px-3 pb-4 sm:mx-2 sm:px-4 sm:pb-6">
     <div className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
       <p><strong>Apertura · {date(h.opened_at)}</strong><br/>{user(h.opened_by_name,h.opened_by_role)}</p>
       <p><strong>{h.closed_at?"Cierre · "+date(h.closed_at):"Caja abierta"}</strong><br/>{h.closed_at&&user(h.closed_by_name,h.closed_by_role)}</p>
@@ -161,6 +173,8 @@ function Till({branch,session:h,close}:{branch:string;session:SesionCaja;close:(
       </button>)}
       <Pages offset={offset} total={s.count} change={setOffset}/>
     </>}
+    </div>
+    </div>
   </dialog>;
 }
 
