@@ -1,4 +1,4 @@
-import {suspendCart,recoverCart,assertCartCurrent,unlockVault,saveVault,refreshVault,exclusive,recordCash,cents,encryptedBackup} from "./core.mjs";
+import {activateDeviceCash,captureDeviceMovement,captureDeviceCount,deviceCashBalance,suspendCart,recoverCart,assertCartCurrent,unlockVault,saveVault,refreshVault,exclusive,recordCash,cents,encryptedBackup} from "./core.mjs";
 const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN"}).format(n/100);
 const labels={refunded:"Cancelada · verificar devolución",queued:"Pendiente",sending:"En envío",committed_needs_ack:"Confirmada por reconocer",synced:"Conciliada",review:"En revisión"};
 const prod=location.hostname==="pos.mybusiness.mx";
@@ -9,7 +9,7 @@ function network(){$("net").textContent=navigator.onLine?"Red disponible":"Sin c
 window.addEventListener("online",network);window.addEventListener("offline",network);network();
 if("serviceWorker" in navigator){navigator.serviceWorker.register("/offline-terminal/sw.js",{scope:"/offline-terminal/",updateViaCache:"none"}).then(()=>navigator.serviceWorker.ready).then(async()=>{
  const sales=location.pathname.startsWith("/ventas");
- const cache=await caches.open(sales?"mi-negocio-ventas-v6":"mi-negocio-offline-terminal-v6");
+ const cache=await caches.open(sales?"mi-negocio-ventas-v7":"mi-negocio-offline-terminal-v7");
  for(const asset of ["index.html","terminal.mjs","core.mjs","manifest.webmanifest","icon.svg"]){
    if(!await cache.match(new URL(asset,document.baseURI)))throw Error("Caché incompleta");
  }
@@ -36,13 +36,13 @@ function change(){if(!handle)return;
 const empty=Object.keys(cart).length===0;
 $("pause").disabled=busy||empty||!!handle.state.suspended||handle.state.stopped;
 $("resume").disabled=busy||!empty||!handle.state.suspended||handle.state.stopped;
-let paid=-1;try{paid=cents($("paid").value)}catch{}const t=total(),valid=!handle.state.stopped&&Date.now()>=handle.state.preparedAt&&Date.now()<handle.state.expiresAt;$("total").textContent=money(t);$("change").textContent=paid>=t&&t>0?"Cambio: "+money(paid-t):"Ingresa efectivo suficiente";$("charge").disabled=busy||!cacheReady||!valid||t<=0||paid<t}
-function render(){if(!handle)return;const s=handle.state,term=$("search").value.toLowerCase().trim();$("scope").textContent=(s.stopped?"Ventas detenidas · ":Date.now()>=s.expiresAt?"Autorización vencida · ":"")+s.scope.businessName+" · "+s.scope.branchName+" · "+s.scope.cashierName+" · vence "+new Date(s.expiresAt).toLocaleString("es-MX");$("products").replaceChildren();$("cart").replaceChildren();$("sales").replaceChildren();for(const p of s.catalog.filter(p=>p.name.toLowerCase().includes(term)||p.barcode.includes(term)).slice(0,100)){const row=el("div","");row.className="row";row.append(el("span",p.name+" · "+money(p.price)+" · "+p.stock+" disp."),btn("Agregar",()=>{cart[p.id]=(cart[p.id]||0)+1;render()},busy||(cart[p.id]||0)>=p.stock));$("products").append(row)}for(const p of s.catalog){const q=cart[p.id]||0;if(!q)continue;const row=el("div","");row.className="row";row.append(el("span",q+" × "+p.name+" · "+money(q*p.price)),btn("−",()=>{if(--cart[p.id]<=0)delete cart[p.id];render()},busy));$("cart").append(row)}for(const sale of [...s.sales].reverse()){const row=el("div","");row.className="row";row.append(el("span",money(sale.total)+" · "+(labels[sale.status]||sale.status)+" · "+sale.id),btn("Ticket",()=>printSale(sale)));$("sales").append(row)}if(!s.sales.length)$("sales").append(el("p","No hay ventas locales."));change()}
+let paid=-1;try{paid=cents($("paid").value)}catch{}const t=total(),valid=(!handle.state.deviceV3||!!handle.state.deviceV3.activation)&&!handle.state.stopped&&Date.now()>=handle.state.preparedAt&&Date.now()<handle.state.expiresAt;$("total").textContent=money(t);$("change").textContent=paid>=t&&t>0?"Cambio: "+money(paid-t):"Ingresa efectivo suficiente";$("charge").disabled=busy||!cacheReady||!valid||t<=0||paid<t}
+function render(){if(!handle)return;const s=handle.state;const v=s.deviceV3; $("cashV3").hidden=!v;if(v){$("cashV3Info").textContent="Fondo "+money(v.fundCents)+" · Saldo local estimado "+money(deviceCashBalance(s))+" (no incluye otros canales)";$("activateV3").hidden=!!v.activation||s.stopped;$("movesV3").hidden=!v.activation||s.stopped||s.restored;$("activateV3").disabled=busy;$("saveMove").disabled=busy;$("saveCount").disabled=busy;}const term=$("search").value.toLowerCase().trim();$("scope").textContent=(s.stopped?"Ventas detenidas · ":Date.now()>=s.expiresAt?"Autorización vencida · ":"")+s.scope.businessName+" · "+s.scope.branchName+" · "+s.scope.cashierName+" · vence "+new Date(s.expiresAt).toLocaleString("es-MX");$("products").replaceChildren();$("cart").replaceChildren();$("sales").replaceChildren();for(const p of s.catalog.filter(p=>p.name.toLowerCase().includes(term)||p.barcode.includes(term)).slice(0,100)){const row=el("div","");row.className="row";row.append(el("span",p.name+" · "+money(p.price)+" · "+p.stock+" disp."),btn("Agregar",()=>{cart[p.id]=(cart[p.id]||0)+1;render()},busy||(cart[p.id]||0)>=p.stock));$("products").append(row)}for(const p of s.catalog){const q=cart[p.id]||0;if(!q)continue;const row=el("div","");row.className="row";row.append(el("span",q+" × "+p.name+" · "+money(q*p.price)),btn("−",()=>{if(--cart[p.id]<=0)delete cart[p.id];render()},busy));$("cart").append(row)}for(const sale of [...s.sales].reverse()){const row=el("div","");row.className="row";row.append(el("span",money(sale.total)+" · "+(labels[sale.status]||sale.status)+" · "+sale.id),btn("Ticket",()=>printSale(sale)));$("sales").append(row)}if(!s.sales.length)$("sales").append(el("p","No hay ventas locales."));change()}
 function printSale(s){$("receipt").textContent=[prod?handle.state.scope.businessName+" · "+handle.state.scope.branchName+" · Ticket offline":"MI NEGOCIO DEV — SIN VALIDEZ COMERCIAL","LOCAL "+s.id,"TERMINAL "+handle.state.scope.lease,"CAJERO "+handle.state.scope.cashierName,"EFECTIVO · NO ES CFDI","DESCUENTO "+money(s.discount??0),new Date(s.createdAt).toLocaleString("es-MX"),...s.lines.map(l=>l.quantity+" x "+l.name+" "+money(l.quantity*l.unitPrice)),"TOTAL "+money(s.total),"RECIBIDO "+money(s.paid),"CAMBIO "+money(s.paid-s.total),"ESTADO "+(labels[s.status]||s.status),s.serverNumber?"FOLIO "+s.serverNumber:""].join("\n");window.print();$("receipt").textContent=""}
 $("search").oninput=render;$("paid").oninput=change;
 $("charge").onclick=async()=>{if(busy||!handle||!cacheReady)return;busy=true;change();try{await exclusive(async()=>{await refreshCart();
 const scope=handle.state.scope;
-if(localStorage.getItem("pos:web-sale:v1:"+scope.businessId+":"+scope.userId+":"+scope.branchId))throw Error("Hay un cobro web pendiente.");
+if(localStorage.getItem("pos:web-sale:v1:"+scope.businessId+":"+scope.userId+":"+scope.branchId)||localStorage.getItem("pos:checkout:v1:"+scope.businessId+":"+scope.userId+":"+scope.branchId))throw Error("Hay un cobro web pendiente.");
 const {state,sale}=recordCash(handle.state,Object.entries(cart).map(([product_id,quantity])=>({product_id,quantity})),cents($("paid").value));await saveVault(handle,state);cart={};$("paid").value="";message("Venta guardada en este dispositivo. Cambio: "+money(sale.paid-sale.total)+". Pendiente de conciliación en el POS.")})}catch(e){message(e.message)}finally{busy=false;render();activity()}};
 $("backup").onclick=async()=>{try{const data=await encryptedBackup(),url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="mi-negocio-offline-"+Date.now()+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){message(e.message)}};
 window.addEventListener("focus",async()=>{if(handle&&!busy){try{await exclusive(async()=>{if(handle)await refreshCart()});render()}catch(e){lock();message(e.message)}}});
@@ -97,3 +97,17 @@ $("search").addEventListener("keydown",event=>{
   event.target.value="";
   render();
 });
+
+async function mutateCashV3(fn){
+ if(!handle||busy||!cacheReady)return;
+ busy=true;try{await exclusive(async()=>{
+   const h=handle;await refreshVault(h);
+   if(!h.state.deviceV3)throw Error("Caja no delegada.");
+   const sc=h.state.scope,suffix=[sc.businessId,sc.userId,sc.branchId].join(":");
+   if(localStorage.getItem("pos:web-sale:v1:"+suffix)||localStorage.getItem("pos:checkout:v1:"+suffix))throw Error("Resuelve primero el cobro web pendiente.");
+   await saveVault(h,fn(h.state));message("Operación local guardada.");
+ });}catch(e){message(e.message)}finally{busy=false;render();activity()}
+}
+$("activateV3").onclick=()=>{if(handle?.state.deviceV3&&confirm("¿Confirmas el fondo físico de "+money(handle.state.deviceV3.fundCents)+"?"))void mutateCashV3(s=>activateDeviceCash(s,s.deviceV3.fundCents));};
+$("saveMove").onclick=()=>void mutateCashV3(s=>captureDeviceMovement(s,$("moveType").value,cents($("moveAmount").value),$("moveConcept").value));
+$("saveCount").onclick=()=>{if(Object.keys(cart).length)return message("Vacía o cobra el carrito antes de cerrar.");if(confirm("Detener captura local. El cierre central requiere conciliación."))void mutateCashV3(s=>captureDeviceCount(s,cents($("countV3").value)));};

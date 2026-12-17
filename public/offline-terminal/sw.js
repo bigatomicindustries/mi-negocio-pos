@@ -1,7 +1,7 @@
 const root=new URL("/offline-terminal/",self.location.href);
 const sales=self.location.href.endsWith("/ventas-sw.js");
 const prefix=sales?"mi-negocio-ventas-":"mi-negocio-offline-terminal-";
-const CACHE=prefix+"v6";
+const CACHE=prefix+"v7";
 const assets=["index.html","terminal.mjs","core.mjs","manifest.webmanifest","icon.svg"].map(x=>new URL(x,root).href);
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   const cache=await caches.open(CACHE);

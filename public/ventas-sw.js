@@ -1,2 +1,2 @@
-// Change this version alongside the terminal cache (v6).
+// Change this version alongside the terminal cache (v7).
 importScripts("/offline-terminal/sw.js");

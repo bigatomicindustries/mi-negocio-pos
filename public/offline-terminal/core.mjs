@@ -25,6 +25,7 @@ export function makeSnapshot(scope,products,now=Date.now()){
 export function pending(s){return s.sales.filter(x=>!["synced","refunded"].includes(x.status))}
 export function recordCash(s,items,paid,now=Date.now(),id=globalThis.crypto.randomUUID()){
   validateScope(s.scope);
+  if(s.deviceV3&&!s.deviceV3.activation)throw Error("Activa primero la caja delegada.");
   if(s.stopped||s.finished||!Number.isSafeInteger(now)||now<(s.lastCapture??s.preparedAt)||now>=s.expiresAt)throw Error("Autorización local vencida. Reconecta.");
   if(!uuid.test(id)||s.sales.some(x=>x.id===id))throw Error("Identificador repetido");
   if(!Number.isSafeInteger(paid)||paid<0||!Array.isArray(items)||!items.length||items.length>500)throw Error("Venta inválida");
@@ -291,4 +292,44 @@ export function recoverCart(state){
     if(available)cart[product_id]=Math.min(quantity,available);
   }
   return {cart,adjusted,state:{...state,suspended:null}};
+}
+
+function localV3(state,now){
+  if(!state.deviceV3 || state.opening || state.finished || state.restored || state.stopped ||
+    !Number.isSafeInteger(now) || now<(state.lastCapture??state.preparedAt) || now>=state.expiresAt)
+    throw Error("Autorización de caja local no disponible.");
+  return state.deviceV3;
+}
+export function activateDeviceCash(state,fundCents,now=Date.now()){
+  const v=localV3(state,now);
+  if(v.activation || state.sales.length || state.suspended || fundCents!==v.fundCents)
+    throw Error("El fondo debe coincidir con el autorizado. No vuelvas a abrir la caja.");
+  return {...state,lastCapture:now,deviceV3:{...v,activation:{createdAt:new Date(now).toISOString(),fundCents}}};
+}
+export function deviceCashBalance(state){
+  const v=state.deviceV3;
+  if(!v || !Number.isSafeInteger(v.fundCents))throw Error("Caja delegada inválida.");
+  let amount=v.fundCents;
+  for(const s of state.sales)if(s.status!=="refunded")amount+=s.total;
+  for(const e of v.movements)amount+=(e.payload.movementType==="income"?1:-1)*e.payload.amountCents;
+  if(!Number.isSafeInteger(amount))throw Error("Saldo fuera de rango.");
+  return amount;
+}
+export function captureDeviceMovement(state,type,amount,concept,now=Date.now(),id=crypto.randomUUID()){
+  const v=localV3(state,now);concept=String(concept??"").trim();
+  if(!v.activation || !["income","expense"].includes(type) || !Number.isSafeInteger(amount) || amount<=0 ||
+    amount>=100000000000 || !concept || concept.length>500 || !uuid.test(id) ||
+    v.movements.some(e=>e.payload.id===id) || state.sales.some(s=>s.id===id))
+    throw Error("Movimiento inválido.");
+  if(type==="expense"&&amount>deviceCashBalance(state))throw Error("Fondos locales insuficientes.");
+  const payload={id,sequence:v.movements.length+1,createdAt:new Date(now).toISOString(),
+    salesManifest:manifest(state),movementType:type,amountCents:amount,concept};
+  return {...state,lastCapture:now,deviceV3:{...v,movements:[...v.movements,{payload,status:"queued"}]}};
+}
+export function captureDeviceCount(state,counted,now=Date.now()){
+  const v=localV3(state,now);
+  if(!v.activation || state.suspended || !Number.isSafeInteger(counted) || counted<0 || counted>=100000000000)
+    throw Error("Revisa el efectivo contado y los carritos pendientes.");
+  return {...state,stopped:true,lastCapture:now,cashCount:{counted,createdAt:new Date(now).toISOString(),
+    lease:state.scope.lease,cashId:state.scope.cashId}};
 }

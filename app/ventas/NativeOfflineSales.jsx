@@ -5,7 +5,7 @@ import { runProtectedOperation } from "@/lib/pos-operation-lock";
 import { readSaleDrafts, saleDraftKey } from "@/lib/saleDrafts";
 import { checkoutIntentKey } from "@/lib/pendingCheckoutIntent";
 import { assertOfflineIdentity, quoteReservedCash } from "@/lib/offline-operations.mjs";
-import { assertCartCurrent, cents, exclusive, hasVault, recordCash, refreshVault, saveVault, unlockVault, suspendCart, recoverCart } from "../../public/offline-terminal/core.mjs";
+import { activateDeviceCash, assertCartCurrent, cents, exclusive, hasVault, recordCash, refreshVault, saveVault, unlockVault, suspendCart, recoverCart } from "../../public/offline-terminal/core.mjs";
 import { addToCart, incrementCart, decrementCart } from "./sales-cart-rules";
 import ProductCatalog from "./ProductCatalog";
 import { defaultReceiptSettings, imprimirTicketPrueba } from "@/lib/imprimirTicket";
@@ -109,7 +109,7 @@ function Workspace({identity,branch,onClose}) {
   }
   const catalog=state?.catalog.map(product)||[];
   const filtered=catalog.filter(p=>p.name.toLowerCase().includes(search.trim().toLowerCase())||p.barcode?.includes(search.trim()));
-  const add=p=>{if(!busy&&!state?.stopped)setCart(c=>addToCart(c,p));};
+  const add=p=>{if(!busy&&!state?.stopped&&(!state?.deviceV3||state.deviceV3.activation))setCart(c=>addToCart(c,p));};
   const scan=code=>{setCameraOpen(false);const matches=catalog.filter(p=>p.barcode===code);if(matches.length!==1){setScanStatus("Código no encontrado o repetido.");return;}add(matches[0]);setScanStatus("Producto leído.");};
   return <section className="space-y-3 p-3">
     <header className="flex flex-wrap justify-between gap-2"><h2 className="font-bold">Venta local · Efectivo</h2><button disabled={busy} onClick={()=>{if(!cart.length||confirm("Salir y descartar este carrito sin cobrar?"))onClose();}} className="rounded border px-3 py-1">Volver al POS</button></header>
@@ -119,6 +119,7 @@ function Workspace({identity,branch,onClose}) {
       <button disabled={busy||pass.length<12} className="ml-2 rounded border px-3 py-2">Desbloquear</button>
       <p><a className="underline" href="/contingencia">Preparar terminal</a> · <a className="underline" href="/offline-terminal/index.html">Terminal de emergencia</a></p>
     </form>:<>
+      {state.deviceV3&&!state.deviceV3.activation&&<button disabled={busy} className="border rounded p-2" onClick={()=>{if(confirm("¿Confirmas el fondo físico autorizado de "+format(state.deviceV3.fundCents/100)+"?"))void run(async h=>save(h,activateDeviceCash(h.state,h.state.deviceV3.fundCents)));}}>Activar caja local</button>}
       <p>{state.scope.cashierName} · {branch.name} · Vence {new Date(state.expiresAt).toLocaleString("es-MX")} {state.stopped?"· Captura detenida":""}</p>
       <div className="grid gap-4 lg:grid-cols-2">
         <ProductCatalog sucursalActiva={branch} cameraOpen={cameraOpen} setCameraOpen={setCameraOpen} scanStatus={scanStatus} setScanStatus={setScanStatus} cart={cart} loading={false} error="" catalogWarning="" catalogPage={page} catalogHasMore={(page+1)*30<filtered.length} previousCatalogPage={()=>setPage(p=>Math.max(0,p-1))} nextCatalogPage={()=>setPage(p=>p+1)} retryCatalog={()=>{}} search={search} setSearch={v=>{setSearch(v);setPage(0);}} productosFiltrados={filtered.slice(page*30,(page+1)*30)} procesarEscaneo={scan} agregarProducto={add} formatoDinero={format}/>

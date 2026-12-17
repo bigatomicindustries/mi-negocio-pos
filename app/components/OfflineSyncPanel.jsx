@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { supabase } from "@/lib/supabase";
-import { cents, exclusive, hasVault, pending, refreshVault, saveVault, unlockVault } from "../../public/offline-terminal/core.mjs";
-import { assertOfflineIdentity, declareLocalCashCount, localCashSummary, syncOfflineBatch } from "@/lib/offline-operations.mjs";
+import { activateDeviceCash, captureDeviceMovement, captureDeviceCount, deviceCashBalance, cents, exclusive, hasVault, pending, refreshVault, saveVault, unlockVault } from "../../public/offline-terminal/core.mjs";
+import { assertOfflineIdentity, declareLocalCashCount, localCashSummary, syncOfflineBatch, devicePending, syncDeviceBatch, auditDeviceCash, closeDeviceCash } from "@/lib/offline-operations.mjs";
 
 const environment = process.env.NEXT_PUBLIC_SUPABASE_URL === "https://pablbrladwjuczhazsms.supabase.co" ? "dev" :
   process.env.NEXT_PUBLIC_SUPABASE_URL === "https://jfprzmxwrkbufsbqwvnc.supabase.co" ? "prod" : null;
@@ -26,6 +26,7 @@ function SyncPanel({identity}) {
   const [exists,setExists] = useState(false), [state,setState] = useState(null);
   const [busy,setBusy] = useState(false), [pass,setPass] = useState(""), [message,setMessage] = useState("");
   const [automatic,setAutomatic] = useState(false), [counted,setCounted] = useState("");
+  const [movementType,setMovementType]=useState("income"),[movementAmount,setMovementAmount]=useState(""),[concept,setConcept]=useState("");
   function check(s) {
     if (!alive.current) throw Error("La sesión cambió.");
     assertOfflineIdentity(s,identity);
@@ -81,7 +82,8 @@ function SyncPanel({identity}) {
   async function sync(h, auto=false) {
     if(!h)throw Error("Desbloquea la terminal.");
     if(auto && !automatic)return;
-    if(!pending(h.state).length || h.state.opening || h.state.finished)return;
+    if(!devicePending(h.state) || h.state.opening || h.state.finished)return;
+    if(auto&&h.state.deviceV3?.review){setAutomatic(false);return;}
     // A successful authenticated backend request, not navigator.onLine,
     // is the only evidence that the server can be reached.
     const {data,error}=await supabase.auth.getUser();
@@ -91,7 +93,7 @@ function SyncPanel({identity}) {
       setMessage("No se pudo verificar la sesión; se conservan los tickets.");
       return;
     }
-    const result=await syncOfflineBatch(h,{
+    const result=h.state.deviceV3?await syncDeviceBatch(h,{check,automatic:auto,save:next=>save(h,next),send:args=>deviceRpc(h,args)}):await syncOfflineBatch(h,{
       check,automatic:auto,save:next=>save(h,next),
       send:async(action,lease,payload)=>{
         check(h.state);
@@ -107,6 +109,27 @@ function SyncPanel({identity}) {
       result.status==="retry"?"Respuesta pendiente; se conserva el UUID.":
       result.remaining?"Quedan "+result.remaining+" operaciones por conciliar.":"Conciliación terminada.");
   }
+  async function deviceRpc(h,args){
+    check(h.state);
+    const {data,error}=await supabase.auth.getUser();check(h.state);
+    if(error||data?.user?.id!==identity.userId)throw Error("Sesión remota no disponible.");
+    const r=await supabase.rpc("offline_device_submit",args);
+    if(r.error)throw Object.assign(Error(r.error.message),{code:r.error.code});
+    return r.data;
+  }
+  async function finishDevice(h){
+    if(!h?.state.deviceV3)throw Error("Desbloquea la caja firmada.");
+    const v=h.state.deviceV3;
+    let expected;
+    if(!v.closeIntent){
+      const audit=await auditDeviceCash(h,args=>deviceRpc(h,args));
+      if(audit?.lease!==h.state.scope.lease||audit.device!==v.device||!Number.isSafeInteger(audit.expectedCents))throw Error("Arqueo central incompatible.");
+      expected=audit.expectedCents;
+      if(!confirm("Saldo central "+money(expected)+". Contado "+money(h.state.cashCount.counted)+". Confirma que revisaste todos los cobros de esta caja compartida."))return;
+    }
+    await closeDeviceCash(h,{send:args=>deviceRpc(h,args),save:next=>save(h,next),check,expectedCents:expected});
+    setAutomatic(false);setMessage("Caja central cerrada y reserva liberada.");
+  }
   useEffect(()=>{
     if(!automatic || !state || state.finished || state.opening || busy)return;
     const retry=()=>void run(h=>sync(h,true));
@@ -119,7 +142,7 @@ function SyncPanel({identity}) {
   const summary=state?localCashSummary(state):null;
   return <aside className="mx-3 my-2 rounded-xl border p-3 text-sm" aria-label="Sincronización offline">
     <details>
-      <summary className="cursor-pointer font-semibold">Terminal offline {summary ? "· "+summary.count+" pendientes" : "· desbloquear"}</summary>
+      <summary className="cursor-pointer font-semibold">Terminal offline {summary ? "· "+devicePending(state)+" pendientes" : "· desbloquear"}</summary>
       {!state ? <form className="mt-2 flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void run(unlock);}}>
         <label>Frase local <input type="password" autoComplete="off" value={pass} onChange={e=>setPass(e.target.value)} className="rounded border p-1"/></label>
         <button disabled={busy||pass.length<12} className="rounded border px-2">Desbloquear</button>
@@ -128,13 +151,21 @@ function SyncPanel({identity}) {
         {summary.canceled>0&&<p>Tickets cancelados: {money(summary.canceled)}. Verifica la devolución física.</p>}
         {state.cashCount&&<p>Arqueo declarado: {money(state.cashCount.counted)}. No equivale a un cierre de caja confirmado.</p>}
         {!state.finished&&!state.opening&&<>
-          <button disabled={busy||!summary.count} onClick={()=>void run(h=>sync(h))} className="rounded border px-2 py-1">Conciliar pendientes</button>
+          <button disabled={busy||!devicePending(state)} onClick={()=>void run(h=>sync(h))} className="rounded border px-2 py-1">Conciliar pendientes</button>
           <label className="ml-2"><input type="checkbox" checked={automatic} disabled={busy} onChange={e=>{setAutomatic(e.target.checked);activity();}}/> Reintentar en el POS abierto</label>
-          {state.protocol===2&&!state.stopped&&!state.restored&&!state.suspended&&<form className="space-y-1" onSubmit={e=>{
+          {state.deviceV3&&!state.opening&&!state.finished&&<div className="space-y-2 rounded border p-2">
+          <p>Fondo autorizado: {money(state.deviceV3.fundCents)} · Saldo local estimado: {money(deviceCashBalance(state))}. No incluye otros canales.</p>
+          {!state.deviceV3.activation&&!state.stopped&&<button disabled={busy} className="border rounded px-2" onClick={()=>{if(confirm("¿Confirmas que el fondo físico es "+money(state.deviceV3.fundCents)+"?"))void run(async h=>save(h,activateDeviceCash(h.state,h.state.deviceV3.fundCents)));}}>Activar apertura local</button>}
+          {state.deviceV3.activation&&!state.stopped&&!state.restored&&<form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void run(async h=>{await save(h,captureDeviceMovement(h.state,movementType,cents(movementAmount),concept));setMovementAmount("");setConcept("");});}}>
+            <select aria-label="Tipo de movimiento" value={movementType} onChange={e=>setMovementType(e.target.value)}><option value="income">Entrada</option><option value="expense">Retiro</option></select><input aria-label="Importe MXN" inputMode="decimal" value={movementAmount} onChange={e=>setMovementAmount(e.target.value)} className="border rounded"/><input aria-label="Concepto" value={concept} onChange={e=>setConcept(e.target.value)} className="border rounded"/><button disabled={busy} className="border rounded px-2">Guardar movimiento</button>
+          </form>}
+          {state.cashCount&&!state.finished&&<button disabled={busy||devicePending(state)>0||state.restored} className="border rounded px-2" onClick={()=>void run(finishDevice)}>Confirmar cierre central / reintentar</button>}
+        </div>}
+          {state.protocol===2&&(!state.deviceV3||state.deviceV3.activation)&&!state.stopped&&!state.restored&&!state.suspended&&<form className="space-y-1" onSubmit={e=>{
             e.preventDefault();
             if(confirm("Detener ventas de esta terminal y guardar un arqueo declarado. La caja central seguirá abierta hasta conciliar y finalizar."))void run(async h=>{
               if(!h)throw Error("Desbloquea la terminal.");
-              await save(h,declareLocalCashCount(h.state,cents(counted)));setCounted("");setMessage("Arqueo guardado. Finaliza desde Contingencia después de conciliar.");
+              await save(h,h.state.deviceV3?captureDeviceCount(h.state,cents(counted)):declareLocalCashCount(h.state,cents(counted)));setCounted("");setMessage("Arqueo guardado. Concilia y confirma el cierre correspondiente.");
             });
           }}>
             <label>Efectivo físico contado (MXN) <input type="text" inputMode="decimal" value={counted} onChange={e=>setCounted(e.target.value)} className="rounded border p-1"/></label>
