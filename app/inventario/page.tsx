@@ -21,7 +21,7 @@ const {
   puedeAdministrar,
   negocio, perfil,
   sucursalActiva,
-  cargandoSucursales,
+  cargando, cargandoSucursales,
 } = useAuth();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -90,7 +90,7 @@ const [nuevoProducto, setNuevoProducto] = useState({
 });
 
 useEffect(() => {
-  if (cargandoSucursales) return;
+  if (cargando || cargandoSucursales) return;
 
   if (!sucursalActiva) {
     setProductos([]);
@@ -100,7 +100,7 @@ useEffect(() => {
 
   cargarProductos();
 }, [
-  cargandoSucursales,
+  cargando, cargandoSucursales,
   sucursalActiva?.id, scope, puedeAdministrar,
 ]);
 
@@ -558,8 +558,9 @@ async function confirmarMovimiento(op:PendingManual){
     }).format(valor);
   }
 
-  if (loading || cargandoSucursales) return (
-    <main className="mx-auto w-full max-w-7xl space-y-4 p-6">
+  if (cargando || cargandoSucursales || loading) return (
+    <main aria-busy="true" className="mx-auto w-full max-w-7xl space-y-4 p-6">
+      <PageHeader title="Inventario" description="Productos y existencias"/>
       <Skeleton label="Cargando inventario" layout="metrics" count={puedeAdministrar ? 4 : 3}/>
       <Skeleton label="Cargando productos" count={6}/>
     </main>
