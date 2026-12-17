@@ -4,13 +4,13 @@ import { CATALOG_PAGE_SIZE, catalogSearchFilter, barcodeCandidates, type Catalog
 
 function inventoryQuery(branchId: string) {
   return supabase.from("branch_inventory")
-    .select("stock,minimum_stock,product:products!inner(id,name,barcode,sale_price,sale_unit)")
+    .select("stock,minimum_stock,sale_price_override,product:products!inner(id,name,barcode,sale_price,sale_unit)")
     .eq("branch_id", branchId);
 }
 
 function asProduct(row: unknown): Product {
-  const item = row as {stock: number|string; minimum_stock: number|string; product: Omit<Product, "stock" | "minimum_stock">};
-  return { ...item.product, sale_price: Number(item.product.sale_price), stock: Number(item.stock), minimum_stock: Number(item.minimum_stock) };
+  const item = row as {stock: number|string; minimum_stock: number|string; sale_price_override?:number|string|null; product: Omit<Product, "stock" | "minimum_stock">};
+  return { ...item.product, sale_price: Number(item.sale_price_override??item.product.sale_price), stock: Number(item.stock), minimum_stock: Number(item.minimum_stock) };
 }
 
 // Server-side filtering on the joined product; the inner join excludes nonmatches.
