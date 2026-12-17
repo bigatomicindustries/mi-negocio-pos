@@ -608,6 +608,28 @@ try {
   af05Fixture=true;fixtureTier="business-v1";
   const af05Page=await context.newPage({viewport:{width:1280,height:900}});
   await af05Page.goto(base+"/promociones");
+  const promoToolbar=af05Page.locator("[data-promotions-toolbar]");
+  const promoSearch=promoToolbar.getByRole("textbox",{name:"Buscar promociones"});
+  const promoFilter=promoToolbar.getByRole("combobox",{name:"Filtrar estado"});
+  const promoCreate=promoToolbar.getByRole("button",{name:"+ Nueva promoción",exact:true});
+  const promoInfo=af05Page.getByText(/^Las promociones se aplican automáticamente en el POS web/);
+  await promoCreate.waitFor();
+  const listSection=promoToolbar.locator("..");
+  for(const width of [1440,390]){
+    await af05Page.setViewportSize({width,height:900});
+    const [searchBox,filterBox,createBox,sectionBox,infoBox]=await Promise.all([promoSearch.boundingBox(),promoFilter.boundingBox(),promoCreate.boundingBox(),listSection.boundingBox(),promoInfo.boundingBox()]);
+    assert.ok(infoBox.y>=sectionBox.y+sectionBox.height-1,"Promotion guidance is below the list");
+    if(width===1440){
+      assert.ok(Math.abs(searchBox.y+searchBox.height/2-createBox.y-createBox.height/2)<2,"Search and action share a row");
+      assert.ok(Math.abs(filterBox.y+filterBox.height/2-createBox.y-createBox.height/2)<2,"Filter and action share a row");
+      assert.ok(createBox.x>=filterBox.x+filterBox.width,"Action is right of filters");
+    }else{
+      assert.ok(createBox.y>=filterBox.y+filterBox.height-1,"Mobile action wraps below filters");
+      assert.ok([searchBox,filterBox,createBox].every(b=>b.x>=sectionBox.x&&b.x+b.width<=sectionBox.x+sectionBox.width+1),"Mobile controls fit");
+    }
+  }
+  await af05Page.setViewportSize({width:1280,height:900});
+  console.log("PASS: promotions toolbar alignment and guidance below list on desktop and mobile");
   await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).click();
   const af05Dialog=af05Page.getByRole("dialog",{name:"Nueva promoción"});
   await af05Dialog.getByRole("textbox",{name:"Nombre",exact:true}).fill("QA descuento kg");
