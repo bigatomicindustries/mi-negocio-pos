@@ -74,6 +74,18 @@ try {
   const manualCashId="10000000-0000-4000-8000-000000000077";
   const productWrites = [];let af05Fixture=false;const af05Promos=[];
   const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
+  // AF-06: shared mock database, not browser storage.
+  const draftBooks=new Map(),draftRetired=new Set();
+  const emptyDraftBook=()=>({version:1,active:null,waiting:[]});
+  const scopeFor=br=>[business,actor,br].join(":");
+  const serverDraft=scope=>draftBooks.get(scope)??{book:emptyDraftBook(),revision:0,updated_at:null};
+  const sameDraftBook=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const entries=b=>[...(b.active?[b.active]:[]),...b.waiting];
+  const retireDraft=q=>{
+    const scope=scopeFor(q.p_branch_id),r=serverDraft(scope),id=q.p_client_operation_id;
+    if(r.book.active?.id===id){draftRetired.add(id);draftBooks.set(scope,{...r,book:{...r.book,active:null},revision:r.revision+1});}
+  };
+  const draftSync=async page=>{await page.getByText("Sincronizando borradores con el servidor…",{exact:true}).waitFor({state:"hidden"});};
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
     const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,PATCH,PUT,DELETE,OPTIONS","content-type":"application/json"};
@@ -82,6 +94,16 @@ try {
     if(path==="/auth/v1/user"){if(req.method()==="PUT"){const q=req.postDataJSON();assert.equal(q.current_password,"QA-current-password");assert.equal(q.password,"QA-new-password");assert.equal(q.email,undefined);passwordUpdated=true;}return send(user);}
     if(path==="/auth/v1/logout"){assert.equal(url.searchParams.get("scope"),"others");otherSessionsClosed=true;return route.fulfill({status:204,headers});}
     if(path==="/rest/v1/rpc/record_my_account_access")return send(null);
+    if(path==="/rest/v1/rpc/get_sale_draft_book"){const q=req.postDataJSON();assert.equal(q.p_scope,scopeFor(q.p_branch));return send(serverDraft(q.p_scope));}
+    if(path==="/rest/v1/rpc/save_sale_draft_book"){
+      const q=req.postDataJSON();assert.equal(q.p_scope,scopeFor(q.p_branch));const r=serverDraft(q.p_scope);let book=q.p_book;
+      if(q.p_import){book=structuredClone(r.book);for(const d of entries(q.p_book)){if(draftRetired.has(d.id)||entries(book).some(x=>x.id===d.id))continue;if(!book.active&&d.id===q.p_book.active?.id)book.active=d;else book.waiting.push(d);}}
+      else if(q.p_revision!==r.revision&&!sameDraftBook(book,r.book))return send({code:"40001",message:"Los borradores cambiaron en otro dispositivo."},409);
+      if(entries(book).some(d=>draftRetired.has(d.id)))return send({code:"40001",message:"Borrador retirado."},409);
+      if(sameDraftBook(book,r.book))return send(r);
+      for(const d of entries(r.book))if(!entries(book).some(x=>x.id===d.id))draftRetired.add(d.id);
+      const next={book,revision:r.revision+1,updated_at:new Date().toISOString()};draftBooks.set(q.p_scope,next);return send(next);
+    }
     if(path==="/rest/v1/rpc/get_my_account_sessions")return send([accountSession,...(otherSessionsClosed?[]:[{...accountSession,id:"qa-other-session",browser:"Firefox/130 Linux",current_session:false}])]);
     if(path==="/rest/v1/rpc/get_my_account_access_history")return send([accountSession]);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
@@ -240,7 +262,7 @@ try {
     if(transferFixture&&path==="/rest/v1/inventory_transfers")return list([]);
     if(path==="/rest/v1/rpc/prepare_recoverable_web_sale"){
       const q=req.postDataJSON().p_args;
-      if(!recoveryJournal.has(q.p_client_operation_id))recoveryJournal.set(q.p_client_operation_id,{args:q,status:"pending"});
+      if(!recoveryJournal.has(q.p_client_operation_id)){retireDraft(q);recoveryJournal.set(q.p_client_operation_id,{args:q,status:"pending"});}
       return send({args:q,status:recoveryJournal.get(q.p_client_operation_id).status});
     }
     if(path==="/rest/v1/rpc/confirm_recoverable_web_sale"){
@@ -435,12 +457,15 @@ try {
   await auditPayment.waitFor({state:"hidden"});
   await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
   const draftKey="pos:sale-drafts:v1:"+[business,actor,branch].join(":");
-  const restored=await audit.evaluate(key=>JSON.parse(localStorage.getItem(key)).active,draftKey);
+  await draftSync(audit);
+  const restored=serverDraft(scopeFor(branch)).book.active;
   assert.equal(restored.cart[0].quantity,2);
   assert.ok(!recoveryJournal.has(restored.id));
   await audit.reload();
   await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
-  await audit.evaluate(()=>localStorage.clear());await audit.close();
+  await audit.evaluate(()=>localStorage.clear());await audit.reload();
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
+  await auditCart.getByRole("button",{name:"Vaciar",exact:true}).click();await draftSync(audit);await audit.close();
   recoveryJournal.clear();rejectCash=false;serverPrice=15;
   console.log("PASS: repricing, mixed decimal comma and new draft after confirmed cash rejection");
 
@@ -885,7 +910,7 @@ try {
   await quickWaiting.waitFor({state:"detached"});
   await quickSale.locator(".pos-mobile-cart button").waitFor();
   const closeSale=quickSale.getByRole("button",{name:"Cerrar nueva venta"});
-  await closeSale.click();
+  await draftSync(salePage);await closeSale.click();
   await quickSale.waitFor({state:"detached"});
   assert.equal(new URL(salePage.url()).pathname,"/");
   await salePage.setViewportSize({width:1280,height:900});
@@ -915,9 +940,16 @@ try {
   assert.ok(headingBounds.x+headingBounds.width<=clearBounds.x,"Clear is right of the cart title");
   assert.equal(await salePage.getByText("La venta se registrará y actualizará el inventario",{exact:true}).count(),0);
   await desktopPark.click();
-  await desktopWaiting.getByText(/Guardadas en este navegador/).waitFor();
+  await desktopWaiting.getByText(/Guardadas en el servidor/).waitFor();
   assert.ok(await desktopSearch.evaluate(el=>el.getBoundingClientRect().bottom)<=await desktopWaiting.evaluate(el=>el.getBoundingClientRect().top),"Search comes before waiting sales on desktop");
   await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  await draftSync(salePage);
+  await salePage.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith("pos:sale-drafts:"))localStorage.removeItem(k);});
+  const af06Remote=await context.newPage();await af06Remote.goto(base+"/ventas");
+  await af06Remote.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  assert.equal(await af06Remote.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith("pos:sale-drafts:"))),false);
+  await af06Remote.close();
+  console.log("PASS AF-06: saved waiting cart survives cleared storage and another page");
   await salePage.reload();
   await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
   const desktopResume=salePage.getByRole("button",{name:"Recuperar venta",exact:true});
@@ -926,7 +958,7 @@ try {
   await desktopResume.click();
   await desktopWaiting.waitFor({state:"detached"});
   await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
-  await salePage.reload();
+  await draftSync(salePage);await salePage.reload();
   await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
   await salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
   await salePage.getByRole("region",{name:"Borradores de venta"}).waitFor({state:"detached"});
@@ -959,21 +991,21 @@ try {
   await draftPage.getByRole("button",{name:"Agregar",exact:true}).first().click();
   await draftPage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
   const draftSelector=draftPage.getByRole("combobox",{name:"Sucursal activa"});
-  await draftSelector.selectOption(secondBranch);
+  await draftSync(draftPage);await draftSelector.selectOption(secondBranch);
   await draftPage.getByText("Tu carrito está vacío",{exact:true}).waitFor();
   await draftPage.getByRole("button",{name:"Agregar",exact:true}).first().click();
   await draftPage.getByRole("button",{name:"Poner venta en espera"}).click();
   await draftPage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
-  await draftSelector.selectOption(branch);
+  await draftSync(draftPage);await draftSelector.selectOption(branch);
   await draftPage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
   await draftPage.getByRole("region",{name:"Borradores de venta"}).waitFor({state:"detached"});
   await draftPage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
-  await draftSelector.selectOption(secondBranch);
+  await draftSync(draftPage);await draftSelector.selectOption(secondBranch);
   await draftPage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
   draftPage.once("dialog",dialog=>dialog.accept());
   await draftPage.getByRole("button",{name:/Eliminar venta en espera/}).click();
   await draftPage.getByRole("region",{name:"Borradores de venta"}).waitFor({state:"detached"});
-  await draftSelector.selectOption(branch);
+  await draftSync(draftPage);await draftSelector.selectOption(branch);
   await draftPage.close();fixtureTier="basic-v1";transferFixture=false;
   console.log("PASS AF-004: active and waiting carts isolated across actual branch changes");
   // Subsequent single-branch assertions apply only to requests after the branch-switch exercise.
@@ -1174,7 +1206,7 @@ try {
   await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
   assert.equal(saleAttempts.length,2,"server recovery must not execute a second sale");
   assert.equal(recoveryJournal.get(recoveryId).ack,true);
-  assert.equal(await salePage.evaluate(id=>Object.keys(localStorage).filter(k=>k.startsWith("pos:sale-drafts:")).some(k=>{const b=JSON.parse(localStorage.getItem(k));return b.active?.id===id||b.waiting.some(d=>d.id===id);}),recoveryId),false,"submitted draft must not reappear");
+  assert.equal(entries(serverDraft(scopeFor(branch)).book).some(d=>d.id===recoveryId),false,"submitted draft must not reappear");
   console.log("PASS: lost sale response, cleared local storage, server UUID recovery and one commit");
   await salePage.close();
   // POS-007: exercise the real shared cart on both viewport sizes. No payment is submitted.
@@ -1237,7 +1269,7 @@ try {
   assert.equal(saleAttempts.length,kgSaleCountBefore,"AUD-001: validation must not register a sale");
   await kgPage.getByRole("button",{name:"Vaciar carrito",exact:true}).click();
   assert.equal(await mobileInput.count(),0);
-  await kgPage.close();kgFixture=false;
+  await draftSync(kgPage);await kgPage.close();kgFixture=false;
   console.log("PASS: POS-007 invalid quantity persists after blur and resize; checkout blocks until corrected");
   console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");
   const historyPage=await context.newPage();
