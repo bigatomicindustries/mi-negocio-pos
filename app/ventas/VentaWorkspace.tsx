@@ -90,7 +90,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         agregarProducto={agregarProducto}
         formatoDinero={formatoDinero}
         afterSearch={waitingDrafts.length > 0 && (
-          <WaitingSalesPanel drafts={waitingDrafts} disabled={!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onResume={resumeDraft} onDiscard={discardDraft}/>
+          <WaitingSalesPanel drafts={waitingDrafts} syncing={draftSyncing} disabled={!draftReady||procesandoCobro||!!pendingSale||mostrarPago} onResume={resumeDraft} onDiscard={discardDraft}/>
         )}
       />
           <DesktopSaleCart
@@ -211,8 +211,9 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
 const WAITING_PREVIEW_LIMIT = 3;
 const waitingDate = new Intl.DateTimeFormat("es-MX", { timeZone:"America/Mexico_City", day:"2-digit", month:"2-digit", year:"numeric", hour:"numeric", minute:"2-digit" });
 
-function WaitingSalesPanel({ drafts, disabled, onResume, onDiscard }: {
+function WaitingSalesPanel({ drafts, syncing, disabled, onResume, onDiscard }: {
   drafts: SalesController["waitingDrafts"];
+  syncing:boolean;
   disabled: boolean;
   onResume: (id:string) => void;
   onDiscard: (id:string) => void;
@@ -228,7 +229,7 @@ function WaitingSalesPanel({ drafts, disabled, onResume, onDiscard }: {
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
           Ventas en espera ({drafts.length})
         </h2>
-        <p title="Por sucursal y cajero" className="text-xs text-(--ui-muted)">Guardadas en el servidor</p>
+        <p title="Por sucursal y cajero" className="text-xs text-(--ui-muted)">{syncing?"Pendiente de sincronizar":"Guardadas en el servidor"}</p>
       </div>
       <ul id={listId} className="divide-y divide-(--ui-border) border-t border-(--ui-border)">
         {visible.map(d => {

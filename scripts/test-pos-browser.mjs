@@ -1008,6 +1008,9 @@ try {
   await draftSync(draftPage);await draftSelector.selectOption(branch);
   await draftPage.close();fixtureTier="basic-v1";transferFixture=false;
   console.log("PASS AF-004: active and waiting carts isolated across actual branch changes");
+  // A second device edited this book. Reload the original workspace before new changes.
+  await salePage.reload();await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  await salePage.getByText("Tu carrito está vacío",{exact:true}).waitFor();
   // Subsequent single-branch assertions apply only to requests after the branch-switch exercise.
   catalogRequests.length=0;
 

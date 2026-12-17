@@ -84,9 +84,9 @@ export default function CheckoutPanel(p: Props) {
         setPending(true);
         window.dispatchEvent(new Event("checkout-recovery"));
         const result=await checkoutAction("POST",intent);
-        await p.onIntentSaved(intent.operation);
         if(typeof result.id!=="string")throw new Error("Respuesta sin referencia.");
         if(result.recovery)throw new Error("Existe otra solicitud sin confirmar. Recupérala antes de continuar.");
+        await p.onIntentSaved(intent.operation);
         p.onCreated(result.id);
       },true),true);
     } catch (e) {
