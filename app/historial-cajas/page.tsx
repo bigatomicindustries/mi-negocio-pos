@@ -1,5 +1,6 @@
 "use client";
 
+import {Skeleton as LoadingSkeleton} from "../components/ui";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import DetalleVenta from "../components/DetalleVenta";
@@ -219,7 +220,7 @@ export default function HistorialCajasPage(){
         </select>
       </label>
       {error&&<p role="alert" className="mt-5">{error} <button className="underline" onClick={()=>setRetry(n=>n+1)}>Reintentar</button></p>}
-      {!error&&!history&&<p role="status" className="mt-5">Cargando historial de cajas…</p>}
+      {!error&&!history&&<div className="mt-5"><LoadingSkeleton label="Cargando historial de cajas" count={3}/></div>}
       {history&&<>
         <div className="my-6 grid gap-3 sm:grid-cols-3">
           <p className="rounded-xl border bg-white p-4">Sesiones registradas <strong>{history.total}</strong></p>

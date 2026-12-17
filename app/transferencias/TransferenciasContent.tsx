@@ -1,5 +1,7 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
+import {Skeleton as LoadingSkeleton} from "../components/ui";
 import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -847,17 +849,7 @@ const transferenciaValida =
 
   if (soloRegistro) return dialogoRegistro;
 
-  if ((cargandoSucursales || loading) && !mostrarRegistro) {
-    return (
-      <main className="min-h-screen bg-slate-50 p-6">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-sm text-slate-500">
-            Cargando transferencias...
-          </p>
-        </div>
-      </main>
-    );
-  }
+  if ((cargandoSucursales || loading) && !mostrarRegistro) return <PageLoading path="/transferencias"/>;
 
   if (perfil?.role !== "admin") {
     return (
@@ -930,9 +922,7 @@ const transferenciaValida =
   </div>
 
   {cargandoTransferencias ? (
-    <p className="mt-6 text-sm text-slate-500">
-      Cargando transferencias...
-    </p>
+    <div className="mt-6"><LoadingSkeleton label="Cargando transferencias" count={2}/></div>
   ) : transferenciasEntrantes.length === 0 ? (
     <div className="mt-6 rounded-xl bg-slate-50 p-5">
       <p className="text-sm text-slate-500">

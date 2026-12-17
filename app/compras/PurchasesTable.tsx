@@ -1,3 +1,4 @@
+import {Skeleton} from "../components/ui";
 import type { Compra } from "./types";
 
 type Props = {
@@ -24,9 +25,7 @@ export default function PurchasesTable({ compras, loading, abrirCompra, nombrePr
 </div>
 
           {loading ? (
-            <div className="px-6 py-16 text-center text-slate-500">
-              Cargando compras...
-            </div>
+            <div className="p-4"><Skeleton label="Cargando compras" count={3}/></div>
           ) : compras.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <p className="font-semibold text-slate-600">

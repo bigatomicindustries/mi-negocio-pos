@@ -188,6 +188,7 @@ const [ventaSeleccionada, setVentaSeleccionada] =
 
   if (loading || cargandoAuth || cargandoSucursales || (branchId && !current && !error)) {
     return <main className="mx-auto w-full max-w-7xl space-y-4 px-6 py-6">
+      <PageHeader title="Punto de venta" description="Resumen de la operación"/>
       <Skeleton label="Cargando la sucursal y la caja" layout="cards" count={2}/>
       <Skeleton label="Cargando indicadores de hoy" layout="metrics" count={puedeAdministrar ? 4 : 3}/>
       <Skeleton label="Cargando ventas e inventario"/>

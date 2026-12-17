@@ -1,4 +1,5 @@
 "use client";
+import {PageLoading} from "../components/RouteLoading";
 import { Button } from "../components/ui";
 import { usePurchasesController } from "./usePurchasesController";
 import PurchasesTable from "./PurchasesTable";
@@ -10,15 +11,7 @@ import SupplierReturnDialog from "./SupplierReturnDialog";
 import CancelPurchaseDialog from "./CancelPurchaseDialog";
 export default function ComprasPage() {
   const { puedeAdministrar, cargando, compras, loading, error, productos, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation, storageError, blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote, branchViewReady, branchReady } = usePurchasesController();
-if (cargando) {
-  return (
-    <main className="min-h-screen bg-slate-50 p-8">
-      <p className="text-slate-500">
-        Verificando permisos...
-      </p>
-    </main>
-  );
-}
+if (cargando) return <PageLoading path="/compras"/>;
 
 if (!puedeAdministrar) {
   return (

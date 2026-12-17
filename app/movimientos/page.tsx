@@ -1,5 +1,6 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import { nombreRol } from "@/lib/roles";
@@ -226,17 +227,7 @@ function nombreTipo(tipo: Movimiento["movement_type"]) {
     }).format(new Date(fecha));
   }
 
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-slate-50 p-8">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-slate-500">
-            Cargando movimientos...
-          </p>
-        </div>
-      </main>
-    );
-  }
+  if (loading || cargandoSucursales) return <PageLoading path="/movimientos"/>;
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12">
