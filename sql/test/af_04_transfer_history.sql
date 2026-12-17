@@ -1,6 +1,6 @@
 begin;
 -- Disposable CI snapshot lacks live SELECT grants; restore only for this rollback-only test.
-grant select on public.inventory_transfers,public.inventory_transfer_items,public.branches,public.products to authenticated;
+grant select on public.inventory_transfers,public.inventory_transfer_items,public.branches,public.products,public.profile_branches to authenticated;
 set local statement_timeout='40s';
 set local plpgsql.check_asserts=on;
 do $qa$
