@@ -25,7 +25,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
   const parkDisabled = !activeDraft || !draftReady || procesandoCobro || !!pendingSale || mostrarPago;
   return (
     <>
-    <main className={"min-h-screen bg-background p-5 text-foreground md:p-6" + (onRequestClose ? " pos-quick-sale-main" : "")}>
+    <main data-draft-sync={draftError?"error":draftSyncing?"pending":draftReady?"idle":"loading"} className={"min-h-screen bg-background p-5 text-foreground md:p-6" + (onRequestClose ? " pos-quick-sale-main" : "")}>
       <div className="mx-auto max-w-7xl">
 
         {/* ENCABEZADO */}
@@ -36,7 +36,6 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         </PageHeader>
         </div>
 
-        {draftSyncing&&!draftError&&<p role="status" className="mt-2 text-sm text-(--ui-muted)">Sincronizando borradores con el servidor…</p>}
         {(draftError || draftInventoryError || (activeDraft && draftBlocked) || !draftReady) && <div className="mt-3 space-y-2">
           {draftError&&<p role="alert" className="text-sm text-red-700">{draftError} <button type="button" onClick={retryDrafts} className="underline">Reintentar sincronización</button></p>}
           {draftInventoryError&&<p role="alert" className="text-sm text-amber-800">{draftInventoryError} <button type="button" onClick={()=>setDraftInventoryRetry(n=>n+1)} className="underline">Reintentar existencias</button></p>}
