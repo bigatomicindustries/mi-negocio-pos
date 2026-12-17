@@ -37,6 +37,14 @@ begin
  foreach bad in array array['{"cash":101,"card":49}'::jsonb,'{"card":149.99}','{"card":150.001}','{"card":150,"transfer":1}','{"card":150,"payment_link":0}','{"card":"150"}','{"cash":-1,"card":151}','[]','null'] loop
   begin perform public.quote_sale_return_allocated(sid,items,bad);raise exception 'invalid split accepted: %',bad using errcode='XX000';exception when invalid_parameter_value then null;end;
  end loop;
+ reset role;
+ insert into pos_internal.mp_financial_events(sale_id,source,payment_id,provider_state,observed_at,cumulative,delta) values(sid,'point',gen_random_uuid()::text,'approved',now(),0,0);
+ set local role authenticated;
+ assert (public.get_sale_return_details(sid)->>'custom_refund_allowed')::boolean=false;
+ begin perform public.quote_sale_return_allocated(sid,items,'{"card":150}');raise exception 'provider restriction bypassed' using errcode='XX000';exception when invalid_parameter_value then null;end;
+ reset role;
+ delete from pos_internal.mp_financial_events where sale_id=sid;
+ set local role authenticated;
  q:=public.quote_sale_return_allocated(sid,items,'{"cash":0,"card":150}');
  assert q->'refund_parts'='{"card":150}'::jsonb and q->>'allocation_mode'='custom';
  perform set_config('request.jwt.claim.sub',cashier::text,true);
