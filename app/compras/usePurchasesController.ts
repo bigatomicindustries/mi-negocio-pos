@@ -1,5 +1,6 @@
 "use client";
 
+import {useDisplayCache} from "../components/DisplayCache";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {parsePurchaseQuantity,type PurchaseSaleUnit,isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
@@ -25,6 +26,8 @@ const {
   const branchId=sucursalActiva?.id;
   const scopeKey=negocio?.id&&perfil?.id&&branchId&&!cargando&&!cargandoSucursales&&puedeAdministrar
     ? JSON.stringify([negocio.id,perfil.id,branchId]):"";
+  const cache=useDisplayCache();
+  const cacheKey="purchases:"+scopeKey;
   const viewScope=useMemo(()=>({key:scopeKey}),[scopeKey]);
   const viewScopeRef=useRef(viewScope);
   viewScopeRef.current=viewScope;
@@ -270,11 +273,12 @@ useEffect(()=>{
       ]);
       if(!current())return;
       // Publish one complete snapshot; never mix branch data or partial responses.
+      cache.set(cacheKey,{compras:nextPurchases,proveedores:nextSuppliers});
       setCompras(nextPurchases);setProductos(nextProducts);setProveedores(nextSuppliers);setSesionCaja(nextCash);
       setDataScope(scope);setLoading(false);
     }catch(e){
       if(!current())return;
-      controller.abort();
+      controller.abort();cache.delete(cacheKey);
       setCompras([]);setProductos([]);setProveedores([]);setSesionCaja(null);
       setDataScope(scope);setLoadFailed(true);setLoading(false);
       setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar los datos.");
@@ -282,7 +286,7 @@ useEffect(()=>{
   }
   void cargarCompras();
   return ()=>controller.abort();
-},[viewScope,scopeKey,branchId,revisionCompras]);
+},[viewScope,scopeKey,branchId,revisionCompras,cache,cacheKey]);
 
   const formatoDinero = (cantidad: number|null) => cantidad===null?"—":
     new Intl.NumberFormat("es-MX", {
@@ -655,6 +659,7 @@ async function registrarCompra() {
   }});
 }
 
-  return { puedeAdministrar, cargando, compras:branchViewReady?compras:[], loading:loading||dataScope!==viewScope||cargandoSucursales, error:branchViewReady?error:"", productos, branchViewReady, branchReady, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation:branchViewReady?confirmation:"", storageError:pendingCheckedScope===viewScope?storageError:"", blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote };
+  const displaySnapshot=scopeKey&&!loadFailed&&(loading||dataScope!==viewScope)?cache.get<{compras:Compra[];proveedores:Proveedor[]}>(cacheKey):undefined;
+  return { displaySnapshot, puedeAdministrar, cargando, compras:branchViewReady?compras:[], loading:loading||dataScope!==viewScope||cargandoSucursales, error:branchViewReady?error:"", productos, branchViewReady, branchReady, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation:branchViewReady?confirmation:"", storageError:pendingCheckedScope===viewScope?storageError:"", blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote };
 }
 export type PurchasesController = ReturnType<typeof usePurchasesController>;

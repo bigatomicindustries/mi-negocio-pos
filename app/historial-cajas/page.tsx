@@ -1,4 +1,5 @@
 "use client";
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 
 import {Skeleton as LoadingSkeleton} from "../components/ui";
 import { useEffect, useRef, useState } from "react";
@@ -185,6 +186,8 @@ export default function HistorialCajasPage(){
   const [branch,setBranch]=useState("");
   const [offset,setOffset]=useState(0);
   const [history,setHistory]=useState<History|null>(null);
+  const cache=useDisplayCache();
+  const cacheKey="till-history:"+JSON.stringify([branch,offset,retry]);
   const [selected,setSelected]=useState<SesionCaja|null>(null);
   const [retry,setRetry]=useState(0);
   const [error,setError]=useState("");
@@ -204,11 +207,13 @@ export default function HistorialCajasPage(){
       const {data,error}=await supabase.rpc("get_pos_till_history",{p_branch_id:id,p_offset:offset});
       if(!live)return;
       if(error||!Array.isArray(data?.rows))throw new Error();
-      setHistory(data);
+      cache.set(cacheKey,data);setHistory(data);
     }
-    void load().catch(()=>{if(live)setError("No se pudo cargar el historial de cajas.");});
+    void load().catch(()=>{if(live){cache.delete(cacheKey);setError("No se pudo cargar el historial de cajas.");}});
     return ()=>{live=false;};
-  },[cargando,cargandoSucursales,sucursalActiva?.id,perfil?.id,branch,offset,retry]);
+  },[cargando,cargandoSucursales,sucursalActiva?.id,perfil?.id,branch,offset,retry,cache,cacheKey]);
+  const cachedHistory=!history&&!error&&!cargando&&!cargandoSucursales&&branches.some(b=>b.id===branch)?cache.get<History>(cacheKey):undefined;
+  const displayHistory=history??cachedHistory;
   const labels=["Apertura","Cierre","Tickets","Ventas brutas del turno","Diferencia","Estado"];
   return <main className="min-h-screen bg-slate-50 px-3 py-8 text-slate-900 sm:px-6">
     <div className="mx-auto max-w-6xl [overflow-wrap:anywhere]">
@@ -220,18 +225,19 @@ export default function HistorialCajasPage(){
         </select>
       </label>
       {error&&<p role="alert" className="mt-5">{error} <button className="underline" onClick={()=>setRetry(n=>n+1)}>Reintentar</button></p>}
-      {!error&&!history&&<div className="mt-5"><LoadingSkeleton label="Cargando historial de cajas" count={3}/></div>}
-      {history&&<>
+      {cachedHistory&&<SnapshotNotice/>}
+      {!error&&!displayHistory&&<div className="mt-5"><LoadingSkeleton label="Cargando historial de cajas" count={3}/></div>}
+      {displayHistory&&<>
         <div className="my-6 grid gap-3 sm:grid-cols-3">
-          <p className="rounded-xl border bg-white p-4">Sesiones registradas <strong>{history.total}</strong></p>
-          <p className="rounded-xl border bg-white p-4">Cajas cerradas <strong>{history.closed}</strong></p>
-          <button className="rounded-xl border bg-white p-4 text-left" disabled={!history.current} onClick={()=>setSelected(history.current)}>
-            Caja actual <strong>{history.current?"Abierta":"Cerrada"}</strong>
+          <p className="rounded-xl border bg-white p-4">Sesiones registradas <strong>{displayHistory.total}</strong></p>
+          <p className="rounded-xl border bg-white p-4">Cajas cerradas <strong>{displayHistory.closed}</strong></p>
+          <button className="rounded-xl border bg-white p-4 text-left" disabled={!!cachedHistory||!displayHistory.current} onClick={()=>{if(history)setSelected(history.current);}}>
+            Caja actual <strong>{displayHistory.current?"Abierta":"Cerrada"}</strong>
           </button>
         </div>
-        {!history.rows.length&&<p>No hay sesiones de caja.</p>}
+        {!displayHistory.rows.length&&<p>No hay sesiones de caja.</p>}
         <div className="hidden grid-cols-6 gap-3 px-4 text-sm font-semibold lg:grid">{labels.map(l=><span key={l}>{l}</span>)}</div>
-        {history.rows.map(h=><button key={h.id} onClick={()=>setSelected(h)}
+        {displayHistory.rows.map(h=><button key={h.id} disabled={!!cachedHistory} onClick={()=>setSelected(h)}
           className="mt-3 grid w-full grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 text-left text-sm hover:border-green-500 lg:grid-cols-6">
           {[date(h.opened_at),h.closed_at?date(h.closed_at):"—",h.tickets,money(h.income),h.difference==null?"—":money(h.difference),h.status==="open"?"Abierta":"Cerrada"].map((value,i)=>
             <span className="min-w-0 [overflow-wrap:anywhere]" key={labels[i]}>
@@ -239,7 +245,7 @@ export default function HistorialCajasPage(){
               <strong data-amount-sign={i===4?Math.sign(h.difference??0):undefined}>{value}</strong>
             </span>)}
         </button>)}
-        <Pages offset={offset} total={history.total} change={setOffset}/>
+        {!cachedHistory&&<Pages offset={offset} total={displayHistory.total} change={setOffset}/>}
       </>}
       {selected&&<Till branch={branch} session={selected} close={()=>{setSelected(null);setRetry(n=>n+1);}}/>}
     </div>
