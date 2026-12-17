@@ -13,6 +13,7 @@ import CrmModal from "@/components/crm/CrmModal";
 import {useBusinessTrial} from "@/app/components/BusinessTrial";
 import BusinessOpportunityActivities,{type RecordedActivityType} from "@/components/crm/BusinessOpportunityActivities";
 import OpportunityCommercialOverview, {OpportunityContactCard} from "@/components/crm/OpportunityCommercialOverview";
+import OpportunityQuotes from "@/components/crm/OpportunityQuotes";
 import CRMOpportunityBoard,{CRM_STAGE_NAMES,type CRMStage} from "@/components/crm/CRMOpportunityBoard";
 import {useSearchParams} from "next/navigation";
 import Link from "next/link";
@@ -414,6 +415,7 @@ function NegocioCRMContent(){
    </form>}>
    <OpportunityCommercialOverview key={editing.id} opportunityId={editing.id} revision={agendaRevision} busy={saving||readOnly} onToggle={t=>void toggleTask(t)}/>
   </BusinessOpportunityActivities>
+  <OpportunityQuotes key={editing.id} businessId={negocio!.id} opportunityId={editing.id} linesCount={editing.partidas?.length||0} blocked={editDirty||saving||activityPending} readOnly={readOnly}/>
   <p className="mt-4 text-xs text-slate-500">Los cambios solo afectan oportunidades de tu negocio.</p></div></div>}
   {section==="catalogo"&&<ProductCatalog key={negocio!.id} businessId={negocio!.id} readOnly={readOnly}/>}
   {section==="contactos"&&<BusinessContacts userId={user!.id} behindDialog={!!editing||dialog==="opportunity"} relationRevision={agendaRevision}
