@@ -29,7 +29,7 @@ export default function DetalleVenta(props:Props){
         formatoFecha={formatoFecha}
         reimprimirTicket={reimprimirTicket}
       />
-    <SaleReturnDialog returnInput={controller.returnInput} invalidReturns={controller.invalidReturns}
+    <SaleReturnDialog customAllowed={controller.customAllowed} customRefund={controller.customRefund} refundInputs={controller.refundInputs} limits={controller.limits} customParts={controller.customParts} baseReturnQuote={controller.baseReturnQuote} chooseRefundMode={controller.chooseRefundMode} changeRefundPart={controller.changeRefundPart} returnInput={controller.returnInput} invalidReturns={controller.invalidReturns}
         venta={venta}
         items={items}
         detalleDevolucion={detalleDevolucion}

@@ -30,3 +30,18 @@ export function refundAllocation(parts:PaymentParts|undefined,refunded:PaymentPa
  }
  return result;
 }
+
+// Validate a refund in integer cents; a single original method is allowed.
+export function refundLimits(original:PaymentParts|undefined|null,refunded:PaymentParts|undefined|null):Record<PaymentMethod,number>{
+ return Object.fromEntries(paymentMethods.map(m=>[m,Math.max(0,Math.round(Number(original?.[m]??0)*100)-Math.round(Number(refunded?.[m]??0)*100))/100])) as Record<PaymentMethod,number>;
+}
+export function parseRefundParts(values:Record<PaymentMethod,string>,limits:Record<PaymentMethod,number>,total:number):PaymentParts|null{
+ if(!Number.isFinite(total)||total<=0)return null;
+ const parts:PaymentParts={};let sum=0;
+ for(const m of paymentMethods){
+  const amount=values[m].trim()===""?0:parseTender(values[m]);
+  if(amount===null||!Number.isFinite(limits[m])||Math.round(amount*100)>Math.round(limits[m]*100))return null;
+  const cents=Math.round(amount*100);if(cents>0){parts[m]=cents/100;sum+=cents;}
+ }
+ return sum===Math.round(total*100)?parts:null;
+}

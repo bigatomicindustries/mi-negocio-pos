@@ -54,6 +54,7 @@ export type DetalleDevolucion = {
   total_refunded: number;
   remaining_refundable_amount: number;
   can_create_return: boolean;
+  custom_refund_allowed?:boolean;
   items: DetalleDevolucionItem[];
 };
 
@@ -63,4 +64,4 @@ export type Props = {
   onCerrar: () => void;
 };
 export type ReturnQuoteItem = {sale_item_id:string;quantity:number;subtotal:number};
-export type ReturnQuote = {sale_id:string;payment_method:Venta["payment_method"];lines:ReturnQuoteItem[];total:number;refund_parts:import("@/lib/mixedPayments").PaymentParts|null};
+export type ReturnQuote = {sale_id:string;payment_method:Venta["payment_method"];lines:ReturnQuoteItem[];total:number;refund_parts:import("@/lib/mixedPayments").PaymentParts|null;allocation_mode?:"custom"};

@@ -109,7 +109,7 @@ export default function ConfirmSaleReturnDialog({ venta, items, detalleDevolucio
   </p>
 )}
 
-        {detalleDevolucion.payment_method==="mixed"&&<div className="mt-2 text-sm"><p>Se devuelve primero efectivo, después tarjeta y transferencia, hasta agotar cada importe original. El servidor vuelve a verificar los saldos. Los reembolsos externos son manuales.</p>{Object.entries(quote?.refund_parts??{}).map(([m,a])=><p key={m}>{paymentLabels[m as PaymentMethod]}: {formatoDinero(Number(a))}</p>)}</div>}
+        {detalleDevolucion.payment_method==="mixed"&&<div className="mt-2 text-sm"><p>{quote?.allocation_mode==="custom"?"Distribución personalizada autorizada.":"Distribución automática: efectivo, tarjeta y transferencia."} El servidor vuelve a verificar los saldos. Los reembolsos externos son manuales; no se envían automáticamente al proveedor.</p>{Object.entries(quote?.refund_parts??{}).map(([m,a])=><p key={m}>{paymentLabels[m as PaymentMethod]}: {formatoDinero(Number(a))}</p>)}</div>}
         {detalleDevolucion.payment_method !== "cash" && detalleDevolucion.payment_method!=="mixed" && (
           <p className="mt-2 text-sm text-slate-500">
             {detalleDevolucion.payment_method === "payment_link"

@@ -1,10 +1,11 @@
 "use client";
 
+import {paymentMethods,paymentLabels} from "@/lib/mixedPayments";
 import type { SaleDetailController } from "./useSaleDetailController";
 
-type Props = Pick<SaleDetailController, "invalidReturns" | "returnInput" | "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "quote" | "quoteLoading" | "quoteError" | "retryQuote" | "formatoDinero">;
+type Props = Pick<SaleDetailController, "customAllowed" | "customRefund" | "refundInputs" | "limits" | "customParts" | "baseReturnQuote" | "chooseRefundMode" | "changeRefundPart" | "invalidReturns" | "returnInput" | "venta" | "items" | "detalleDevolucion" | "mostrarModalDevolucion" | "cantidadesDevolucion" | "errorDevolucion" | "inicioClickExterior" | "cerrarDevolucionDesdeExterior" | "cerrarModalDevolucion" | "abrirConfirmacionDevolucion" | "cambiarCantidadDevolucion" | "itemsSeleccionadosDevolucion" | "totalDevolucion" | "importesDevolucion" | "quote" | "quoteLoading" | "quoteError" | "retryQuote" | "formatoDinero">;
 
-export default function SaleReturnDialog({ invalidReturns,returnInput,venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, formatoDinero }: Props) {
+export default function SaleReturnDialog({ customAllowed,customRefund,refundInputs,limits,customParts,baseReturnQuote,chooseRefundMode,changeRefundPart,invalidReturns,returnInput,venta, items, detalleDevolucion, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, inicioClickExterior, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, formatoDinero }: Props) {
   return (
     <>
 {mostrarModalDevolucion && detalleDevolucion && (
@@ -169,6 +170,22 @@ export default function SaleReturnDialog({ invalidReturns,returnInput,venta, ite
 
       {quoteLoading && <p role="status" className="mt-3 text-sm text-slate-600">Consultando cotización de devolución...</p>}
       {quoteError && <div role="alert" className="mt-3 text-sm text-red-700">{quoteError} <button type="button" onClick={retryQuote} className="underline">Reintentar cotización</button></div>}
+
+      {customAllowed&&baseReturnQuote&&baseReturnQuote.total>0&&<fieldset className="mt-5 space-y-3 rounded-2xl border border-slate-200 p-4">
+        <legend className="px-1 font-semibold text-slate-900">Distribución del reembolso</legend>
+        <label className="flex items-center gap-2"><input type="radio" name="refund-allocation" checked={!customRefund} onChange={()=>chooseRefundMode(false)}/>Automática (efectivo, tarjeta, transferencia)</label>
+        <label className="flex items-center gap-2"><input type="radio" name="refund-allocation" checked={customRefund} onChange={()=>chooseRefundMode(true)}/>Personalizada</label>
+        {customRefund?<div className="space-y-2">
+          <p className="text-sm text-slate-600">Total a distribuir: {formatoDinero(baseReturnQuote.total)}. Solo métodos del pago original, descontando devoluciones anteriores.</p>
+          {paymentMethods.map(m=>limits[m]>0&&<label key={m} className="grid gap-1 text-sm font-medium">
+            Reembolso en {paymentLabels[m].toLowerCase()}
+            <input type="text" inputMode="decimal" value={refundInputs[m]} onChange={e=>changeRefundPart(m,e.target.value)} className="rounded-xl border border-slate-300 px-3 py-2"/>
+            <span className="text-xs text-slate-500">Máximo disponible: {formatoDinero(limits[m])}</span>
+          </label>)}
+          {!customParts&&<p role="alert" className="text-sm text-red-700">Distribuye exactamente el total sin superar los saldos disponibles; usa hasta dos decimales.</p>}
+          <p className="text-sm text-slate-500">Tarjeta y transferencia requieren gestionar el reembolso externo manualmente. Solo el efectivo genera una salida de caja.</p>
+        </div>:<div className="text-sm text-slate-600">{paymentMethods.map(m=>Number(baseReturnQuote.refund_parts?.[m]??0)>0&&<p key={m}>{paymentLabels[m]}: {formatoDinero(Number(baseReturnQuote.refund_parts?.[m]))}</p>)}</div>}
+      </fieldset>}
 
       {/* AVISO */}
 

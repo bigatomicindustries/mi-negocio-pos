@@ -30,7 +30,7 @@ let manualPolicyFixture=false;const manualApprovalAttempts=[];
 const purchaseAttempts=[];const purchaseReceipts=new Map();const quickProductAttempts=[];
 const quickKg="10000000-0000-4000-8000-000000000093",quickPiece="10000000-0000-4000-8000-000000000094";
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
-let quoteReturnFixture=false,failReturnQuote=false;const returnQuoteAttempts=[];
+let quoteReturnFixture=false,failReturnQuote=false,af08Fixture=false;const returnQuoteAttempts=[];
 const quoteAttempts=[];
 const recoveryJournal=new Map(); let loseSaleResponse=false;
 const durableJournal=new Map();let transferHistoryFixture=false;const transferHistoryRequests=[];let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
@@ -302,6 +302,10 @@ try {
       const lines=q.p_items.map(i=>({id:i.product_id??i.purchase_item_id,subtotal:Math.round((i.quantity*Math.round((i.unit_cost??5)*100))+1e-8)/100}));
       return send({lines,total:Math.round(lines.reduce((s,l)=>s+l.subtotal,0)*100)/100});
     }
+    if(af08Fixture&&["/rest/v1/rpc/quote_sale_return","/rest/v1/rpc/quote_sale_return_allocated"].includes(path)){
+      const q=req.postDataJSON(),custom=path.endsWith("_allocated");const lines=q.p_items.map(i=>({...i,subtotal:150*i.quantity}));const total=lines.reduce((n,i)=>n+i.subtotal,0);
+      return send({sale_id:q.p_sale_id,payment_method:"mixed",lines,total,refund_parts:custom?q.p_refund_parts:{cash:100,card:50},...(custom?{allocation_mode:"custom"}:{})});
+    }
     if(path==="/rest/v1/rpc/quote_sale_return"){
       const q=req.postDataJSON();returnQuoteAttempts.push(q);
       if(failReturnQuote){failReturnQuote=false;return send({message:"QA cotización no disponible",code:"XX000"},503);}
@@ -309,6 +313,7 @@ try {
       return send({sale_id:q.p_sale_id,payment_method:"cash",lines,total:Math.round(lines.reduce((a,l)=>a+l.subtotal,0)*100)/100,refund_parts:null});
     }
     if(path==="/rest/v1/rpc/get_sale_return_details"){
+      if(af08Fixture){const q=req.postDataJSON();return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"mixed",payment_parts:{cash:100,card:200},refunded_parts:{},custom_refund_allowed:true,sale_total:300,total_refunded:0,remaining_refundable_amount:300,can_create_return:true,items:[{sale_item_id:confirmedItemId,product_id:product,product_name:"QA product",sale_unit:"piece",sold_quantity:2,returned_quantity:0,available_quantity:2,unit_price:150,original_amount:300,returned_amount:0,available_amount:300,returnable:true}]});}
       if(quoteReturnFixture){
         const q=req.postDataJSON();
         const items=[confirmedItemId,kgProduct].map((id,i)=>({sale_item_id:id,product_id:i?kgProduct:product,product_name:"QA granel "+(i+1),sale_unit:"kg",sold_quantity:1,returned_quantity:0,available_quantity:1,unit_price:10.05,original_amount:10.05,returned_amount:0,available_amount:10.05,returnable:true}));
@@ -1310,7 +1315,22 @@ try {
   await quoteDialog.getByRole("button",{name:"Cancelar",exact:true}).click();
   await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
   assert.equal(returnAttempts.length,0);
-  quoteReturnFixture=false;
+  quoteReturnFixture=false;af08Fixture=true;
+  await historyPage.getByText("QA-V-50",{exact:true}).click();
+  await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
+  await quoteDialog.getByLabel(/Cantidad a devolver de/).fill("1");
+  await quoteDialog.getByRole("radio",{name:"Personalizada",exact:true}).check();
+  const cashRefund=quoteDialog.getByRole("textbox",{name:/Reembolso en efectivo/}),cardRefund=quoteDialog.getByRole("textbox",{name:/Reembolso en tarjeta/});
+  await cashRefund.fill("101");await cardRefund.fill("49");
+  assert.equal(await quoteDialog.getByRole("button",{name:"Continuar",exact:true}).isDisabled(),true);
+  await cashRefund.fill("0");await cardRefund.fill("150");
+  await quoteDialog.getByRole("button",{name:"Continuar",exact:true}).click();
+  await quoteConfirm.getByText("Tarjeta: $150.00",{exact:true}).waitFor();
+  await quoteConfirm.getByText(/Distribución personalizada autorizada/).waitFor();
+  assert.equal(await quoteConfirm.getByText(/Efectivo: /).count(),0);
+  await quoteConfirm.getByRole("button",{name:"Regresar",exact:true}).click();
+  await quoteDialog.getByRole("button",{name:"Cancelar",exact:true}).click();await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
+  af08Fixture=false;console.log("PASS AF-08: custom allocation, invalid original limit, exact quote and card-only confirmation");
   await historyPage.getByText("QA-V-50",{exact:true}).click();
   console.log("PASS: UD-003 server quote failure blocks continuation, retry, per-line cents and exact confirmation total");
   await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
