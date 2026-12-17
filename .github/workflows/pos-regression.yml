@@ -91,6 +91,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214223200_af_005_verified_point_exemption.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261214224000_af_006_financial_incidents.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215030000_pos_audit_integrity_13.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261215180000_offline_pos.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217023112_af_04_transfer_history_pagination.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217024108_af_05_weight_promotions.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261217024438_af_05_special_price_rounding.sql

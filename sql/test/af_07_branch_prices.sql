@@ -1,11 +1,15 @@
 begin;
+-- Historical CI snapshot lacks the live promotion grants; test only, rolled back.
+grant select on public.products,public.branch_inventory,public.pos_promotions to authenticated;
+grant insert(business_id,name,kind,scope,product_id,min_quantity,value,active) on public.pos_promotions to authenticated;
+grant update(active) on public.pos_promotions to authenticated;
 set local statement_timeout='40s';
 set local plpgsql.check_asserts=on;
 do $qa$
 declare
  b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); other_br uuid:=gen_random_uuid();
  u uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); foreign_user uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
- br2 uuid:=gen_random_uuid(); pol jsonb; q jsonb; items jsonb; pur uuid; pur2 uuid; sid uuid; promo uuid; sale2 uuid;
+ br2 uuid:=gen_random_uuid(); pol jsonb; q jsonb; items jsonb; pur uuid; pur2 uuid; sid uuid; promo uuid; sale2 uuid; off uuid:=gen_random_uuid(); cashid uuid;
 begin
  select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
  insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(cashier,cashier::text||'@example.test','authenticated','authenticated',now()),(foreign_user,foreign_user::text||'@example.test','authenticated','authenticated',now());
@@ -43,7 +47,10 @@ begin
  begin perform public.set_branch_product_policy(br2,p,21,'fixed',10,'{}');raise exception 'stale policy accepted' using errcode='XX000';exception when serialization_failure then null;end;
  begin perform public.get_branch_product_policy(other_br,p);raise exception 'foreign accepted' using errcode='XX000';exception when insufficient_privilege then null;end;
  perform public.open_cash_session(100,br);
- perform public.open_cash_session(100,br2);
+ cashid:=(public.open_cash_session(100,br2)).id;
+ q:=public.offline_pos_v1(br2,'open',off,jsonb_build_object('limit',1,'cash',cashid));
+ assert (q->'catalog'->0->>'price')::numeric=2000;
+ assert public.offline_pos_v1(br2,'finish',off,'{}')->>'finished'='true';
  q:=public.create_pos_sale_with_promotions(items,20,'cash',br2,20,null,null,gen_random_uuid());sid:=(q->>'sale_id')::uuid;
  pur:=public.register_purchase('QA-AF07-1',null,null,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',2,'unit_cost',16)),null,br2);
  pur2:=public.register_purchase('QA-AF07-2',null,null,jsonb_build_array(jsonb_build_object('product_id',p,'quantity',2,'unit_cost',17)),null,br2);
