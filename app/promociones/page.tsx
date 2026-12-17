@@ -118,7 +118,7 @@ function Promociones({negocioId}:{negocioId:string}){
  const name=(id:string|null)=>products.find(p=>p.id===id)?.name??"Producto no disponible";
  const visible=promos.filter(p=>(filter==="Todas"||status(p)===filter)&&[p.name,name(p.product_id),kindLabel[p.kind]].some(s=>s.toLowerCase().includes(search.toLowerCase())));
  const selected=products.find(p=>p.id===form.product_id);
- const weighted=selected?.sale_unit==="kg";
+ const weighted=form.scope==="product"&&selected?.sale_unit==="kg";
  const scopes:Scope[]=["product","cart","bundle"];
  return <main className="min-h-screen bg-slate-50 px-4 py-7 sm:px-8">
    <div className="mx-auto max-w-7xl space-y-6">

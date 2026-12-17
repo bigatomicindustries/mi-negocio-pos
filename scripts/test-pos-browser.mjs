@@ -72,7 +72,7 @@ try {
   let pointFixture=null, linkFixture=false;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
-  const productWrites = [];
+  const productWrites = [];let af05Fixture=false;const af05Promos=[];
   const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
@@ -148,6 +148,8 @@ try {
       assert.equal(a.p_initial_stock,0);assert.equal(a.p_minimum_stock,0);
       return send({product_id:a.p_sale_unit==="kg"?quickKg:quickPiece,branch_id:a.p_branch_id,name:a.p_name,barcode:a.p_barcode,cost_price:a.p_cost_price,sale_price:a.p_sale_price,sale_unit:a.p_sale_unit,stock:0,minimum_stock:0});
     }
+    if(af05Fixture&&path==="/rest/v1/products"){assert.equal(url.searchParams.get("sale_unit"),"in.(piece,kg)");return list([{id:product,name:"QA piece",sale_price:15,cost_price:5,sale_unit:"piece"},{id:kgProduct,name:"QA weight",sale_price:100,cost_price:20,sale_unit:"kg"}]);}
+    if(af05Fixture&&path==="/rest/v1/pos_promotions"){if(req.method()==="POST"){const q=req.postDataJSON();const row={...q,id:"qa-promo-"+af05Promos.length};af05Promos.push(row);return send({id:row.id});}return list(af05Promos);}
     if(path==="/rest/v1/branch_inventory") {
       if(branchPurchaseFixture&&url.searchParams.get("branch_id")==="eq."+secondBranch)
         return list([{stock:7,product:{id:branchBProduct,name:"QA product B",barcode:null,sale_price:20,sale_unit:"piece"}}]);
@@ -535,6 +537,36 @@ try {
   console.log("PASS: platform-admin shortcut in account menu on desktop and mobile");
   console.log("PASS: account menu, locked email, name edit, direct theme cycle, session revocation and mobile layout");
   console.log("PASS: persistent navigation, background toggle, keyboard, focus and hydration");
+  // AF-05: configure fractional product promotion and mixed bundle in the actual UI.
+  af05Fixture=true;fixtureTier="business-v1";
+  const af05Page=await context.newPage({viewport:{width:1280,height:900}});
+  await af05Page.goto(base+"/promociones");
+  await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).click();
+  const af05Dialog=af05Page.getByRole("dialog",{name:"Nueva promoción"});
+  await af05Dialog.getByRole("textbox",{name:"Nombre",exact:true}).fill("QA descuento kg");
+  await af05Dialog.getByRole("combobox").nth(2).selectOption(kgProduct);
+  assert.equal(await af05Dialog.getByRole("combobox").nth(1).locator('option[value="buy_pay"]').count(),0);
+  await af05Dialog.getByLabel("Cantidad mínima (kg)").fill("2.125");
+  await af05Dialog.getByLabel("Descuento (%)").fill("10");
+  await af05Dialog.locator('button[type="submit"]').click();
+  await af05Page.getByText("Promoción guardada.",{exact:true}).waitFor();
+  assert.equal(af05Promos[0].min_quantity,2.125);assert.equal(af05Promos[0].product_id,kgProduct);
+  await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).click();
+  await af05Dialog.getByRole("textbox",{name:"Nombre",exact:true}).fill("QA paquete mixto");
+  await af05Dialog.getByRole("combobox").first().selectOption("bundle");
+  await af05Dialog.getByLabel("Producto 1",{exact:true}).selectOption(kgProduct);
+  await af05Dialog.getByLabel("Producto 2",{exact:true}).selectOption(product);
+  await af05Dialog.getByLabel("Cantidad 1",{exact:true}).fill("0.375");
+  const af05PieceQty=af05Dialog.getByLabel("Cantidad 2",{exact:true});
+  await af05PieceQty.fill("1.5");
+  assert.equal(await af05PieceQty.evaluate(el=>el.validity.stepMismatch),true);
+  await af05PieceQty.fill("2");
+  await af05Dialog.getByLabel("Precio del grupo o paquete ($)").fill("50");
+  await af05Dialog.locator('button[type="submit"]').click();
+  await af05Page.getByText("Promoción guardada.",{exact:true}).waitFor();
+  assert.deepEqual(af05Promos[1].requirements,[{product_id:kgProduct,quantity:0.375},{product_id:product,quantity:2}]);
+  await af05Page.close();af05Fixture=false;fixtureTier="basic-v1";
+  console.log("PASS AF-05: decimal weight promotion, mixed bundle, integer piece validation");
   // AF-04: exercise af04History beyond 50, combined server filters and mobile layout.
   fixtureTier="business-v1";transferFixture=true;transferHistoryFixture=true;
   const af04HistoryPage=await context.newPage({viewport:{width:1280,height:900}});
