@@ -25,7 +25,7 @@ alter table pos_internal.offline_device_write_context enable row level security;
 revoke all on pos_internal.offline_device_write_context from public,anon,authenticated,service_role;
 
 create function pos_internal.guard_delegated_drawer_write() returns trigger
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $guard$
 declare old_cash uuid; new_cash uuid;
 begin
  if tg_op<>'INSERT' then old_cash:=old.cash_session_id; end if;
@@ -38,7 +38,7 @@ begin
  then raise exception 'Caja reservada para terminal firmada. Concilia primero.' using errcode='55000'; end if;
  if tg_op='DELETE' then return old; end if;
  return new;
-end $;
+end $guard$;
 revoke all on function pos_internal.guard_delegated_drawer_write() from public,anon,authenticated,service_role;
 create trigger offline_device_sales_guard before insert or update or delete on public.sales
  for each row execute function pos_internal.guard_delegated_drawer_write();
@@ -49,7 +49,7 @@ create trigger offline_device_movements_guard before insert or update or delete 
 -- Do not block updates of existing external payments: late notifications must
 -- remain observable and will be caught by the closing reconciliation checks.
 create function pos_internal.guard_delegated_payment_intent() returns trigger
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $guard$
 begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('offline-device-prepare:'||new.branch_id::text,0));
  if exists(select 1 from pos_internal.offline_sessions s
@@ -57,7 +57,7 @@ begin
    where s.finished is null and s.business_id=new.business_id and s.branch_id=new.branch_id)
  then raise exception 'Sucursal reservada para terminal firmada; no inicies otro cobro.' using errcode='55000'; end if;
  return new;
-end $;
+end $guard$;
 revoke all on function pos_internal.guard_delegated_payment_intent() from public,anon,authenticated,service_role;
 create trigger offline_device_payment_guard before insert on public.pos_payment_requests
  for each row execute function pos_internal.guard_delegated_payment_intent();
