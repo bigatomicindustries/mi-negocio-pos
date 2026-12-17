@@ -115,7 +115,7 @@ export function useSalesController({ sucursalActiva, cargandoSucursales, onReque
   const draftInventoryReady=!activeDraft||validatedDraft===activeDraft.id;
   const draftBlocked=!draftReady||!draftInventoryReady||!!draftInventoryError;
   const invalidQuantity = hasInvalidCart(cart);
-  useEffect(()=>{if(pendingReady&&pendingSale&&drafts.ready){try{drafts.consume(pendingSale.args.p_client_operation_id);}catch{/* recovery remains visible and checkout blocked */}}},[pendingReady,pendingSale?.args.p_client_operation_id,drafts.ready]);
+  useEffect(()=>{if(pendingReady&&pendingSale&&drafts.ready){try{void drafts.consume(pendingSale.args.p_client_operation_id).catch(()=>{});}catch{/* recovery remains visible and checkout blocked */}}},[pendingReady,pendingSale?.args.p_client_operation_id,drafts.ready]);
   // Revalidate every restored/activated cart against the branch, including
   // products outside the visible catalog page; do not silently reduce quantities.
   useEffect(()=>{
@@ -296,7 +296,7 @@ function disminuirCantidad(id: string) {if(cobroEnCurso.current||!draftReady||pe
   function parkDraft(){if(!cobroEnCurso.current&&!pendingSale&&draftReady&&!mostrarPago){drafts.park();setMostrarCarritoMovil(false);}}
   function resumeDraft(id:string){if(!cobroEnCurso.current&&!pendingSale&&draftReady&&!mostrarPago){drafts.resume(id);setMostrarCarritoMovil(false);}}
   function discardDraft(id:string){if(!cobroEnCurso.current&&!pendingSale&&draftReady&&!mostrarPago&&window.confirm("¿Eliminar esta venta en espera sin cobrar?"))drafts.discard(id);}
-  function claimLinkDraft(id:string){drafts.consume(id);setMostrarPago(false);setMostrarCarritoMovil(false);}
+  async function claimLinkDraft(id:string){await drafts.consume(id);setMostrarPago(false);setMostrarCarritoMovil(false);}
 
 
   // =========================
@@ -333,7 +333,7 @@ async function abrirCobro() {
     if(currentBranch.current!==sucursalActiva.id)return;
     if(error)throw new Error("No se pudo comprobar la caja. Conservamos tu carrito. Intenta de nuevo.");
     if(!data?.id)throw new Error("La caja está cerrada. Abre la caja para cobrar. Conservamos tu carrito.");
-    drafts.assertCurrent(activeDraft.id);
+    await drafts.assertCurrent(activeDraft.id);
   } catch (error) {
     alert(error instanceof Error ? error.message : "No se pudo proteger el cobro.");
     return;
@@ -404,7 +404,7 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
     }
     if (!operation) {
       if(!activeDraft)throw new Error("No hay borrador activo.");
-      drafts.assertCurrent(activeDraft.id);
+      await drafts.assertCurrent(activeDraft.id);
       if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===activeDraft.id)throw new Error("Recupera primero el enlace de pago de esta venta.");
       operation = {
         args: {
@@ -432,26 +432,26 @@ async function cobrarVenta(retry = false, mixedParts?: PaymentParts, paymentMeta
     // Manual authorization is checked before consuming the draft or saving a new
     // payment intent. A pending approval is not a sale or a payment.
     if(manual&&!serverOwn){
-      if(!retry)drafts.assertCurrent(operationId);
+      if(!retry)await drafts.assertCurrent(operationId);
       const {data,error}=await supabase.rpc("request_manual_payment_approval",{p_args:operation.args});
       if(error)throw new Error(error.message);
       if(data?.status==="pending"){alert("Autorización solicitada. Otro administrador o gerente debe aprobarla en Historial → Conciliación bancaria. Después vuelve a confirmar el mismo pago, sin cambiar sus datos.");return;}
       if(!["not_required","approved"].includes(data?.status))throw new Error("No se pudo verificar la autorización.");
-      if(!retry){drafts.assertCurrent(operationId);if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===operationId)throw new Error("Recupera primero el enlace de pago de esta venta.");}
+      if(!retry){await drafts.assertCurrent(operationId);if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===operationId)throw new Error("Recupera primero el enlace de pago de esta venta.");}
       // Server guard validates current policy and consumes approval atomically.
       // On response loss, the draft UUID lets the durable recovery claim it.
       await prepareRecoverableSale(operation);
     }
-    if(!serverOwn&&!readPendingSale(window.localStorage,key)){
-      if(!retry){drafts.assertCurrent(operationId);if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===operationId)throw new Error("Recupera primero el enlace de pago de esta venta.");}
-      savePendingSale(window.localStorage,key,operation);
+    // Persist the journal before retiring the draft or writing the local reference.
+    // The database trigger atomically validates and consumes the exact active UUID.
+    if(!manual&&!serverOwn){
+      if(!retry){await drafts.assertCurrent(operationId);if(linkKey&&readCheckoutIntent(window.localStorage,linkKey)?.operation===operationId)throw new Error("Recupera primero el enlace de pago de esta venta.");}
+      await prepareRecoverableSale(operation);
     }
-    drafts.consume(operationId);
+    try{if(!readPendingSale(window.localStorage,key))savePendingSale(window.localStorage,key,operation);}catch{/* durable server intent exists */}
+    await drafts.consume(operationId);
     setPendingSale(operation);
     setMostrarPago(false);
-    // For Point, only prepare if the server has not already accepted the UUID.
-    if(!manual&&(!retry||!operation.args.p_point||!serverOwn))await prepareRecoverableSale(operation);
-    try{if(!readPendingSale(window.localStorage,key))savePendingSale(window.localStorage,key,operation);}catch{/* durable server intent exists */}
 
     const result = await confirmRecoverableSale(operation);
     if (result.status === "pending") return;
@@ -680,10 +680,10 @@ ${formatoDinero(item.subtotal)}`;
 
   function requestClose() {
     if (!onRequestClose || cobroEnCurso.current || procesandoCobro || pendingSale) return;
-    if (cart.length>0&&!draftReady&&!window.confirm("No se pudo guardar el borrador. ¿Cerrar de todos modos?"))return;
+    if (cart.length>0&&(!draftReady||drafts.syncing)&&!window.confirm("No se pudo guardar el borrador. ¿Cerrar de todos modos?"))return;
     onRequestClose();
   }
 
-  return { pointTerminal, pointTerminalStatus, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose, draftReady, draftBlocked, draftInventoryError, setDraftInventoryRetry, draftError:drafts.error, retryDrafts:drafts.reload, activeDraft, waitingDrafts:drafts.book.waiting, parkDraft, resumeDraft, discardDraft, assertDraftCurrent:drafts.assertCurrent, claimLinkDraft };
+  return { pointTerminal, pointTerminalStatus, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryRows, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose, draftReady, draftBlocked, draftInventoryError, setDraftInventoryRetry, draftError:drafts.error,draftSyncing:drafts.syncing,retryDrafts:drafts.reload, activeDraft, waitingDrafts:drafts.book.waiting, parkDraft, resumeDraft, discardDraft, assertDraftCurrent:drafts.assertCurrent, claimLinkDraft };
 }
 export type SalesController=ReturnType<typeof useSalesController>;

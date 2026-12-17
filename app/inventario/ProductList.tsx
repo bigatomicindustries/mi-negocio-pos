@@ -28,11 +28,12 @@ type Props = {
   onClear: () => void;
   onEdit: (item: Producto) => void;
   onStock: (item: Producto) => void;
+  onPolicy: (item: Producto) => void;
   money: (value: number) => string;
   quantity: (value: number) => string;
 };
 
-export function ProductList({ products, canManage, filtered, onClear, onEdit, onStock, money, quantity }: Props) {
+export function ProductList({ products, canManage, filtered, onClear, onEdit, onStock, onPolicy, money, quantity }: Props) {
   if (!products.length) return <EmptyState title={filtered ? "No encontramos productos" : "Aún no hay productos"}>
     {filtered ? <Button tone="secondary" onClick={onClear}>Limpiar filtros</Button> :
       canManage ? "Usa “Nuevo producto” para comenzar." : "Consulta el catálogo con tu administrador."}
@@ -41,8 +42,8 @@ export function ProductList({ products, canManage, filtered, onClear, onEdit, on
     <thead><tr>
       <th scope="col">Producto</th>
       <th scope="col">Código</th>
-      {canManage && <th scope="col">Costo</th>}
-      <th scope="col">Precio</th>
+      {canManage && <th scope="col">Costo sucursal</th>}
+      <th scope="col">Precio sucursal</th>
       <th scope="col">Stock</th>
       <th scope="col">Estado</th>
       {canManage && <th scope="col" className="text-right">Acciones</th>}
@@ -65,8 +66,9 @@ export function ProductList({ products, canManage, filtered, onClear, onEdit, on
           low ? "bg-(--ui-warning-bg) text-(--ui-warning)" : "bg-(--ui-success-bg) text-(--ui-success)"}`}>
           {empty ? "Sin existencias" : low ? "Stock bajo" : "Disponible"}
         </span></td>
-        {canManage && <td><div className="flex justify-end gap-2">
+        {canManage && <td><div className="flex flex-wrap justify-end gap-2">
           <Button tone="secondary" onClick={() => onEdit(item)}>Editar</Button>
+          <Button tone="secondary" onClick={() => onPolicy(item)}>Precios y costos</Button>
           <Button onClick={() => onStock(item)}>Existencias</Button>
         </div></td>}
       </tr>;

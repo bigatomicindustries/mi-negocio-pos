@@ -33,6 +33,7 @@ export async function loadPurchaseProducts(branchId: string, signal: AbortSignal
         .from("branch_inventory")
         .select(`
           stock,
+          sale_price_override,
           product:products!inner (
             id,
             name,
@@ -48,7 +49,7 @@ export async function loadPurchaseProducts(branchId: string, signal: AbortSignal
       const {
         data: costosData,
         error: costosError,
-      } = await fetchAllPages((from, to) => supabase.rpc("get_product_costs").order("id").range(from, to).abortSignal(signal));
+      } = await fetchAllPages((from, to) => supabase.rpc("get_branch_product_costs",{p_branch:branchId}).order("id").range(from, to).abortSignal(signal));
 
       if (costosError) throw costosError;
 
@@ -71,7 +72,7 @@ export async function loadPurchaseProducts(branchId: string, signal: AbortSignal
             name: item.product.name,
             barcode: item.product.barcode,
             stock: Number(item.stock),
-            sale_price: Number(item.product.sale_price),
+            sale_price: Number(item.sale_price_override??item.product.sale_price),
             sale_unit: item.product.sale_unit,
             cost_price:
               costosPorProducto.get(item.product.id) ?? 0,

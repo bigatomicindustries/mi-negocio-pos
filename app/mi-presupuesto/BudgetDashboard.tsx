@@ -226,11 +226,6 @@ export default function BudgetDashboard({ summary, entries, cards, period, day, 
       <div className="budget-hero-main"><span className="budget-hero-label">Disponible acumulado</span><strong>{money(balances.free)}</strong><small>Flujo del periodo {money(totals.available)} · Efectivo y débito libres.</small></div>
       <div className="budget-hero-side"><span>Balance de ingresos y gastos</span><strong data-negative={balance < 0}>{money(balance)}</strong><small>Ingresos menos gastos, incluidas compras a crédito.</small></div>
     </section>
-    <dl className="ledger-balances" aria-label="Saldos actuales">
-      {accounts.map(([name, amount]) => <div key={name}><dt>{name}</dt><dd>{money(amount)}</dd></div>)}
-    </dl>
-    {!!summary.unresolved && <p role="status">Hay {summary.unresolved} movimientos sin cuenta identificada. Los saldos son provisionales hasta conciliarlos.</p>}
-    {cards.some(card => card.card_type === "Crédito" && card.credit_limit == null) && <p>Deuda y patrimonio estimados por falta de límite de crédito.</p>}
     <dl className="budget-metrics overview-metrics">{metrics.filter(metric => metric.key !== "available").map(metric => <div className={`metric metric-${metric.key}`} key={metric.key}>
       <dt><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={metric.icon} /></svg>
@@ -238,6 +233,11 @@ export default function BudgetDashboard({ summary, entries, cards, period, day, 
       <dd>{money(totals[metric.key])}
       </dd>
     </div>)}</dl>
+    <dl className="ledger-balances" aria-label="Saldos actuales">
+      {accounts.map(([name, amount]) => <div key={name}><dt>{name}</dt><dd>{money(amount)}</dd></div>)}
+    </dl>
+    {!!summary.unresolved && <p role="status">Hay {summary.unresolved} movimientos sin cuenta identificada. Los saldos son provisionales hasta conciliarlos.</p>}
+    {cards.some(card => card.card_type === "Crédito" && card.credit_limit == null) && <p>Deuda y patrimonio estimados por falta de límite de crédito.</p>}
     <MonthlyIndicators today={today} entries={monthlyEntries} day={day} period={period} loading={monthlyLoading} onRetry={onRetryMonth} />
     <div className="budget-charts">
       <SpendingChart key={period + day} ranking={totals.ranking} expense={totals.expense} />

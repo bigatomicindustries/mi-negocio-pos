@@ -262,10 +262,15 @@ function PersonalBudget({ owner }: { owner: string }) {
       </section>
     </div>
     <section className="panel budget-history" hidden={view !== "Historial"}><h2>Historial de movimientos</h2>
-          <label className="history-search">Buscar movimientos<input type="search" placeholder="Concepto, categoría o tarjeta…" value={historySearch} maxLength={160} onChange={event => { setHistorySearch(event.target.value); setHistoryPage(0); }} /></label>
           <div className="history-filters">
-            <div className="choices">{(["Todos", ...kinds, "Abono", "Transferencia", "Ajuste", "Programados", "Revertidos"] as const).map(item => <button key={item} aria-pressed={item === filter} onClick={() => {setFilter(item); setHistoryPage(0);}}>{item}</button>)}</div>
-            {periodControls}
+            <div className="history-toolbar">
+              <label className="history-search">Buscar movimientos<input type="search" placeholder="Concepto, categoría o tarjeta…" value={historySearch} maxLength={160} onChange={event => { setHistorySearch(event.target.value); setHistoryPage(0); }} /></label>
+              {periodControls}
+            </div>
+            <div className="history-types" role="group" aria-label="Tipo o estado del movimiento">
+              <span className="history-filter-label" aria-hidden="true">Tipo o estado</span>
+              <div className="choices">{(["Todos", ...kinds, "Abono", "Transferencia", "Ajuste", "Programados", "Revertidos"] as const).map(item => <button type="button" key={item} aria-pressed={item === filter} onClick={() => {setFilter(item); setHistoryPage(0);}}>{item}</button>)}</div>
+            </div>
           </div>
           {!data && loadStatus}
           {page === undefined && view === "Historial" && <p role="status">Cargando historial…</p>}

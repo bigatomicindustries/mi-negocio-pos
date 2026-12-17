@@ -88,6 +88,7 @@ export default function CardEditor({ card, owner, onClose, onSave, today }: {
           min={initialDebt / 100} max="999999999999.99" defaultValue={card.credit_limit ?? card.opening_available} required={!confirm} /></label>
         <label>Día de corte mensual{!credit && " (opcional)"}<input name="cutoff" type="number" min="1" max="31" step="1" value={cutoff} onChange={e => setCutoff(e.target.value)} required={credit && !confirm} /></label>
         {credit && <label>Día límite de pago mensual (opcional)<input name="payment_day" type="number" min="1" max="31" step="1" inputMode="numeric" placeholder="1–31" value={payment} onChange={e => setPayment(e.target.value)} /></label>}
+        {credit && !!card.installments?.length && <small>Los MSI ya registrados conservan las fechas de corte y pago originales. Los cambios aquí se aplican a compras nuevas y cargos normales.</small>}
         <CardColorPicker bank={bank} color={color} onColor={setColor}/></div>
       {confirm && <p>¿Archivar «{card.name}»? Se conservarán los saldos, las deudas y el historial.</p>}
       <div className="editor-actions">

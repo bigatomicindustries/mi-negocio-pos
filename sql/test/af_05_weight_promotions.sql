@@ -1,0 +1,78 @@
+begin;
+-- Mirror live SELECT grants for the invoker RPC in the disposable CI snapshot.
+grant select on public.products,public.branch_inventory,public.pos_promotions to authenticated;
+grant insert(business_id,name,kind,scope,product_id,min_quantity,value,requirements,starts_at,ends_at,active) on public.pos_promotions to authenticated;
+grant update(name,kind,scope,product_id,min_quantity,value,requirements,starts_at,ends_at,active) on public.pos_promotions to authenticated;
+set local statement_timeout='40s';
+set local plpgsql.check_asserts=on;
+do $qa$
+declare
+ b uuid:=gen_random_uuid(); br uuid:=gen_random_uuid(); other_b uuid:=gen_random_uuid(); other_br uuid:=gen_random_uuid();
+ u uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); foreign_user uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); plan uuid;
+ kg uuid:=gen_random_uuid(); promo uuid; q jsonb; items jsonb; sid uuid; line_id uuid; result jsonb; paid_line numeric;
+begin
+ select id into strict plan from public.plans where active and max_users>=2 order by max_users desc,id limit 1;
+ insert into auth.users(id,email,aud,role,email_confirmed_at) values(u,u::text||'@example.test','authenticated','authenticated',now()),(cashier,cashier::text||'@example.test','authenticated','authenticated',now()),(foreign_user,foreign_user::text||'@example.test','authenticated','authenticated',now());
+ insert into public.businesses(id,name,slug) values(b,'QA recovery',b::text),(other_b,'QA foreign',other_b::text);
+ insert into public.subscriptions(business_id,plan_id,status,current_period_ends_at) values(b,plan,'active',now()+interval '30 days'),(other_b,plan,'active',now()+interval '30 days');
+ insert into public.profiles(id,full_name,role,business_id) values(u,'QA admin','admin',b),(cashier,'QA cashier','cashier',b),(foreign_user,'QA foreign','admin',other_b);
+ insert into public.branches(id,business_id,name,is_main) values(br,b,'QA branch',true),(other_br,other_b,'QA other branch',true);
+ insert into public.profile_branches(profile_id,branch_id,business_id) values(u,br,b),(cashier,br,b),(foreign_user,other_br,other_b);
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+ insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(p,b,'QA product',5,15,'piece');
+ insert into public.branch_inventory(business_id,branch_id,product_id,stock) values(b,br,p,10) on conflict(branch_id,product_id) do update set stock=10;
+ perform set_config('request.jwt.claim.sub',u::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',u,'role','authenticated')::text,true);
+
+ insert into public.products(id,business_id,name,cost_price,sale_price,sale_unit) values(kg,b,'QA weight',20,100,'kg');
+ insert into public.branch_inventory(business_id,branch_id,product_id,stock) values(b,br,kg,20) on conflict(branch_id,product_id) do update set stock=20;
+ set local role authenticated;
+ assert public.pos_weight_promotion_discount('wholesale',75.55,0.5,100,0.5)=12.22;
+ assert public.pos_weight_promotion_discount('group_price',4,0.5,19.99,0.25)=2;
+ insert into public.pos_promotions(business_id,name,kind,scope,product_id,min_quantity,value,active) values(b,'QA volume','percent','product',kg,2.125,10,true) returning id into promo;
+ items:=jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',2.124));
+ assert (public.quote_pos_sale(items,br)->>'total')::numeric=212.40;
+ items:=jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',2.125));
+ q:=public.quote_pos_sale(items,br);
+ assert (q->>'subtotal')::numeric=212.50 and (q->>'discount')::numeric=21.25 and (q->>'total')::numeric=191.25,q::text;
+ update public.pos_promotions set kind='fixed',value=3.33,min_quantity=0.125 where id=promo;
+ items:=jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',1.237));
+ q:=public.quote_pos_sale(items,br);
+ assert (q->>'discount')::numeric=4.12 and (q->>'total')::numeric=119.58,q::text;
+ update public.pos_promotions set kind='wholesale',value=75.55,min_quantity=0.750 where id=promo;
+ q:=public.quote_pos_sale(items,br);
+ assert (q->>'total')::numeric=93.46,q::text;
+ update public.pos_promotions set kind='group_price',value=40,min_quantity=0.500 where id=promo;
+ q:=public.quote_pos_sale(items,br);
+ assert (q->>'total')::numeric=103.70,q::text;
+ update public.pos_promotions set value=1 where id=promo;
+ assert (public.quote_pos_sale(jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',1)),br)->>'discount')::numeric=0;
+ update public.pos_promotions set active=false where id=promo;
+ begin insert into public.pos_promotions(business_id,name,kind,scope,product_id,min_quantity,value) values(b,'bad piece','percent','product',p,1.5,10);raise exception 'fractional pieces accepted' using errcode='XX000';exception when invalid_parameter_value then null;end;
+ begin insert into public.pos_promotions(business_id,name,kind,scope,product_id,min_quantity,value) values(b,'bad buy pay','buy_pay','product',kg,2,1);raise exception 'weight buy pay accepted' using errcode='XX000';exception when invalid_parameter_value then null;end;
+ begin insert into public.pos_promotions(business_id,name,kind,scope,min_quantity,value,requirements) values(b,'bad bundle','bundle','bundle',1,50,jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',0.5),jsonb_build_object('product_id',p,'quantity',1.5)));raise exception 'fractional piece bundle accepted' using errcode='XX000';exception when invalid_parameter_value then null;end;
+ insert into public.pos_promotions(business_id,name,kind,scope,min_quantity,value,requirements,active)
+ values(b,'QA mixed bundle','bundle','bundle',1,50,jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',0.500),jsonb_build_object('product_id',p,'quantity',1)),true) returning id into promo;
+ items:=jsonb_build_array(jsonb_build_object('product_id',kg,'quantity',1.237),jsonb_build_object('product_id',p,'quantity',2));
+ q:=public.quote_pos_sale(items,br);
+ assert (q->>'subtotal')::numeric=153.70 and (q->>'discount')::numeric=30 and (q->>'total')::numeric=123.70,q::text;
+ assert (select sum((x->>'subtotal')::numeric) from jsonb_array_elements(q->'lines') x)=123.70;
+ assert (select sum((x->>'quantity')::numeric) from jsonb_array_elements(q->'lines') x where x->>'product_id'=kg::text)=1.237;
+ perform public.open_cash_session(100,br);
+ result:=public.create_pos_sale_with_promotions(items,123.70,'cash',br,123.70,null,null,gen_random_uuid());
+ sid:=(result->>'sale_id')::uuid;
+ reset role;
+ assert (select total=123.70 and discount=30 from public.sales where id=sid);
+ assert (select stock from public.branch_inventory where product_id=kg and branch_id=br)=18.763;
+ assert (select stock from public.branch_inventory where product_id=p and branch_id=br)=8;
+ assert (select sum(subtotal) from public.sale_items where sale_id=sid)=123.70;
+ select id,subtotal into strict line_id,paid_line from public.sale_items where sale_id=sid and product_id=kg;
+ set local role authenticated;
+ q:=public.quote_sale_return(sid,jsonb_build_array(jsonb_build_object('sale_item_id',line_id,'quantity',1.237)));
+ assert (q->>'total')::numeric=paid_line,q::text;
+ reset role;
+end $qa$;
+set constraints all immediate;
+rollback;
+select 'PASS AF-05: fractional thresholds, four weight rules, mixed bundle, cost floor, exact totals, stock and return' result;

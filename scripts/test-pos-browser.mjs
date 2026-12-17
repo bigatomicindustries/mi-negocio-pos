@@ -30,10 +30,10 @@ let manualPolicyFixture=false;const manualApprovalAttempts=[];
 const purchaseAttempts=[];const purchaseReceipts=new Map();const quickProductAttempts=[];
 const quickKg="10000000-0000-4000-8000-000000000093",quickPiece="10000000-0000-4000-8000-000000000094";
 const saleAttempts=[];const returnAttempts=[];let returnedQuantity=0;
-let quoteReturnFixture=false,failReturnQuote=false;const returnQuoteAttempts=[];
+let quoteReturnFixture=false,failReturnQuote=false,af08Fixture=false;const returnQuoteAttempts=[];
 const quoteAttempts=[];
 const recoveryJournal=new Map(); let loseSaleResponse=false;
-const durableJournal=new Map();let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
+const durableJournal=new Map();let transferHistoryFixture=false;const transferHistoryRequests=[];let loseReturnResponse=false,transferFixture=false,transferStock=100,transferCommits=0,transferAttempts=[],reconciliationFixture=false,cashRecoveryFixture=false,recoveryCash=null;const supervisorRequests=[];
 const extraRecovery=Array.from({length:131},(_,i)=>({operation_id:'qa-pending-'+i,user_id:'qa-other-'+i,cashier:'QA cajero '+i,status:i%2?'committed':'pending',created_at:'2026-12-10T12:00:00Z',total:15,payment_method:'cash',sale_number:'QA-REC-'+i,message:null,own:false,args:null}));
 const catalogRequests=[];let saleStock=2;let kgFixture=false;const kgProduct="10000000-0000-4000-8000-000000000095";
 const extraProducts=Array.from({length:55},(_,i)=>({stock:3,minimum_stock:0,product:{id:"20000000-0000-4000-8000-"+String(i+1).padStart(12,"0"),name:"ZZ extra "+String(i+1).padStart(2,"0"),barcode:String(100000000000+i),sale_price:15,sale_unit:"piece"}}));
@@ -63,20 +63,49 @@ try {
   },{session});
   let fixtureTier = "basic-v1";
   let fixtureRole = "admin";
+  let fixturePlatformAdmin = false;
+  let profileName = "QA admin", otherSessionsClosed = false, passwordUpdated = false;
+  const accountSession = {id:"qa-session",started_at:"2026-12-16T12:00:00Z",last_activity:"2026-12-16T12:00:00Z",browser:"Chrome/130 Windows",current_session:true};
   let incidentRow={operation_id:"10000000-0000-4000-8000-000000000084",cashier:"QA cajero original",amount:123.45,method:"transfer",created_at:"2026-12-10T12:00:00Z",incident_status:"open",revision:0,responsible_id:null,responsible:null,cash_session_id:"10000000-0000-4000-8000-000000000085",cash_status:"closed",closed_at:"2026-12-10T15:00:00Z",journal_status:"pending",is_point:false,allowed_resolutions:["unpaid","refunded"]};
   const incidentEvents=[];
   let manualFixture=false; let cashEntries=0; let reportsDashboardFixture=false;
   let pointFixture=null, linkFixture=false;
   const financialRows=[];let loseFinancialConfirm=true,loseFinancialPrepare=false;let financialCommits=0;const manualReceipts=new Map();const manualAttempts=[];
   const manualCashId="10000000-0000-4000-8000-000000000077";
-  const productWrites = [];
+  const productWrites = [];const af07Policies=new Map();const af07PolicyWrites=[];let af05Fixture=false;const af05Promos=[];
   const inventoryRows=[{id:product,name:"QA replenishment",barcode:"QA-R",stock:3,minimum_stock:5,sale_price:15,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000078",name:"QA exhausted",barcode:"QA-E",stock:0,minimum_stock:0,sale_price:10,cost_price:5,sale_unit:"piece"},{id:"10000000-0000-4000-8000-000000000079",name:"QA sufficient",barcode:"QA-S",stock:10,minimum_stock:2,sale_price:20,cost_price:5,sale_unit:"piece"}];
+  // AF-06: shared mock database, not browser storage.
+  const draftBooks=new Map(),draftRetired=new Set();
+  const emptyDraftBook=()=>({version:1,active:null,waiting:[]});
+  const scopeFor=br=>[business,actor,br].join(":");
+  const serverDraft=scope=>draftBooks.get(scope)??{book:emptyDraftBook(),revision:0,updated_at:null};
+  const sameDraftBook=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+  const entries=b=>[...(b.active?[b.active]:[]),...b.waiting];
+  const retireDraft=q=>{
+    const scope=scopeFor(q.p_branch_id),r=serverDraft(scope),id=q.p_client_operation_id;
+    if(r.book.active?.id===id){draftRetired.add(id);draftBooks.set(scope,{...r,book:{...r.book,active:null},revision:r.revision+1});}
+  };
+  const draftSync=async page=>{await page.getByText("Sincronizando borradores con el servidor…",{exact:true}).waitFor({state:"hidden"});};
   await context.route(api+"/**", async route => {
     const req = route.request(), url = new URL(req.url()), path = url.pathname;
-    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,OPTIONS","content-type":"application/json"};
+    const headers = {"access-control-allow-origin":"*","access-control-allow-headers":"*","access-control-allow-methods":"GET,POST,PATCH,PUT,DELETE,OPTIONS","content-type":"application/json"};
     const send = (data,status=200) => route.fulfill({status,headers,body:JSON.stringify(data)});
     if(req.method()==="OPTIONS") return route.fulfill({status:204,headers});
-    if(path==="/auth/v1/user") return send(user);
+    if(path==="/auth/v1/user"){if(req.method()==="PUT"){const q=req.postDataJSON();assert.equal(q.current_password,"QA-current-password");assert.equal(q.password,"QA-new-password");assert.equal(q.email,undefined);passwordUpdated=true;}return send(user);}
+    if(path==="/auth/v1/logout"){assert.equal(url.searchParams.get("scope"),"others");otherSessionsClosed=true;return route.fulfill({status:204,headers});}
+    if(path==="/rest/v1/rpc/record_my_account_access")return send(null);
+    if(path==="/rest/v1/rpc/get_sale_draft_book"){const q=req.postDataJSON();assert.equal(q.p_scope,scopeFor(q.p_branch));return send(serverDraft(q.p_scope));}
+    if(path==="/rest/v1/rpc/save_sale_draft_book"){
+      const q=req.postDataJSON();assert.equal(q.p_scope,scopeFor(q.p_branch));const r=serverDraft(q.p_scope);let book=q.p_book;
+      if(q.p_import){book=structuredClone(r.book);for(const d of entries(q.p_book)){if(draftRetired.has(d.id)||entries(book).some(x=>x.id===d.id))continue;if(!book.active&&d.id===q.p_book.active?.id)book.active=d;else book.waiting.push(d);}}
+      else if(q.p_revision!==r.revision&&!sameDraftBook(book,r.book))return send({code:"40001",message:"Los borradores cambiaron en otro dispositivo."},409);
+      if(entries(book).some(d=>draftRetired.has(d.id)))return send({code:"40001",message:"Borrador retirado."},409);
+      if(sameDraftBook(book,r.book))return send(r);
+      for(const d of entries(r.book))if(!entries(book).some(x=>x.id===d.id))draftRetired.add(d.id);
+      const next={book,revision:r.revision+1,updated_at:new Date().toISOString()};draftBooks.set(q.p_scope,next);return send(next);
+    }
+    if(path==="/rest/v1/rpc/get_my_account_sessions")return send([accountSession,...(otherSessionsClosed?[]:[{...accountSession,id:"qa-other-session",browser:"Firefox/130 Linux",current_session:false}])]);
+    if(path==="/rest/v1/rpc/get_my_account_access_history")return send([accountSession]);
     const offset = Number(url.searchParams.get("offset") || req.headers()["range"]?.split("-")[0] || 0);
     const list = rows => send(offset>0?[]:rows);
     if(path==="/rest/v1/rpc/list_financial_incidents"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);const rows=q.p_status==="all"||(q.p_status==="resolved")===(incidentRow.incident_status==="resolved")?[incidentRow]:[];return send({rows,total:rows.length,amount:rows.length?incidentRow.amount:0,responsibles:[{id:actor,name:"QA admin"}]});}
@@ -88,9 +117,9 @@ try {
     if(path==="/rest/v1/rpc/checkout_point_terminal") return send(pointFixture);
     if(path==="/rest/v1/rpc/checkout_link_connection") return send({enabled:linkFixture});
     if(path==="/rest/v1/rpc/list_checkout_creation_recovery") return send([]);
-    if(path==="/rest/v1/profiles") return send({id:actor,full_name:"QA admin",role:fixtureRole,active:true,business_id:business});
+    if(path==="/rest/v1/profiles"){if(req.method()==="PATCH"){assert.equal(url.searchParams.get("id"),"eq."+actor);const q=req.postDataJSON();assert.deepEqual(Object.keys(q),["full_name"]);profileName=q.full_name;return send({id:actor,full_name:profileName});}return send({id:actor,full_name:profileName,role:fixtureRole,active:true,business_id:business});}
     if(path==="/rest/v1/businesses") return send({id:business,name:"QA business",slug:"qa",active:true});
-    if(path==="/rest/v1/rpc/is_platform_admin") return send(false);
+    if(path==="/rest/v1/rpc/is_platform_admin") return send(fixturePlatformAdmin);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
     if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
@@ -141,6 +170,8 @@ try {
       assert.equal(a.p_initial_stock,0);assert.equal(a.p_minimum_stock,0);
       return send({product_id:a.p_sale_unit==="kg"?quickKg:quickPiece,branch_id:a.p_branch_id,name:a.p_name,barcode:a.p_barcode,cost_price:a.p_cost_price,sale_price:a.p_sale_price,sale_unit:a.p_sale_unit,stock:0,minimum_stock:0});
     }
+    if(af05Fixture&&path==="/rest/v1/products"){assert.equal(url.searchParams.get("sale_unit"),"in.(piece,kg)");return list([{id:product,name:"QA piece",sale_price:15,cost_price:5,sale_unit:"piece"},{id:kgProduct,name:"QA weight",sale_price:100,cost_price:20,sale_unit:"kg"}]);}
+    if(af05Fixture&&path==="/rest/v1/pos_promotions"){if(req.method()==="POST"){const q=req.postDataJSON();const row={...q,id:"qa-promo-"+af05Promos.length};af05Promos.push(row);return send({id:row.id});}return list(af05Promos);}
     if(path==="/rest/v1/branch_inventory") {
       if(branchPurchaseFixture&&url.searchParams.get("branch_id")==="eq."+secondBranch)
         return list([{stock:7,product:{id:branchBProduct,name:"QA product B",barcode:null,sale_price:20,sale_unit:"piece"}}]);
@@ -222,10 +253,16 @@ try {
       return send(r);
     }
     if(path==="/rest/v1/rpc/ack_pos_operation"){const r=durableJournal.get(req.postDataJSON().p_operation_id);assert.ok(r&&r.status!=="pending");r.acknowledged_at=new Date().toISOString();return send(true);}
+    if(path==="/rest/v1/rpc/list_inventory_transfer_history"){
+      const q=req.postDataJSON();transferHistoryRequests.push(q);
+      const rows=transferHistoryFixture?Array.from({length:61},(_,i)=>({id:"10000000-0000-4000-8000-"+String(i+200).padStart(12,"0"),source_branch_id:branch,destination_branch_id:secondBranch,status:i===60?"cancelled":"received",note:null,sent_at:i===60?"2025-01-01T06:00:00Z":"2026-12-10T06:00:00Z",received_at:null,source_branch:{name:"QA branch"},destination_branch:{name:"QA second branch"},items:[{product_id:product,product_name:i===60?"QA historical product":"QA product",sale_unit:"piece",quantity:1}]})):[];
+      const filtered=rows.filter(r=>(!q.p_folio||r.id.includes(q.p_folio))&&(!q.p_product||r.items.some(i=>i.product_name.toLowerCase().includes(q.p_product.toLowerCase())))&&(!q.p_status||r.status===q.p_status)&&(!q.p_counterparty||r.destination_branch_id===q.p_counterparty)&&(!q.p_from||r.sent_at.slice(0,10)>=q.p_from)&&(!q.p_to||r.sent_at.slice(0,10)<=q.p_to));
+      return send({rows:filtered.slice(q.p_offset,q.p_offset+q.p_limit),total:filtered.length,branches:transferHistoryFixture?[{id:secondBranch,name:"QA second branch"}]:[]});
+    }
     if(transferFixture&&path==="/rest/v1/inventory_transfers")return list([]);
     if(path==="/rest/v1/rpc/prepare_recoverable_web_sale"){
       const q=req.postDataJSON().p_args;
-      if(!recoveryJournal.has(q.p_client_operation_id))recoveryJournal.set(q.p_client_operation_id,{args:q,status:"pending"});
+      if(!recoveryJournal.has(q.p_client_operation_id)){retireDraft(q);recoveryJournal.set(q.p_client_operation_id,{args:q,status:"pending"});}
       return send({args:q,status:recoveryJournal.get(q.p_client_operation_id).status});
     }
     if(path==="/rest/v1/rpc/confirm_recoverable_web_sale"){
@@ -265,6 +302,10 @@ try {
       const lines=q.p_items.map(i=>({id:i.product_id??i.purchase_item_id,subtotal:Math.round((i.quantity*Math.round((i.unit_cost??5)*100))+1e-8)/100}));
       return send({lines,total:Math.round(lines.reduce((s,l)=>s+l.subtotal,0)*100)/100});
     }
+    if(af08Fixture&&["/rest/v1/rpc/quote_sale_return","/rest/v1/rpc/quote_sale_return_allocated"].includes(path)){
+      const q=req.postDataJSON(),custom=path.endsWith("_allocated");const lines=q.p_items.map(i=>({...i,subtotal:150*i.quantity}));const total=lines.reduce((n,i)=>n+i.subtotal,0);
+      return send({sale_id:q.p_sale_id,payment_method:"mixed",lines,total,refund_parts:custom?q.p_refund_parts:{cash:100,card:50},...(custom?{allocation_mode:"custom"}:{})});
+    }
     if(path==="/rest/v1/rpc/quote_sale_return"){
       const q=req.postDataJSON();returnQuoteAttempts.push(q);
       if(failReturnQuote){failReturnQuote=false;return send({message:"QA cotización no disponible",code:"XX000"},503);}
@@ -272,6 +313,7 @@ try {
       return send({sale_id:q.p_sale_id,payment_method:"cash",lines,total:Math.round(lines.reduce((a,l)=>a+l.subtotal,0)*100)/100,refund_parts:null});
     }
     if(path==="/rest/v1/rpc/get_sale_return_details"){
+      if(af08Fixture){const q=req.postDataJSON();return send({sale_id:q.p_sale_id,sale_number:"QA-V-50",branch_id:branch,branch_active:true,payment_method:"mixed",payment_parts:{cash:100,card:200},refunded_parts:{},custom_refund_allowed:true,sale_total:300,total_refunded:0,remaining_refundable_amount:300,can_create_return:true,items:[{sale_item_id:confirmedItemId,product_id:product,product_name:"QA product",sale_unit:"piece",sold_quantity:2,returned_quantity:0,available_quantity:2,unit_price:150,original_amount:300,returned_amount:0,available_amount:300,returnable:true}]});}
       if(quoteReturnFixture){
         const q=req.postDataJSON();
         const items=[confirmedItemId,kgProduct].map((id,i)=>({sale_item_id:id,product_id:i?kgProduct:product,product_name:"QA granel "+(i+1),sale_unit:"kg",sold_quantity:1,returned_quantity:0,available_quantity:1,unit_price:10.05,original_amount:10.05,returned_amount:0,available_amount:10.05,returnable:true}));
@@ -282,8 +324,10 @@ try {
     if(path==="/rest/v1/rpc/create_sale_return"){
       const q=req.postDataJSON();returnAttempts.push(q);returnedQuantity=1;return send({total:15});
     }
-    if(path==="/rest/v1/rpc/get_product_costs") return list([{id:product,cost_price:5},...(branchPurchaseFixture?[{id:branchBProduct,cost_price:8}]:[])]);
-    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows);
+    if(path==="/rest/v1/rpc/get_branch_product_costs"){const q=req.postDataJSON();return list(q.p_branch===secondBranch?[{id:branchBProduct,cost_price:8}]:[{id:product,cost_price:5}]);}
+    if(path==="/rest/v1/rpc/get_branch_product_policy"){const q=req.postDataJSON(),row=inventoryRows.find(r=>r.id===q.p_product);assert.ok(row);return send(af07Policies.get(q.p_product)??{global_price:row.sale_price,global_cost:row.cost_price,price_override:null,cost_mode:"inherit",cost_override:null,effective_price:row.sale_price,effective_cost:row.cost_price});}
+    if(path==="/rest/v1/rpc/set_branch_product_policy"){const q=req.postDataJSON();assert.equal(q.p_branch,branch);af07PolicyWrites.push(q);const p={...q.p_expected,price_override:q.p_price,cost_mode:q.p_cost_mode,cost_override:q.p_cost,effective_price:q.p_price??q.p_expected.global_price,effective_cost:q.p_cost??q.p_expected.global_cost};af07Policies.set(q.p_product,p);return send(p);}
+    if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_rows")return list(inventoryRows.map(r=>({...r,cost_price:af07Policies.get(r.id)?.effective_cost??r.cost_price,sale_price:af07Policies.get(r.id)?.effective_price??r.sale_price})));
     if(manualFixture&&path==="/rest/v1/rpc/get_pos_inventory_summary")return send({count:3,pieces:inventoryRows.reduce((s,p)=>s+p.stock,0),kg:0,value:65,low_stock:inventoryRows.filter(p=>p.stock<=p.minimum_stock).length});
     if(path==="/rest/v1/cash_sessions"&&url.searchParams.get("select")==="id"&&url.searchParams.get("status")==="eq.open")return send(tillOpen?{id:manualCashId}:null);
     if(cashRecoveryFixture&&path==="/rest/v1/cash_sessions"){const exact=url.searchParams.get("id");return send(exact?recoveryCash:recoveryCash?.status==="open"?recoveryCash:null);}
@@ -420,12 +464,15 @@ try {
   await auditPayment.waitFor({state:"hidden"});
   await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
   const draftKey="pos:sale-drafts:v1:"+[business,actor,branch].join(":");
-  const restored=await audit.evaluate(key=>JSON.parse(localStorage.getItem(key)).active,draftKey);
+  await draftSync(audit);
+  const restored=serverDraft(scopeFor(branch)).book.active;
   assert.equal(restored.cart[0].quantity,2);
   assert.ok(!recoveryJournal.has(restored.id));
   await audit.reload();
   await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
-  await audit.evaluate(()=>localStorage.clear());await audit.close();
+  await audit.evaluate(()=>localStorage.clear());await audit.reload();
+  await auditCart.getByRole("button",{name:/Cobrar .*44/}).waitFor();
+  await auditCart.getByRole("button",{name:"Vaciar",exact:true}).click();await draftSync(audit);await audit.close();
   recoveryJournal.clear();rejectCash=false;serverPrice=15;
   console.log("PASS: repricing, mixed decimal comma and new draft after confirmed cash rejection");
 
@@ -456,9 +503,135 @@ try {
   await navPage.getByRole("button",{name:"Cerrar navegación"}).waitFor();
   await navPage.keyboard.press("Escape");
   assert.ok(await opener.evaluate(node => document.activeElement === node));
+  await navPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+  const mobileAccount=navPage.locator("#pos-account-menu");
+  assert.equal(await mobileAccount.locator('a[href="/superadmin"]').count(),0);
+  assert.equal(await mobileAccount.getByRole("link",{name:"Configuración",exact:true}).count(),1);
+  assert.equal(await mobileAccount.getByRole("link",{name:"Plan Básico",exact:true}).getAttribute("href"),"/plan");
+  assert.equal(await mobileAccount.getByRole("button",{name:"Cerrar sesión",exact:true}).count(),1);
+  assert.equal(await sidebar.locator('a[href="/configuracion"],a[href="/plan"]').count(),0);
+  assert.equal(await sidebar.getByRole("button",{name:"Cerrar sesión",exact:true,includeHidden:true}).count(),0);
+  await navPage.getByRole("button",{name:"Mi perfil",exact:true}).click();
+  const profileDialog=navPage.getByRole("dialog",{name:"Mi perfil"});
+  await profileDialog.waitFor();
+  assert.equal(await profileDialog.getByLabel("Correo electrónico").getAttribute("readonly"),"");
+  await profileDialog.getByLabel("Nombre completo").fill("QA cuenta actualizada");
+  await profileDialog.getByRole("button",{name:"Guardar cambios"}).click();
+  await profileDialog.getByText("Nombre actualizado.").waitFor();
+  assert.equal(profileName,"QA cuenta actualizada");
+  await profileDialog.getByRole("button",{name:"Cerrar ventana"}).click();
+  await navPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+  await navPage.locator("#pos-account-menu").getByText("QA cuenta actualizada").waitFor();
+  await navPage.evaluate(()=>window.dispatchEvent(new CustomEvent("pos-theme-change",{detail:"light"})));
+  await navPage.getByRole("button",{name:/Apariencia/}).click();
+  await navPage.waitForFunction(()=>document.documentElement.dataset.themePreference==="dark");
+  await navPage.getByRole("button",{name:"Seguridad y acceso"}).click();
+  const security=navPage.getByRole("dialog",{name:"Seguridad y acceso"});
+  await security.getByText("Sesión actual",{exact:true}).waitFor();
+  await security.getByText("Firefox · Linux",{exact:true}).waitFor();
+  await security.getByRole("button",{name:"Cambiar",exact:true}).click();
+  await security.getByLabel("Contraseña actual",{exact:true}).fill("QA-current-password");
+  await security.getByLabel("Nueva contraseña",{exact:true}).fill("QA-new-password");
+  await security.getByLabel("Confirmar nueva contraseña",{exact:true}).fill("QA-new-password");
+  await security.getByRole("button",{name:"Guardar contraseña"}).click();
+  await security.getByText("Contraseña actualizada.",{exact:true}).waitFor();
+  assert.equal(passwordUpdated,true);
+  await security.getByRole("button",{name:"Cerrar otras sesiones"}).click();
+  await security.getByRole("button",{name:"Confirmar cierre"}).click();
+  await security.getByText("Se revocaron las demás sesiones.",{exact:false}).waitFor();
+  assert.equal(otherSessionsClosed,true);
+  await security.getByText("Firefox · Linux",{exact:true}).waitFor({state:"hidden"});
+  await security.getByRole("button",{name:"Cerrar ventana"}).click();
+  // Restore synthetic account fixture so existing tests retain their expected identities.
+  profileName="QA admin";
+  await navPage.evaluate(()=>window.dispatchEvent(new CustomEvent("pos-theme-change",{detail:"light"})));
   assert.deepEqual(hydrationErrors,[]);
   await navPage.close();
+  fixturePlatformAdmin=true;
+  const platformNavPage=await context.newPage();
+  try {
+    await platformNavPage.setViewportSize({width:1366,height:850});
+    await platformNavPage.goto(base+"/ventas");
+    await platformNavPage.getByRole("button",{name:"Mi cuenta",exact:true}).waitFor();
+    for(const width of [1366,375]){
+      await platformNavPage.setViewportSize({width,height:850});
+      await platformNavPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+      const platformAccount=platformNavPage.locator("#pos-account-menu");
+      const superadmin=platformAccount.getByRole("link",{name:"SUPERADMIN",exact:true});
+      await superadmin.waitFor();
+      assert.equal(await superadmin.getAttribute("href"),"/superadmin");
+      assert.equal(await platformNavPage.locator('#pos-sidebar a[href="/superadmin"]').count(),0);
+      assert.equal(await platformNavPage.locator("#pos-sidebar").getByText("Administración SaaS",{exact:true}).count(),0);
+      assert.equal(await platformAccount.locator("a,button").first().innerText(),"SUPERADMIN");
+      await platformNavPage.keyboard.press("Escape");
+    }
+  }finally{await platformNavPage.close();fixturePlatformAdmin=false;}
+  console.log("PASS: platform-admin shortcut in account menu on desktop and mobile");
+  console.log("PASS: account menu, locked email, name edit, direct theme cycle, session revocation and mobile layout");
   console.log("PASS: persistent navigation, background toggle, keyboard, focus and hydration");
+  // AF-05: configure fractional product promotion and mixed bundle in the actual UI.
+  af05Fixture=true;fixtureTier="business-v1";
+  const af05Page=await context.newPage({viewport:{width:1280,height:900}});
+  await af05Page.goto(base+"/promociones");
+  await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).click();
+  const af05Dialog=af05Page.getByRole("dialog",{name:"Nueva promoción"});
+  await af05Dialog.getByRole("textbox",{name:"Nombre",exact:true}).fill("QA descuento kg");
+  await af05Dialog.getByRole("combobox").nth(2).selectOption(kgProduct);
+  assert.equal(await af05Dialog.getByRole("combobox").nth(1).locator('option[value="buy_pay"]').count(),0);
+  await af05Dialog.getByLabel("Cantidad mínima (kg)").fill("2.125");
+  await af05Dialog.getByLabel("Descuento (%)").fill("10");
+  await af05Dialog.locator('button[type="submit"]').click();
+  await af05Page.getByText("Promoción guardada.",{exact:true}).waitFor();
+  assert.equal(af05Promos[0].min_quantity,2.125);assert.equal(af05Promos[0].product_id,kgProduct);
+  await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).click();
+  await af05Dialog.getByRole("textbox",{name:"Nombre",exact:true}).fill("QA paquete mixto");
+  await af05Dialog.getByRole("combobox").first().selectOption("bundle");
+  await af05Dialog.getByLabel("Producto 1",{exact:true}).selectOption(kgProduct);
+  await af05Dialog.getByLabel("Producto 2",{exact:true}).selectOption(product);
+  await af05Dialog.getByLabel("Cantidad 1",{exact:true}).fill("0.375");
+  const af05PieceQty=af05Dialog.getByLabel("Cantidad 2",{exact:true});
+  await af05PieceQty.fill("1.5");
+  assert.equal(await af05PieceQty.evaluate(el=>el.validity.stepMismatch),true);
+  await af05PieceQty.fill("2");
+  await af05Dialog.getByLabel("Precio del grupo o paquete ($)").fill("50");
+  await af05Dialog.locator('button[type="submit"]').click();
+  await af05Page.getByText("Promoción guardada.",{exact:true}).waitFor();
+  assert.deepEqual(af05Promos[1].requirements,[{product_id:kgProduct,quantity:0.375},{product_id:product,quantity:2}]);
+  await af05Page.close();af05Fixture=false;fixtureTier="basic-v1";
+  console.log("PASS AF-05: decimal weight promotion, mixed bundle, integer piece validation");
+  // AF-04: exercise af04History beyond 50, combined server filters and mobile layout.
+  fixtureTier="business-v1";transferFixture=true;transferHistoryFixture=true;
+  const af04HistoryPage=await context.newPage({viewport:{width:1280,height:900}});
+  await af04HistoryPage.goto(base+"/transferencias");
+  const af04History=af04HistoryPage.getByRole("region",{name:"Historial de transferencias"});
+  await af04History.getByText(/1–25 de 61 transferencias/).waitFor();
+  await af04History.getByRole("button",{name:"Siguiente"}).click();
+  await af04History.getByText(/26–50 de 61 transferencias/).waitFor();
+  await af04History.getByRole("button",{name:"Siguiente"}).click();
+  await af04History.getByText(/51–61 de 61 transferencias/).waitFor();
+  await af04History.getByText("QA historical product",{exact:true}).waitFor();
+  assert.ok(await af04History.getByRole("button",{name:"Siguiente"}).isDisabled());
+  await af04History.getByRole("button",{name:"Anterior"}).click();
+  await af04History.getByText(/26–50 de 61 transferencias/).waitFor();
+  await af04History.getByLabel("Folio",{exact:true}).fill("000000000260");
+  await af04History.getByLabel("Producto",{exact:true}).fill("historical");
+  await af04History.getByLabel("Sucursal de origen o destino").selectOption(secondBranch);
+  await af04History.getByLabel("Desde (envío)").fill("2025-01-01");
+  await af04History.getByLabel("Hasta (envío)").fill("2025-01-01");
+  await af04History.getByLabel("Estado",{exact:true}).selectOption("cancelled");
+  await af04History.getByRole("button",{name:"Buscar transferencias"}).click();
+  await af04History.getByText(/1–1 de 1 transferencias/).waitFor();
+  await af04History.getByText("QA historical product",{exact:true}).waitFor();
+  assert.deepEqual(transferHistoryRequests.at(-1),{p_branch_id:branch,p_folio:"000000000260",p_from:"2025-01-01",p_to:"2025-01-01",p_product:"historical",p_counterparty:secondBranch,p_status:"cancelled",p_offset:0,p_limit:25});
+  await af04History.getByLabel("Folio",{exact:true}).fill("missing");
+  await af04History.getByRole("button",{name:"Buscar transferencias"}).click();
+  await af04History.getByText("No hay transferencias que coincidan con los filtros.").waitFor();
+  await af04History.getByRole("button",{name:"Limpiar filtros"}).click();
+  await af04History.getByText(/1–25 de 61 transferencias/).waitFor();
+  await af04HistoryPage.setViewportSize({width:375,height:812});
+  assert.ok(await af04HistoryPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),"transfer af04History fits mobile");
+  await af04HistoryPage.close();transferHistoryFixture=false;transferFixture=false;fixtureTier="basic-v1";
+  console.log("PASS AF-04: 61 transfers, old folio, combined filters, clearing, empty results, mobile");
   // AF-006: synthetic closed-shift incident, assignment, documented resolution, audit.
   const incidents=await context.newPage();await incidents.setViewportSize({width:1280,height:900});
   await incidents.goto(base+"/historial");
@@ -533,9 +706,7 @@ try {
   const accessPage=await context.newPage();
   await accessPage.setViewportSize({width:1280,height:900});
   for (const [tier,role,employees,branches,settings] of [["basic-v1","admin",false,false,true],["pro-v1","admin",true,false,true],["business-v1","admin",true,true,true],["business-v1","manager",false,false,true],["business-v1","cashier",false,false,false]]) {
-    fixtureTier=tier; fixtureRole=role;
-    // The selector is shown only when the user has multiple assigned branches.
-    transferFixture=tier==="business-v1";
+    fixtureTier=tier; fixtureRole=role; transferFixture=tier==="business-v1";
     await accessPage.goto(base+"/configuracion");
     if(settings) await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
     else await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
@@ -543,13 +714,19 @@ try {
     assert.equal(await accessPage.locator('main a[href="/sucursales"]').count()>0,branches);
     assert.equal(await accessPage.locator('.pos-sidebar a[href="/transferencias"]').count()>0,branches);
     assert.equal(await accessPage.locator(".pos-branch").count()>0,tier==="business-v1");
+    assert.equal(await accessPage.locator('main a[href="/contingencia"]').count(),0);
+    assert.equal(await accessPage.locator('#pos-sidebar a[href="/configuracion"],#pos-sidebar a[href="/plan"]').count(),0);
+    assert.equal(await accessPage.locator("#pos-sidebar").getByRole("button",{name:"Cerrar sesión",exact:true,includeHidden:true}).count(),0);
+    await accessPage.getByRole("button",{name:"Mi cuenta",exact:true}).click();
+    const account=accessPage.locator("#pos-account-menu");
+    await account.waitFor();
+    assert.equal(await account.locator('a[href="/superadmin"]').count(),0);
+    assert.equal(await account.locator('a[href="/configuracion"]').count(),settings?1:0);
+    assert.equal(await account.locator('a[href="/plan"]').count(),role==="admin"?1:0);
+    assert.equal(await account.getByRole("button",{name:"Cerrar sesión",exact:true}).count(),1);
+    await accessPage.keyboard.press("Escape");
   }
-  transferFixture=false;
-  fixtureRole="admin";
-  await accessPage.goto(base+"/configuracion");
-  await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor();
-  assert.equal(await accessPage.locator(".pos-branch").count(),0);
-  fixtureRole="admin"; fixtureTier="basic-v1";
+  fixtureRole="admin"; fixtureTier="basic-v1"; transferFixture=false;
   await accessPage.goto(base+"/transferencias");
   await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
   await accessPage.close();
@@ -740,7 +917,7 @@ try {
   await quickWaiting.waitFor({state:"detached"});
   await quickSale.locator(".pos-mobile-cart button").waitFor();
   const closeSale=quickSale.getByRole("button",{name:"Cerrar nueva venta"});
-  await closeSale.click();
+  await draftSync(salePage);await closeSale.click();
   await quickSale.waitFor({state:"detached"});
   assert.equal(new URL(salePage.url()).pathname,"/");
   await salePage.setViewportSize({width:1280,height:900});
@@ -770,9 +947,16 @@ try {
   assert.ok(headingBounds.x+headingBounds.width<=clearBounds.x,"Clear is right of the cart title");
   assert.equal(await salePage.getByText("La venta se registrará y actualizará el inventario",{exact:true}).count(),0);
   await desktopPark.click();
-  await desktopWaiting.getByText(/Guardadas en este navegador/).waitFor();
+  await desktopWaiting.getByText(/Guardadas en el servidor/).waitFor();
   assert.ok(await desktopSearch.evaluate(el=>el.getBoundingClientRect().bottom)<=await desktopWaiting.evaluate(el=>el.getBoundingClientRect().top),"Search comes before waiting sales on desktop");
   await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  await draftSync(salePage);
+  await salePage.evaluate(()=>{for(const k of Object.keys(localStorage))if(k.startsWith("pos:sale-drafts:"))localStorage.removeItem(k);});
+  const af06Remote=await context.newPage();await af06Remote.goto(base+"/ventas");
+  await af06Remote.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
+  assert.equal(await af06Remote.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith("pos:sale-drafts:"))),false);
+  await af06Remote.close();
+  console.log("PASS AF-06: saved waiting cart survives cleared storage and another page");
   await salePage.reload();
   await salePage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
   const desktopResume=salePage.getByRole("button",{name:"Recuperar venta",exact:true});
@@ -781,7 +965,7 @@ try {
   await desktopResume.click();
   await desktopWaiting.waitFor({state:"detached"});
   await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
-  await salePage.reload();
+  await draftSync(salePage);await salePage.reload();
   await salePage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
   await salePage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
   await salePage.getByRole("region",{name:"Borradores de venta"}).waitFor({state:"detached"});
@@ -814,23 +998,26 @@ try {
   await draftPage.getByRole("button",{name:"Agregar",exact:true}).first().click();
   await draftPage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
   const draftSelector=draftPage.getByRole("combobox",{name:"Sucursal activa"});
-  await draftSelector.selectOption(secondBranch);
+  await draftSync(draftPage);await draftSelector.selectOption(secondBranch);
   await draftPage.getByText("Tu carrito está vacío",{exact:true}).waitFor();
   await draftPage.getByRole("button",{name:"Agregar",exact:true}).first().click();
   await draftPage.getByRole("button",{name:"Poner venta en espera"}).click();
   await draftPage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
-  await draftSelector.selectOption(branch);
+  await draftSync(draftPage);await draftSelector.selectOption(branch);
   await draftPage.locator("aside").getByRole("heading",{name:"QA product",exact:true}).waitFor();
   await draftPage.getByRole("region",{name:"Borradores de venta"}).waitFor({state:"detached"});
   await draftPage.locator("aside").getByRole("button",{name:"Vaciar",exact:true}).click();
-  await draftSelector.selectOption(secondBranch);
+  await draftSync(draftPage);await draftSelector.selectOption(secondBranch);
   await draftPage.getByRole("heading",{name:"Ventas en espera (1)"}).waitFor();
   draftPage.once("dialog",dialog=>dialog.accept());
   await draftPage.getByRole("button",{name:/Eliminar venta en espera/}).click();
   await draftPage.getByRole("region",{name:"Borradores de venta"}).waitFor({state:"detached"});
-  await draftSelector.selectOption(branch);
+  await draftSync(draftPage);await draftSelector.selectOption(branch);
   await draftPage.close();fixtureTier="basic-v1";transferFixture=false;
   console.log("PASS AF-004: active and waiting carts isolated across actual branch changes");
+  // A second device edited this book. Reload the original workspace before new changes.
+  await salePage.reload();await salePage.getByText("50 productos en esta página",{exact:true}).waitFor();
+  await salePage.getByText("Tu carrito está vacío",{exact:true}).waitFor();
   // Subsequent single-branch assertions apply only to requests after the branch-switch exercise.
   catalogRequests.length=0;
 
@@ -1029,7 +1216,7 @@ try {
   await completed.getByText("QA-CHECKOUT",{exact:true}).waitFor();
   assert.equal(saleAttempts.length,2,"server recovery must not execute a second sale");
   assert.equal(recoveryJournal.get(recoveryId).ack,true);
-  assert.equal(await salePage.evaluate(id=>Object.keys(localStorage).filter(k=>k.startsWith("pos:sale-drafts:")).some(k=>{const b=JSON.parse(localStorage.getItem(k));return b.active?.id===id||b.waiting.some(d=>d.id===id);}),recoveryId),false,"submitted draft must not reappear");
+  assert.equal(entries(serverDraft(scopeFor(branch)).book).some(d=>d.id===recoveryId),false,"submitted draft must not reappear");
   console.log("PASS: lost sale response, cleared local storage, server UUID recovery and one commit");
   await salePage.close();
   // POS-007: exercise the real shared cart on both viewport sizes. No payment is submitted.
@@ -1092,7 +1279,7 @@ try {
   assert.equal(saleAttempts.length,kgSaleCountBefore,"AUD-001: validation must not register a sale");
   await kgPage.getByRole("button",{name:"Vaciar carrito",exact:true}).click();
   assert.equal(await mobileInput.count(),0);
-  await kgPage.close();kgFixture=false;
+  await draftSync(kgPage);await kgPage.close();kgFixture=false;
   console.log("PASS: POS-007 invalid quantity persists after blur and resize; checkout blocks until corrected");
   console.log("PASS: mobile quick sale opens and closes on the dashboard; desktop still navigates to sales");
   const historyPage=await context.newPage();
@@ -1128,7 +1315,22 @@ try {
   await quoteDialog.getByRole("button",{name:"Cancelar",exact:true}).click();
   await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
   assert.equal(returnAttempts.length,0);
-  quoteReturnFixture=false;
+  quoteReturnFixture=false;af08Fixture=true;
+  await historyPage.getByText("QA-V-50",{exact:true}).click();
+  await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
+  await quoteDialog.getByLabel(/Cantidad a devolver de/).fill("1");
+  await quoteDialog.getByRole("radio",{name:"Personalizada",exact:true}).check();
+  const cashRefund=quoteDialog.getByRole("textbox",{name:/Reembolso en efectivo/}),cardRefund=quoteDialog.getByRole("textbox",{name:/Reembolso en tarjeta/});
+  await cashRefund.fill("101");await cardRefund.fill("49");
+  assert.equal(await quoteDialog.getByRole("button",{name:"Continuar",exact:true}).isDisabled(),true);
+  await cashRefund.fill("0");await cardRefund.fill("150");
+  await quoteDialog.getByRole("button",{name:"Continuar",exact:true}).click();
+  await quoteConfirm.getByText("Tarjeta: $150.00",{exact:true}).waitFor();
+  await quoteConfirm.getByText(/Distribución personalizada autorizada/).waitFor();
+  assert.equal(await quoteConfirm.getByText(/Efectivo: /).count(),0);
+  await quoteConfirm.getByRole("button",{name:"Regresar",exact:true}).click();
+  await quoteDialog.getByRole("button",{name:"Cancelar",exact:true}).click();await saleDetail.getByRole("button",{name:"Cerrar",exact:true}).click();
+  af08Fixture=false;console.log("PASS AF-08: custom allocation, invalid original limit, exact quote and card-only confirmation");
   await historyPage.getByText("QA-V-50",{exact:true}).click();
   console.log("PASS: UD-003 server quote failure blocks continuation, retry, per-line cents and exact confirmation total");
   await saleDetail.getByRole("button",{name:"Registrar devolución",exact:true}).click();
@@ -1504,6 +1706,28 @@ try {
   await inv.getByRole("button",{name:"Agotados",exact:true}).click();
   assert.equal(await inv.getByText("QA replenishment",{exact:true}).count(),0);
   await inv.getByRole("button",{name:"Todos",exact:true}).click();
+  const af07Row=inv.getByRole("row").filter({hasText:"QA replenishment"});
+  await af07Row.getByRole("button",{name:"Precios y costos"}).click();
+  const af07Dialog=inv.getByRole("dialog",{name:"Precios y costos de sucursal"});
+  await af07Dialog.getByLabel("Precio de venta específico de esta sucursal").check();
+  await af07Dialog.getByLabel("Precio local",{exact:true}).fill("20");
+  await af07Dialog.getByLabel("Política de costo").selectOption("last_purchase");
+  await af07Dialog.getByLabel("Costo local inicial o actual").fill("14");
+  await af07Dialog.getByRole("button",{name:"Guardar política de sucursal"}).click();
+  await inv.getByText("Política de sucursal actualizada.",{exact:true}).waitFor();
+  await af07Row.getByText("$14.00",{exact:true}).waitFor();await af07Row.getByText("$20.00",{exact:true}).waitFor();
+  assert.equal(af07PolicyWrites[0].p_cost,14);assert.equal(af07PolicyWrites[0].p_price,20);
+  await af07Row.getByRole("button",{name:"Editar",exact:true}).click();
+  const af07Global=inv.getByRole("dialog",{name:"Editar producto"});
+  assert.equal(await af07Global.getByLabel("Costo",{exact:true}).inputValue(),"5");assert.equal(await af07Global.getByLabel("Precio de venta").inputValue(),"15");
+  await af07Global.getByRole("button",{name:"Cancelar",exact:true}).click();
+  await af07Row.getByRole("button",{name:"Precios y costos"}).click();
+  await af07Dialog.getByLabel("Precio de venta específico de esta sucursal").uncheck();
+  await af07Dialog.getByLabel("Política de costo").selectOption("inherit");
+  await af07Dialog.getByRole("button",{name:"Guardar política de sucursal"}).click();
+  await af07Row.getByText("$15.00",{exact:true}).waitFor();
+  assert.equal(af07PolicyWrites[1].p_cost,null);assert.equal(af07PolicyWrites[1].p_price,null);
+  console.log("PASS AF-07: local price, purchase cost policy, global editor separation and inheritance");
   for (const width of [375,768,1366,1920]) {
     await inv.setViewportSize({width,height:812});
     assert.ok(await inv.evaluate(() => document.body.scrollWidth <= innerWidth + 1));

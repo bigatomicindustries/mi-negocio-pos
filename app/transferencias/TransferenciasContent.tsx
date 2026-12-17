@@ -62,6 +62,11 @@ type TransferenciaHistorial = {
   }[];
 };
 
+const emptyHistoryFilters={folio:"",from:"",to:"",product:"",counterparty:"",status:""};
+const HISTORY_PAGE_SIZE=25;
+type HistoryPage={rows:TransferenciaHistorial[];total:number;branches:{id:string;name:string}[]};
+const historyInput="mt-1 block min-w-0 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
+
 export default function TransferenciasContent({ soloRegistro = false, onClose }: { soloRegistro?: boolean; onClose?: (message?: string) => void }) {
 const {
   perfil,
@@ -120,15 +125,53 @@ const [
   setRecibiendoId,
 ] = useState<string | null>(null);
 
-const [
-  historialTransferencias,
-  setHistorialTransferencias,
-] = useState<TransferenciaHistorial[]>([]);
+const [historyDraft,setHistoryDraft]=useState(emptyHistoryFilters);
+const [historyFilters,setHistoryFilters]=useState(emptyHistoryFilters);
+const [historyPage,setHistoryPage]=useState(0);
+const [historyRevision,setHistoryRevision]=useState(0);
+const [historyValidation,setHistoryValidation]=useState("");
+const [historyResult,setHistoryResult]=useState<{key:string;branch:string;data:HistoryPage|null;error:string}|null>(null);
+const historyBranch=sucursalActiva?.id??"";
+const historyKey=JSON.stringify([perfil?.id,historyBranch,historyFilters,historyPage,historyRevision]);
+const currentHistory=historyResult?.key===historyKey?historyResult:null;
+const historialTransferencias=currentHistory?.data?.rows??[];
+const historyTotal=currentHistory?.data?.total??0;
+const historyBranches=historyResult?.branch===historyBranch?historyResult.data?.branches??[]:[];
+const cargandoHistorial=!currentHistory;
 
-const [
-  cargandoHistorial,
-  setCargandoHistorial,
-] = useState(false);
+useEffect(()=>{
+  if(soloRegistro||cargandoSucursales||!historyBranch||perfil?.role!=="admin")return;
+  let active=true;
+  void (async()=>{
+    try {
+      const {data,error}=await supabase.rpc("list_inventory_transfer_history",{
+        p_branch_id:historyBranch,p_folio:historyFilters.folio.trim()||null,p_from:historyFilters.from||null,
+        p_to:historyFilters.to||null,p_product:historyFilters.product.trim()||null,
+        p_counterparty:historyFilters.counterparty||null,p_status:historyFilters.status||null,
+        p_offset:historyPage*HISTORY_PAGE_SIZE,p_limit:HISTORY_PAGE_SIZE,
+      });
+      if(error)throw error;
+      if(!Array.isArray(data?.rows)||!Array.isArray(data?.branches)||!Number.isSafeInteger(data?.total)||data.total<0)throw new Error("Respuesta de historial inválida");
+      if(!active)return;
+      const last=Math.max(0,Math.ceil(data.total/HISTORY_PAGE_SIZE)-1);
+      if(historyPage>last){setHistoryPage(last);return;}
+      setHistoryResult({key:historyKey,branch:historyBranch,data:{...data,rows:data.rows.map((t:TransferenciaHistorial)=>({...t,items:(t.items??[]).map(i=>({...i,quantity:Number(i.quantity)}))}))},error:""});
+    }catch(e){
+      if(active)setHistoryResult({key:historyKey,branch:historyBranch,data:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el historial."});
+    }
+  })();
+  return()=>{active=false;};
+},[historyKey,historyBranch,historyFilters,historyPage,soloRegistro,cargandoSucursales,perfil?.role]);
+
+function cargarHistorialTransferencias(){if(!soloRegistro)setHistoryRevision(n=>n+1);}
+function applyHistoryFilters(){
+  if(historyDraft.from&&historyDraft.to&&historyDraft.from>historyDraft.to){setHistoryValidation("La fecha inicial debe ser anterior o igual a la final.");return;}
+  setHistoryValidation("");setHistoryPage(0);setHistoryFilters({...historyDraft});cargarHistorialTransferencias();
+}
+function clearHistoryFilters(){setHistoryValidation("");setHistoryDraft(emptyHistoryFilters);setHistoryFilters(emptyHistoryFilters);setHistoryPage(0);cargarHistorialTransferencias();}
+useEffect(()=>{
+  setHistoryDraft(emptyHistoryFilters);setHistoryFilters(emptyHistoryFilters);setHistoryPage(0);setHistoryValidation("");
+},[historyBranch,perfil?.id]);
 
   const sucursalesDestino = useMemo(
     () =>
@@ -168,7 +211,7 @@ const [
     }
 
 cargarInventarioOrigen();
-if (!soloRegistro) { cargarTransferenciasEntrantes(); cargarHistorialTransferencias(); }
+if (!soloRegistro) { cargarTransferenciasEntrantes(); }
 
   }, [
     cargandoSucursales,
@@ -366,83 +409,6 @@ async function cancelarTransferencia(
     setTransferenciasEntrantes([]);
   } finally {
     setCargandoTransferencias(false);
-  }
-}
-
-async function cargarHistorialTransferencias() {
-  if (!sucursalActiva) {
-    setHistorialTransferencias([]);
-    return;
-  }
-
-  setCargandoHistorial(true);
-
-  try {
-    const {
-      data,
-      error: historialError,
-    } = await supabase
-      .from("inventory_transfers")
-      .select(`
-        id,
-        source_branch_id,
-        destination_branch_id,
-        status,
-        note,
-        sent_at,
-        received_at,
-        source_branch:branches!inventory_transfers_source_branch_id_fkey (
-          name
-        ),
-        destination_branch:branches!inventory_transfers_destination_branch_id_fkey (
-          name
-        ),
-        items:inventory_transfer_items (
-          product_id,
-          product_name,
-          sale_unit,
-          quantity
-        )
-      `)
-      .or(
-        `source_branch_id.eq.${sucursalActiva.id},destination_branch_id.eq.${sucursalActiva.id}`
-      )
-      .order("sent_at", {
-        ascending: false,
-      })
-      .limit(50);
-
-    if (historialError) {
-      throw historialError;
-    }
-
-    const normalizadas: TransferenciaHistorial[] =
-      (data ?? []).map((transferencia: any) => ({
-        ...transferencia,
-
-        items: (transferencia.items ?? []).map(
-          (item: any) => ({
-            ...item,
-            quantity: Number(item.quantity),
-          })
-        ),
-      }));
-
-    setHistorialTransferencias(normalizadas);
-  } catch (error: any) {
-    console.error(
-      "Error cargando historial de transferencias:",
-      error
-    );
-
-    setError(
-      error?.message ||
-        "No se pudo cargar el historial de transferencias."
-    );
-
-    setHistorialTransferencias([]);
-  } finally {
-    setCargandoHistorial(false);
   }
 }
 
@@ -992,7 +958,7 @@ const transferenciaValida =
                 <p className="mt-1 text-xs text-slate-500">
                   {new Date(
                     transferencia.sent_at
-                  ).toLocaleString("es-MX")}
+                  ).toLocaleString("es-MX",{timeZone:"America/Mexico_City"})}
                 </p>
               </div>
 
@@ -1051,26 +1017,43 @@ const transferenciaValida =
       )}
 
 {sucursalActiva && (
-  <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+  <section aria-label="Historial de transferencias" className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
     <div>
       <h2 className="mt-1 text-xl font-bold text-slate-900">
         Historial de transferencias
       </h2>
 
       <p className="mt-1 text-sm text-slate-500">
-        Últimas transferencias enviadas o recibidas por{" "}
+        Todas las transferencias enviadas o recibidas por{" "}
         {sucursalActiva.name}.
       </p>
     </div>
 
-    {cargandoHistorial ? (
+    <form aria-label="Filtros de historial" className="mt-5 space-y-3" onSubmit={e=>{e.preventDefault();applyHistoryFilters();}}>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="text-sm font-medium">Folio<input className={historyInput} maxLength={100} value={historyDraft.folio} placeholder="Folio completo o parcial" onChange={e=>setHistoryDraft(v=>({...v,folio:e.target.value}))}/></label>
+        <label className="text-sm font-medium">Producto<input className={historyInput} maxLength={200} value={historyDraft.product} placeholder="Nombre, código de barras o ID" onChange={e=>setHistoryDraft(v=>({...v,product:e.target.value}))}/></label>
+        <label className="text-sm font-medium">Sucursal de origen o destino<select aria-label="Sucursal de origen o destino" className={historyInput} value={historyDraft.counterparty} onChange={e=>setHistoryDraft(v=>({...v,counterparty:e.target.value}))}><option value="">Todas las relacionadas</option>{historyBranches.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className="text-sm font-medium">Desde (envío)<input className={historyInput} type="date" value={historyDraft.from} onChange={e=>setHistoryDraft(v=>({...v,from:e.target.value}))}/></label>
+        <label className="text-sm font-medium">Hasta (envío)<input className={historyInput} type="date" value={historyDraft.to} onChange={e=>setHistoryDraft(v=>({...v,to:e.target.value}))}/></label>
+        <label className="text-sm font-medium">Estado<select aria-label="Estado" className={historyInput} value={historyDraft.status} onChange={e=>setHistoryDraft(v=>({...v,status:e.target.value}))}><option value="">Todos</option><option value="in_transit">En tránsito</option><option value="received">Recibida</option><option value="cancelled">Cancelada</option></select></label>
+      </div>
+      <p className="text-xs text-slate-500">Fechas de envío · horario de Ciudad de México. La búsqueda incluye transferencias antiguas.</p>
+      {historyValidation&&<p role="alert" className="text-sm text-red-700">{historyValidation}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" className="rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white">Buscar transferencias</button>
+        <button type="button" onClick={clearHistoryFilters} className="rounded-lg border px-4 py-2 text-sm font-semibold">Limpiar filtros</button>
+        <button type="button" onClick={cargarHistorialTransferencias} className="rounded-lg border px-4 py-2 text-sm font-semibold">Actualizar historial</button>
+      </div>
+    </form>
+    {currentHistory?.error ? <p role="alert" className="mt-4 text-sm text-red-700">{currentHistory.error} <button type="button" className="underline" onClick={cargarHistorialTransferencias}>Reintentar</button></p> : cargandoHistorial ? (
       <p className="mt-6 text-sm text-slate-500">
         Cargando historial...
       </p>
     ) : historialTransferencias.length === 0 ? (
       <div className="mt-6 rounded-xl bg-slate-50 p-5">
         <p className="text-sm text-slate-500">
-          Todavía no hay transferencias registradas para esta sucursal.
+          No hay transferencias que coincidan con los filtros.
         </p>
       </div>
     ) : (
@@ -1111,11 +1094,12 @@ const transferenciaValida =
                       </p>
                     </div>
 
+                    <p className="mt-2 break-all text-xs text-slate-500">Folio: {transferencia.id}</p>
                     <p className="mt-2 text-xs text-slate-500">
                       Enviada:{" "}
                       {new Date(
                         transferencia.sent_at
-                      ).toLocaleString("es-MX")}
+                      ).toLocaleString("es-MX",{timeZone:"America/Mexico_City"})}
                     </p>
 
                     {transferencia.received_at && (
@@ -1123,7 +1107,7 @@ const transferenciaValida =
                         Recibida:{" "}
                         {new Date(
                           transferencia.received_at
-                        ).toLocaleString("es-MX")}
+                        ).toLocaleString("es-MX",{timeZone:"America/Mexico_City"})}
                       </p>
                     )}
                   </div>
@@ -1203,6 +1187,13 @@ const transferenciaValida =
         )}
       </div>
     )}
+    {currentHistory?.data&&<nav aria-label="Paginación de transferencias" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <p role="status" className="text-sm text-slate-600">{historyTotal?historyPage*HISTORY_PAGE_SIZE+1:0}–{Math.min((historyPage+1)*HISTORY_PAGE_SIZE,historyTotal)} de {historyTotal} transferencias · Página {historyPage+1} de {Math.max(1,Math.ceil(historyTotal/HISTORY_PAGE_SIZE))}</p>
+      <div className="flex gap-2">
+        <button type="button" disabled={historyPage===0} onClick={()=>setHistoryPage(p=>Math.max(0,p-1))} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">Anterior</button>
+        <button type="button" disabled={(historyPage+1)*HISTORY_PAGE_SIZE>=historyTotal} onClick={()=>setHistoryPage(p=>p+1)} className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50">Siguiente</button>
+      </div>
+    </nav>}
   </section>
 )}
       

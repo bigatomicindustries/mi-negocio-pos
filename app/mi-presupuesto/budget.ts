@@ -62,13 +62,15 @@ export function periodBounds(day: string, period: Period) {
 }
 
 export type Operation = "income" | "expense" | "transfer" | "payment" | "legacy_payment" | "save" | "withdraw" | "adjustment";
+export type InstallmentPlan = { id: string; concept: string; date: string; total_cents: number; months: number; first_number: number; first_cutoff: string; cutoff_day: number; payment_day: number; imported: boolean; purchase_date?: string | null };
 export type Entry = {
+  msi?: Omit<InstallmentPlan, "id" | "concept" | "date"> | null;
   op?: Operation; source_id?: string | null; revision?: number; unreconciled?: boolean;
   voided_at?: string | null; pending?: boolean; scheduled?: boolean;
   flow?: number; source_delta?: number; card_delta?: number;
   id: string; kind: Kind; amount: number; category: string; occurred_at: string; concept: string; method: string; date_only: string | null; card_id: string | null; goal_id: string | null };
 export type Goal = { id: string; name: string; target: number; saved: number; completed_at: string | null; icon_key?: string | null; color_key?: string | null };
-export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null; credit_payments?: { date: string; amount: number }[]; credit_charges?: { date: string; amount: number }[] };
+export type Card = { id: string; name: string; card_type: "Crédito" | "Débito"; cutoff_day: number | null; archived_at: string | null; credit_limit: number | null; opening_available: number; available: number; balances: number[]; bank_id?: string | null; color_id?: string | null; payment_day?: number | null; payment_due_date?: string | null; payment_pending_amount?: number | null; installments?: InstallmentPlan[]; credit_payments?: { date: string; amount: number }[]; credit_charges?: { date: string; amount: number }[] };
 export type Summary = { cards: Card[]; entries: Entry[]; goals: Goal[]; general: number; cash_available: number; reserved: number; unresolved: number; today: string };
 
 // Recurring days are clamped to the last day of shorter months.
@@ -119,6 +121,7 @@ export function isCreditPayment(entry: Pick<Entry, "kind" | "method" | "card_id"
 }
 
 export function operationLabel(entry: Entry) {
+  if (entry.msi) return entry.msi.imported ? "MSI en curso" : "Compra MSI";
   if (isCreditPayment(entry)) return "Abono";
   if (entry.op === "transfer") return "Transferencia";
   if (entry.op === "withdraw") return "Retiro";
@@ -149,30 +152,64 @@ export function position(data: Summary) {
     net: (free + centsOf(data.reserved) + surplus - debt) / 100 };
 }
 
+
+export function firstInstallmentCutoff(date: string, cutoff: number) {
+  const cut = monthDay(date.slice(0, 7), cutoff);
+  return cut >= date ? cut : monthDay(date.slice(0, 7), cutoff, 1);
+}
+
+// The first n-1 instalments are truncated to cents; the last absorbs the remainder.
+export function installmentSchedule(plan: Pick<InstallmentPlan, "total_cents" | "months" | "first_number" | "first_cutoff" | "cutoff_day" | "payment_day">) {
+  const regular = Math.floor(plan.total_cents / plan.months);
+  return Array.from({length: plan.months - plan.first_number + 1}, (_, i) => {
+    const number = plan.first_number + i;
+    const cutoff = monthDay(plan.first_cutoff.slice(0,7), plan.cutoff_day, i);
+    const due = monthDay(cutoff.slice(0,7), plan.payment_day, plan.payment_day > plan.cutoff_day ? 0 : 1);
+    const cents = number === plan.months ? plan.total_cents - regular * (plan.months-1) : regular;
+    return {number, cutoff, due, cents};
+  });
+}
+
+type CreditLot = {date: string; original: number; remaining: number; planId?: string; number?: number; due?: string};
+
 // Apply payments to the oldest outstanding charge first; keep excess as credit.
 export function remainingCreditCharges(card: Card, today: string) {
   const initial = Math.max(0, centsOf(card.credit_limit ?? card.opening_available) - centsOf(card.opening_available));
-  const lots = [{date: "", original: initial, remaining: initial}];
-  let head = 0;
+  const lots: CreditLot[] = [{date: "", original: initial, remaining: initial}];
   let surplus = Math.max(0, Math.round((card.opening_available - (card.credit_limit ?? card.opening_available)) * 100));
-  const movements = [
+  const movements: {date:string; amount:number; payment:boolean; plan?:InstallmentPlan}[] = [
     ...(card.credit_charges ?? []).map(e => ({...e, payment:false})),
     ...(card.credit_payments ?? []).map(e => ({...e, payment:true})),
-  ].filter(e => e.date <= today).sort((a,b) => a.date.localeCompare(b.date) || Number(a.payment) - Number(b.payment));
-  for (const movement of movements) {
-    const cents = Math.round(movement.amount * 100);
-    if (!movement.payment) {
-      const covered = Math.min(surplus, cents);
-      surplus -= covered;
-      lots.push({date:movement.date, original:cents, remaining:cents-covered});
+    ...(card.installments ?? []).map(plan => ({date:plan.date, amount:0, payment:false, plan})),
+  ];
+  movements.sort((a,b) => a.date.localeCompare(b.date) || Number(a.payment) - Number(b.payment));
+  const add = (lot: CreditLot) => {
+    const covered = Math.min(surplus, lot.original);
+    surplus -= covered;
+    lots.push({...lot, remaining:lot.original-covered});
+  };
+  for (const movement of movements.filter(e => e.date <= today)) {
+    const cents = centsOf(movement.amount);
+    if (movement.plan) {
+      for (const part of installmentSchedule(movement.plan)) add({
+        date:part.cutoff, due:part.due, original:part.cents, remaining:part.cents,
+        planId:movement.plan.id, number:part.number,
+      });
+    } else if (!movement.payment) {
+      add({date:movement.date, original:cents, remaining:cents});
     } else {
       let payment = cents;
-      while (payment > 0 && head < lots.length) {
-        const lot = lots[head];
+      // Ordinary charges and the next MSI compete by statement cutoff, not
+      // the original purchase date. A surplus may prepay future instalments.
+      const sorted = lots.filter(l => l.remaining > 0).sort((a,b) => {
+        const priority = (l: CreditLot) => l.planId ? l.date : l.date && card.cutoff_day ? firstInstallmentCutoff(l.date,card.cutoff_day) : l.date;
+        return priority(a).localeCompare(priority(b)) || Number(!!a.planId)-Number(!!b.planId) || a.date.localeCompare(b.date);
+      });
+      for (const lot of sorted) {
+        if (!payment) break;
         const covered = Math.min(payment, lot.remaining);
         lot.remaining -= covered;
         payment -= covered;
-        if (!lot.remaining) head++;
       }
       surplus += payment;
     }
@@ -180,29 +217,39 @@ export function remainingCreditCharges(card: Card, today: string) {
   return lots;
 }
 
-export function cardMonthlyPayment(card: Card, today: string) {
-  const month = today.slice(0, 7);
+export function cardMonthlyPayment(card: Card, today: string, paymentMonth = today) {
+  const month = paymentMonth.slice(0, 7);
   const payment = card.payment_day ?? (card.payment_due_date ? Number(card.payment_due_date.slice(8, 10)) : null);
-  const window = paymentWindow(card.cutoff_day, payment, today);
+  const window = paymentWindow(card.cutoff_day, payment, paymentMonth);
   const manual = card.payment_due_date?.slice(0, 7) === month && card.payment_pending_amount != null;
   const lots = remainingCreditCharges(card, today);
+  const inWindow = (lot: CreditLot, cycle: NonNullable<ReturnType<typeof paymentWindow>>) =>
+    lot.due ? lot.due.slice(0,7) === cycle.due.slice(0,7) : lot.date > cycle.previousCutoff && lot.date <= cycle.cutoff;
   const paidInWindow = (cycle: ReturnType<typeof paymentWindow>) => cycle ? lots.reduce((sum, lot) =>
-    lot.date > cycle.previousCutoff && lot.date <= cycle.cutoff ? sum + lot.original - lot.remaining : sum, 0) : 0;
+    inWindow(lot,cycle) ? sum + lot.original - lot.remaining : sum, 0) : 0;
   const manualPaid = card.payment_due_date ? paidInWindow(paymentWindow(card.cutoff_day, payment, card.payment_due_date)) : 0;
   const manualBalance = Math.max(0, Math.round((card.payment_pending_amount ?? 0) * 100) - manualPaid);
   const manualWindow = card.payment_due_date ? paymentWindow(card.cutoff_day, payment, card.payment_due_date) : null;
-  const earlier = window ? lots.reduce((sum, lot) => {
-    if (!lot.date || lot.date > window.previousCutoff) return sum;
-    if (manualWindow && lot.date > manualWindow.previousCutoff && lot.date <= manualWindow.cutoff) return sum;
+  const actualWindow = paymentWindow(card.cutoff_day, payment, today);
+  const earlier = actualWindow ? lots.reduce((sum, lot) => {
+    if (!lot.date || (lot.due ? lot.due.slice(0,7) >= today.slice(0,7) : lot.date > actualWindow.previousCutoff)) return sum;
+    if (manualWindow && inWindow(lot,manualWindow)) return sum;
     return sum + lot.remaining;
   }, 0) : 0;
   const pastManual = card.payment_due_date && card.payment_due_date < today ? manualBalance : 0;
   const overdue = earlier + pastManual;
   if (manual) return { cents: manualBalance, overdue, source: "manual", projected: false, openingUnknown: false };
   if (!window || !Array.isArray(card.credit_charges)) return { cents: 0, overdue, source: "missing", projected: false, openingUnknown: false };
-  const cents = lots.reduce((sum, lot) => lot.date > window.previousCutoff && lot.date <= window.cutoff ? sum + lot.remaining : sum, 0);
+  const cents = lots.reduce((sum, lot) => inWindow(lot,window) ? sum + lot.remaining : sum, 0);
   const openingUnknown = lots[0].remaining > 0;
   return { cents, overdue: overdue + (window.due < today ? cents : 0), source: "automatic", projected: today < window.cutoff, openingUnknown };
+}
+
+export function nextCardStatement(card: Card, today: string) {
+  const cycle = paymentCycle(card.cutoff_day, card.payment_day ?? (card.payment_due_date ? Number(card.payment_due_date.slice(8,10)) : null), today);
+  if (!cycle) return null;
+  const estimate = cardMonthlyPayment(card, today, cycle.nextDue);
+  return {due:cycle.nextDue, ...estimate};
 }
 
 export function creditIndicators(cards: Card[], today: string) {
@@ -343,4 +390,15 @@ export function dailySpending(entries: Entry[], today: string){
   const total=groups.reduce((sum,g)=>sum+g.cents,0);
   const peak=Math.max(...groups.map(g=>g.cents));
   return {days:groups.map(g=>({date:g.date,amount:g.cents/100,isPeak:peak>0&&g.cents===peak})),average:total/700,peak:peak/100};
+}
+
+export function installmentProjection(card: Card, today: string) {
+  const lots = remainingCreditCharges(card, today);
+  const plans = (card.installments ?? []).map(plan => {
+    const parts = lots.filter(l => l.planId === plan.id);
+    return {...plan, remaining:parts.reduce((n,l)=>n+l.remaining,0), parts:parts.map(l=>({number:l.number!,due:l.due!,cents:l.original,remaining:l.remaining}))};
+  });
+  const months = new Map<string,number>();
+  for (const p of plans) for (const part of p.parts) if (part.remaining > 0) months.set(part.due.slice(0,7),(months.get(part.due.slice(0,7)) ?? 0)+part.remaining);
+  return {plans, months:[...months].sort(([a],[b])=>a.localeCompare(b))};
 }
