@@ -162,7 +162,6 @@ export default function Navbar() {
     <style>{`
       .pos-sidebar { position:fixed; inset:0 auto 0 0; width:248px; height:100dvh; z-index:60; background:var(--ui-sidebar); color:var(--foreground-dark, #e2e8f0); display:flex; flex-direction:column; padding:14px 12px; border-right:1px solid var(--pos-border, #263449); font-size:14px; }
       :root .pos-sidebar :focus-visible { outline:2px solid #86efac; outline-offset:-2px; }
-      .pos-sidebar .pos-side-link[aria-current="page"] { box-shadow:inset 3px 0 #86efac; }
       .pos-sidebar .pos-mobile-group-toggle { color:var(--ui-muted, #bfcbdb); }
       :root:not([data-theme=dark]) .pos-sidebar .pos-mobile-group-toggle { color:#bfcbdb; }
       .pos-top-link[aria-current="location"] { box-shadow:inset 0 -3px var(--ui-action); }
