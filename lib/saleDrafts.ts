@@ -3,7 +3,7 @@ type StorageLike=Pick<Storage,"getItem"|"setItem">;
 export type SaleDraft={id:string;updatedAt:number;cart:CartItem[];manualKind:"percent"|"fixed";manualValue:string};
 export type SaleDraftBook={version:1;active:SaleDraft|null;waiting:SaleDraft[]};
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const MAX_WAITING_SALES=30;
+export const MAX_WAITING_SALES=200;
 export function saleDraftKey(business?:string,cashier?:string,branch?:string){
  return business&&cashier&&branch?"pos:sale-drafts:v1:"+[business,cashier,branch].join(":"):"";
 }
@@ -33,7 +33,7 @@ export function updateSaleDraft(book:SaleDraftBook,cart:CartItem[],manualKind:"p
 }
 export function parkSaleDraft(book:SaleDraftBook):SaleDraftBook{
  if(!book.active)throw new Error("El carrito está vacío.");
- if(book.waiting.length>=MAX_WAITING_SALES)throw new Error("Hay 30 ventas en espera. Recupera o elimina una antes de guardar otra.");
+ if(book.waiting.length>=MAX_WAITING_SALES)throw new Error("Hay 200 ventas en espera. Recupera o elimina una antes de guardar otra.");
  return {...book,active:null,waiting:[book.active,...book.waiting]};
 }
 export function resumeSaleDraft(book:SaleDraftBook,id:string):SaleDraftBook{
