@@ -22,8 +22,8 @@ type Props = {
   ready: boolean;
   onCreated: (id: string) => void;
   draftId:string;
-  assertDraftCurrent:(id:string)=>void;
-  onIntentSaved:(id:string)=>void;
+  assertDraftCurrent:(id:string)=>Promise<void>;
+  onIntentSaved:(id:string)=>Promise<void>;
   onBusyChange?: (busy: boolean) => void;
   actionContainer?: HTMLElement | null;
 };
@@ -78,13 +78,13 @@ export default function CheckoutPanel(p: Props) {
         const {data,error}=await supabase.rpc("list_checkout_creation_recovery",{p_branch:p.branch});
         if(error||!Array.isArray(data)||data.length)throw new Error("Recupera primero la solicitud pendiente.");
         if(readPendingSale(window.localStorage,saleKey))throw new Error("Recupera primero la venta pendiente.");
-        p.assertDraftCurrent(p.draftId);
+        await p.assertDraftCurrent(p.draftId);
         const intent={operation:p.draftId,branch:p.branch,items:p.items,kind:p.kind,value:p.value,total:p.total,customer,phone:checkoutPhone(phone,country),concept:p.concept};
         saveCheckoutIntent(window.localStorage,key,intent);
-        p.onIntentSaved(intent.operation);
         setPending(true);
         window.dispatchEvent(new Event("checkout-recovery"));
         const result=await checkoutAction("POST",intent);
+        await p.onIntentSaved(intent.operation);
         if(typeof result.id!=="string")throw new Error("Respuesta sin referencia.");
         if(result.recovery)throw new Error("Existe otra solicitud sin confirmar. Recupérala antes de continuar.");
         p.onCreated(result.id);

@@ -18,7 +18,7 @@ export default function VentaWorkspace({ onRequestClose, onSaleCommitted }: Sale
   return <VentaSucursal key={JSON.stringify([negocio?.id, perfil?.id, sucursalActiva?.id])} sucursalActiva={sucursalActiva} cargandoSucursales={cargandoSucursales} onRequestClose={onRequestClose} onSaleCommitted={onSaleCommitted} />;
 }
 function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" | "cargandoSucursales"> & SaleWorkspaceProps) {
-  const { pointTerminal, pointTerminalStatus, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose, draftReady, draftBlocked, draftInventoryError, setDraftInventoryRetry, draftError, retryDrafts, activeDraft, waitingDrafts, parkDraft, resumeDraft, discardDraft, assertDraftCurrent, claimLinkDraft } = useSalesController(props);
+  const { pointTerminal, pointTerminalStatus, onRequestClose, sucursalActiva, negocio, puedeAdministrar, procesandoCobro, cobroEnCurso, pendingSale, pendingReady, pendingStorageError, recoveryLoading, recoveryError, reloadRecovery, ownRecovery, repairDamagedReference, cameraOpen, setCameraOpen, scanStatus, setScanStatus, cart, invalidQuantity, cambiarCantidadKg, loading, error, catalogWarning, catalogPage, catalogHasMore, previousCatalogPage, nextCatalogPage, retryCatalog, search, setSearch, mostrarPago, mostrarCarritoMovil, setMostrarCarritoMovil, metodoPago, setMetodoPago, efectivoRecibido, setEfectivoRecibido, ventaCompletada, paymentSettings, whatsappTransferencia, setWhatsappTransferencia, errorTransferencia, setErrorTransferencia, manualKind, setManualKind, manualValue, setManualValue, setQuoteRetry, quote, quoteError, quoteReady, manualInvalid, appliedManualKind, appliedManualValue, productosFiltrados, procesarEscaneo, agregarProducto, aumentarCantidad, disminuirCantidad, eliminarProducto, vaciarCarrito, subtotal, total, discount, totalProductos, efectivo, cambio, efectivoInsuficiente, abrirCobro, cerrarCobro, cerrarCobroDesdeFondo, cerrarVentaCompletada, cobrarVenta, enviarDatosTransferencia, enviarTicketWhatsApp, formatoDinero, requestClose, draftReady, draftBlocked, draftInventoryError, setDraftInventoryRetry, draftError, draftSyncing, retryDrafts, activeDraft, waitingDrafts, parkDraft, resumeDraft, discardDraft, assertDraftCurrent, claimLinkDraft } = useSalesController(props);
 
   const [openRecoveryId,setOpenRecoveryId]=useState<string|null>(null);
   const pendingId=pendingSale?.args.p_client_operation_id;
@@ -36,8 +36,9 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
         </PageHeader>
         </div>
 
+        {draftSyncing&&!draftError&&<p role="status" className="mt-2 text-sm text-(--ui-muted)">Sincronizando borradores con el servidor…</p>}
         {(draftError || draftInventoryError || (activeDraft && draftBlocked) || !draftReady) && <div className="mt-3 space-y-2">
-          {draftError&&<p role="alert" className="text-sm text-red-700">{draftError} <button type="button" onClick={retryDrafts} className="underline">Volver a leer borradores</button></p>}
+          {draftError&&<p role="alert" className="text-sm text-red-700">{draftError} <button type="button" onClick={retryDrafts} className="underline">Reintentar sincronización</button></p>}
           {draftInventoryError&&<p role="alert" className="text-sm text-amber-800">{draftInventoryError} <button type="button" onClick={()=>setDraftInventoryRetry(n=>n+1)} className="underline">Reintentar existencias</button></p>}
           {activeDraft&&draftBlocked&&!draftError&&!draftInventoryError&&<p role="status" className="text-sm">Verificando existencias del borrador…</p>}
           {!draftReady && !draftError && <p role="status" className="text-sm text-(--ui-muted)">Cargando borradores…</p>}
@@ -208,7 +209,7 @@ function VentaSucursal(props: Pick<ReturnType<typeof useAuth>, "sucursalActiva" 
 }
 
 const WAITING_PREVIEW_LIMIT = 3;
-const waitingDate = new Intl.DateTimeFormat("es-MX", { day:"2-digit", month:"2-digit", year:"numeric", hour:"numeric", minute:"2-digit" });
+const waitingDate = new Intl.DateTimeFormat("es-MX", { timeZone:"America/Mexico_City", day:"2-digit", month:"2-digit", year:"numeric", hour:"numeric", minute:"2-digit" });
 
 function WaitingSalesPanel({ drafts, disabled, onResume, onDiscard }: {
   drafts: SalesController["waitingDrafts"];
