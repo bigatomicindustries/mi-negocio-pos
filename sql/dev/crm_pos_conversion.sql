@@ -40,8 +40,8 @@ create function public.crm_pos_history(p_opportunity uuid default null,p_contact
 declare b uuid:=pos_internal.crm_pos_access(); r jsonb;
 begin
  if (p_opportunity is null)=(p_contact is null) or p_offset<0 then raise exception 'Filtro inválido'; end if;
- select coalesce(jsonb_agg(pos_internal.crm_pos_summary(x) order by x.created_at desc,x.id desc),'[]'::jsonb) into r
- from (select c.* from pos_internal.crm_pos_conversions c where c.business_id=b and (c.opportunity_id=p_opportunity or c.contact_id=p_contact) order by c.created_at desc,c.id desc offset p_offset limit 21) x;
+ select coalesce(jsonb_agg(x.summary order by x.created_at desc,x.id desc),'[]'::jsonb) into r
+ from (select pos_internal.crm_pos_summary(c) as summary,c.created_at,c.id from pos_internal.crm_pos_conversions c where c.business_id=b and (c.opportunity_id=p_opportunity or c.contact_id=p_contact) order by c.created_at desc,c.id desc offset p_offset limit 21) x;
  return r;
 end $$;
 create function public.crm_pos_prepare(p_opportunity uuid,p_branch uuid,p_mapping jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
