@@ -16,8 +16,9 @@ function decode(data:unknown):Remote{
  readSaleDrafts({getItem:()=>JSON.stringify(r.book),setItem:()=>{}},"server");
  return r;
 }
-async function readRemote(branch:string){const {data,error}=await supabase.rpc("get_sale_draft_book",{p_branch:branch});if(error)throw error;return decode(data);}
-async function saveRemote(s:Session,book:SaleDraftBook,legacy=false){const {data,error}=await supabase.rpc("save_sale_draft_book",{p_branch:s.branch,p_revision:s.revision,p_book:book,p_import:legacy});if(error)throw error;return decode(data);}
+const scopeArg=(s:Session)=>s.key.split(':').slice(-3).join(':');
+async function readRemote(s:Session){const {data,error}=await supabase.rpc("get_sale_draft_book",{p_branch:s.branch,p_scope:scopeArg(s)});if(error)throw error;return decode(data);}
+async function saveRemote(s:Session,book:SaleDraftBook,legacy=false){const {data,error}=await supabase.rpc("save_sale_draft_book",{p_branch:s.branch,p_revision:s.revision,p_book:book,p_import:legacy,p_scope:scopeArg(s)});if(error)throw error;return decode(data);}
 function apply(s:Session,r:Remote){s.book=r.book;s.confirmed=r.book;s.revision=r.revision;s.ready=true;s.dirty=false;s.error="";s.conflict=false;}
 
 export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:string){
@@ -53,7 +54,7 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
   if(s.flight||s.dirty&&!force)return Promise.resolve();
   const run=async()=>{
    try{
-    let result=await readRemote(s.branch);
+    let result=await readRemote(s);
     // Read legacy local books once. The server merges only never-seen UUIDs.
     // Never remove the local copy until its import was acknowledged.
     const legacy=readSaleDrafts(window.localStorage,s.key);
@@ -65,7 +66,7 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
      if(window.localStorage.getItem(s.key)===legacy.raw)window.localStorage.removeItem(s.key);
     }
     // Never overwrite an optimistic edit started during an ordinary refresh.
-    if(s.dirty&&!force)return;
+    if((s.dirty&&!force)||result.revision<s.revision)return;
     apply(s,result);
    }catch(e){s.error=message(e);}
    finally{publish(s);}
@@ -115,7 +116,7 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
   if(!s?.ready||s.error||scope.current!==key||book.active?.id!==id||canonical(book.active)!==canonical(s.book.active))throw new Error("El borrador cambió. Actualiza antes de cobrar.");
   const expected=canonical(s.book.active);
   await flush(s);
-  const remote=await readRemote(s.branch);
+  const remote=await readRemote(s);
   if(scope.current!==key||s.dirty||remote.revision!==s.revision||canonical(remote.book.active)!==expected||canonical(s.book.active)!==expected){
    if(!s.dirty){apply(s,remote);publish(s);}
    throw new Error("El borrador cambió en otro dispositivo. Revisa el carrito antes de cobrar.");
@@ -126,6 +127,7 @@ export function useSaleDrafts(key:string,pendingKey:string|null,checkoutKey:stri
   // on the strength of a browser-only intent or a lost network response.
   const s=sessions.current.get(key);if(!s)return;
   if(s.flight)await s.flight.catch(()=>{});
+  if(s.loading)await s.loading;
   if(!s.dirty)await load(s,true);
  }
  function restore(cart:CartItem[],kind:"fixed"|"percent",value:string){

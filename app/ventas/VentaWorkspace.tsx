@@ -228,7 +228,7 @@ function WaitingSalesPanel({ drafts, disabled, onResume, onDiscard }: {
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>
           Ventas en espera ({drafts.length})
         </h2>
-        <p title="Por sucursal y cajero" className="text-xs text-(--ui-muted)">Guardadas en este navegador</p>
+        <p title="Por sucursal y cajero" className="text-xs text-(--ui-muted)">Guardadas en el servidor</p>
       </div>
       <ul id={listId} className="divide-y divide-(--ui-border) border-t border-(--ui-border)">
         {visible.map(d => {
