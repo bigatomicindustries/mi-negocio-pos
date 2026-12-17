@@ -310,41 +310,15 @@ function cambiarSucursal(
       return false;
     }
 
-    const {
-  data: platformAdminData,
-  error: platformAdminError,
-} = await supabase.rpc(
-  "is_platform_admin"
-);
-
-if (platformAdminError) {
-  console.error(
-    "No se pudo verificar platform admin:",
-    platformAdminError.message
-  );
-}
-
-setEsPlatformAdmin(
-  platformAdminError
-    ? false
-    : platformAdminData === true
-);
-
-    if (!perfilData.business_id) {
-      limpiarEstado();
-      return false;
-    }
-
-    // 2. Cargar exactamente el negocio
-    // perteneciente al usuario.
-    const {
-      data: negocioData,
-      error: negocioError,
-    } = await supabase
-      .from("businesses")
-      .select("id, name, slug, active")
-      .eq("id", perfilData.business_id)
-      .single();
+    if (!perfilData.business_id) { limpiarEstado(); return false; }
+    const [platformResult,businessResult] = await Promise.all([
+      supabase.rpc("is_platform_admin"),
+      supabase.from("businesses").select("id, name, slug, active").eq("id",perfilData.business_id).single()
+    ]);
+    const {data:platformAdminData,error:platformAdminError}=platformResult;
+    const {data:negocioData,error:negocioError}=businessResult;
+    if(platformAdminError)console.error("No se pudo verificar platform admin:",platformAdminError.message);
+    setEsPlatformAdmin(!platformAdminError&&platformAdminData===true);
 
     if (negocioError || !negocioData) {
       console.log(

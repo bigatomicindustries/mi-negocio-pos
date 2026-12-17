@@ -7,6 +7,8 @@ import { moduleForPath } from "@/lib/pos-access";
 import { BusinessTrial } from "./BusinessTrial";
 import Navbar from "./Navbar";
 import AuthGuard from "./AuthGuard";
+import RouteLoading from "./RouteLoading";
+import {DisplayCacheProvider} from "./DisplayCache";
 import {
   AuthProvider,
   useAuth,
@@ -21,6 +23,7 @@ function ContenidoPrivado({
 
 const {
   perfil,
+  negocio,
   puedeOperar,
   negocioSuspendido,
   esPlatformAdmin,
@@ -47,7 +50,7 @@ const {
     return (
       <>
         <Navbar />
-        {children}
+        <DisplayCacheProvider key={(perfil?.id||"none")+":"+(negocio?.id||"none")+":platform"}>{children}</DisplayCacheProvider>
       </>
     );
   }
@@ -76,8 +79,9 @@ const {
   }
 
 const modulo = moduleForPath(pathname);
+if (cargando) return <><Navbar/><RouteLoading/></>;
 if (modulo && !canAccessModule(modulo)) {
-  return <><Navbar /><main className="p-6"><h1 className="text-2xl font-bold text-slate-900">{cargando ? "Cargando acceso…" : "Esta sección no está disponible"}</h1>{!cargando && <><p className="mt-3 text-slate-600">Tu plan o perfil no permite acceder a esta sección.</p><Link className="mt-4 inline-block text-emerald-700 underline" href={canAccessModule("plan") ? "/plan" : "/"}>{canAccessModule("plan") ? "Consultar plan y uso" : "Volver al POS"}</Link></>}</main></>;
+  return <><Navbar /><main className="p-6"><h1 className="text-2xl font-bold text-slate-900">Esta sección no está disponible</h1>{!cargando && <><p className="mt-3 text-slate-600">Tu plan o perfil no permite acceder a esta sección.</p><Link className="mt-4 inline-block text-emerald-700 underline" href={canAccessModule("plan") ? "/plan" : "/"}>{canAccessModule("plan") ? "Consultar plan y uso" : "Volver al POS"}</Link></>}</main></>;
 }
 
 const mostrarBloqueoSuscripcion =
@@ -92,7 +96,7 @@ return (
     <Navbar />
 
     <BusinessTrial key={perfil?.id}><div className="relative">
-      {children}
+      <DisplayCacheProvider key={(perfil?.id||"none")+":"+(negocio?.id||"none")+":"+(perfil?.role||"none")}>{children}</DisplayCacheProvider>
 
       {mostrarBloqueoSuscripcion && (
         <div className="fixed inset-0 z-[80] flex items-center justify-center bg-(--pos-overlay-color)/50 p-4 backdrop-blur-sm">
