@@ -136,7 +136,7 @@ function Till({branch,session:h,close}:{branch:string;session:SesionCaja;close:(
     onPointerCancel={()=>{backdropPointer.current=null;backdropReleased.current=false;}}
     onClick={e=>{const dismiss=backdropReleased.current;backdropReleased.current=false;backdropPointer.current=null;if(dismiss&&e.target===e.currentTarget)close();}}
     className="fixed inset-0 m-auto max-h-[90dvh] w-[94vw] max-w-2xl overflow-hidden rounded-2xl bg-white p-0 text-slate-900 backdrop:bg-black/50 [overflow-wrap:anywhere]">
-    <div className="flex max-h-[min(90dvh,calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-1.5rem))] min-h-0 flex-col">
+    <div className="flex max-h-[min(90dvh,calc(100dvh_-_env(safe-area-inset-top,0px)_-_env(safe-area-inset-bottom,0px)_-_1.5rem))] min-h-0 flex-col">
     <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
       <h2 className="text-xl font-bold">Detalle de caja</h2>
       <button className="rounded-lg border px-3 py-2" onClick={close}>Cerrar</button>
