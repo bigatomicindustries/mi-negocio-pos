@@ -1,6 +1,6 @@
 -- AF-05: weight-based product promotions and mixed packages, exact cent subtotals.
 ALTER TABLE public.pos_promotions ALTER COLUMN min_quantity TYPE numeric;
-ALTER TABLE public.pos_promotions DROP CONSTRAINT pos_promotions_min_quantity_check;
+ALTER TABLE public.pos_promotions DROP CONSTRAINT IF EXISTS pos_promotions_min_quantity_check;
 ALTER TABLE public.pos_promotions ADD CONSTRAINT pos_promotions_min_quantity_check
  CHECK(min_quantity BETWEEN 0.001 AND 100000 AND min_quantity=round(min_quantity,3));
 -- Existing integer helper remains compatible with previous clients.
