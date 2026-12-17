@@ -137,12 +137,21 @@ export function OpportunityEstimate({businessId,lines,setLines,amount,setAmount,
   </div>
   {error&&<p role="alert">{error} <button type="button" className="underline" onClick={reload}>Reintentar</button></p>}
   {!busy&&!error&&!items.some(i=>i.activo)&&<p className="text-xs text-slate-600">Añade productos o servicios en la pestaña Catálogo para seleccionarlos aquí.</p>}
-  {lines.map((line,index)=><div key={line.id} className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-3">
-   <div className="min-w-36 flex-1"><strong className="block text-sm">{line.nombre}</strong><div className="text-xs"><OpportunityPrice price={line.precio} rate={items.find(item=>item.id===line.id)?.iva_tasa}/> <span className="text-slate-500">por unidad</span></div></div>
-   <label className="text-xs">Cantidad<input type="number" min="1" max="2147483647" step="1" required disabled={disabled} value={line.cantidad||""} className={field+" max-w-24"} onChange={e=>change(lines.map((l,i)=>i===index?{...l,cantidad:Number(e.target.value)}:l))}/></label>
-   <span className="py-2 text-sm font-semibold">{money(catalogTotal([line]))}</span>
-   <button type="button" disabled={disabled} aria-label={"Quitar "+line.nombre} className={btn} onClick={()=>change(lines.filter(l=>l.id!==line.id))}>Quitar</button>
-  </div>)}
+  {lines.length>0?<div className="overflow-x-auto rounded-xl border border-slate-200">
+   <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+    <thead className="bg-slate-50 text-xs text-slate-500"><tr><th scope="col" className="px-3 py-2 font-semibold">Producto / servicio</th><th scope="col" className="px-3 py-2 font-semibold">Precio unitario</th><th scope="col" className="w-24 px-3 py-2 font-semibold">Cantidad</th><th scope="col" className="px-3 py-2 text-right font-semibold">Importe</th><th scope="col" className="w-16 px-3 py-2"><span className="sr-only">Acciones</span></th></tr></thead>
+    <tbody className="divide-y divide-slate-200">
+     {lines.map((line,index)=><tr key={line.id}>
+      <td className="min-w-36 px-3 py-2 font-semibold">{line.nombre}</td>
+      <td className="px-3 py-2 text-xs tabular-nums"><OpportunityPrice price={line.precio} rate={items.find(item=>item.id===line.id)?.iva_tasa}/></td>
+      <td className="px-3 py-2"><input aria-label={"Cantidad de "+line.nombre} type="number" min="1" max="2147483647" step="1" required disabled={disabled} value={line.cantidad||""} className={field+" !mt-0 min-w-16 max-w-24"} onChange={e=>change(lines.map((l,i)=>i===index?{...l,cantidad:Number(e.target.value)}:l))}/></td>
+      <td className="whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums">{money(catalogTotal([line]))}</td>
+      <td className="px-3 py-2 text-right"><button type="button" disabled={disabled} aria-label={"Quitar "+line.nombre} title={"Quitar "+line.nombre} onClick={()=>change(lines.filter(l=>l.id!==line.id))} className="rounded-lg px-3 py-2 text-slate-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50">×</button></td>
+     </tr>)}
+    </tbody>
+    <tfoot className="border-t border-slate-200 bg-slate-50"><tr><th scope="row" colSpan={3} className="px-3 py-3 text-right text-sm font-semibold">Total de partidas (MXN)</th><td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums">{money(catalogTotal(lines))}</td><td/></tr></tfoot>
+   </table>
+  </div>:<p className="rounded-xl border border-dashed border-slate-200 px-3 py-5 text-center text-sm text-slate-500">Aún no hay productos o servicios en esta oportunidad.</p>}
  </div>;
 }
 
