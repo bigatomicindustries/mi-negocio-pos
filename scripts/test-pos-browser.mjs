@@ -1754,6 +1754,45 @@ try {
   await inv.goto(base+"/inventario");
   await inv.getByRole("heading",{name:"Inventario",exact:true}).waitFor({timeout:45000});
   await inv.getByText("QA replenishment",{exact:true}).waitFor();
+  // Simulate a slow hard reload: the absence of a branch is not known until auth resolves.
+  await inv.addInitScript(()=>{
+    window.__inventoryFalseEmpty=false;
+    const observe=()=>{if(document.querySelector("main")?.innerText.includes("Sin sucursal activa"))window.__inventoryFalseEmpty=true;};
+    new MutationObserver(observe).observe(document,{childList:true,subtree:true,characterData:true});
+  });
+  let releaseProfile,releaseBranch,profileRequested,branchRequested;
+  const profileGate=new Promise(resolve=>releaseProfile=resolve);
+  const branchGate=new Promise(resolve=>releaseBranch=resolve);
+  const profileStarted=new Promise(resolve=>profileRequested=resolve);
+  const branchStarted=new Promise(resolve=>branchRequested=resolve);
+  const delayProfile=async route=>{if(route.request().method()==="GET"){profileRequested();await profileGate;}await route.fallback();};
+  const delayBranch=async route=>{if(route.request().method()==="POST"){branchRequested();await branchGate;}await route.fallback();};
+  await inv.route("**/rest/v1/profiles?**",delayProfile);
+  await inv.route("**/rest/v1/rpc/get_my_branches",delayBranch);
+  try{
+    await inv.reload({waitUntil:"domcontentloaded"});
+    await profileStarted;
+    await inv.getByRole("status").filter({hasText:"Cargando inventario"}).waitFor();
+    assert.equal(await inv.getByRole("main").getByText("Sin sucursal activa",{exact:true}).count(),0);
+    releaseProfile();
+    await branchStarted;
+    await inv.getByRole("status").filter({hasText:"Cargando inventario"}).waitFor();
+    assert.equal(await inv.getByRole("main").getByText("Sin sucursal activa",{exact:true}).count(),0);
+    releaseBranch();
+    await inv.getByText("QA replenishment",{exact:true}).waitFor();
+    assert.equal(await inv.evaluate(()=>window.__inventoryFalseEmpty),false,"No false empty state during reload");
+  }finally{
+    releaseProfile();releaseBranch();
+    await inv.unroute("**/rest/v1/profiles?**",delayProfile);
+    await inv.unroute("**/rest/v1/rpc/get_my_branches",delayBranch);
+  }
+  const noBranchPage=await context.newPage();
+  await noBranchPage.route("**/rest/v1/rpc/get_my_branches",route=>route.request().method()==="POST"?route.fulfill({status:200,headers:{"access-control-allow-origin":"*","content-type":"application/json"},body:"[]"}):route.fallback());
+  await noBranchPage.goto(base+"/inventario");
+  await noBranchPage.getByRole("main").getByText("Sin sucursal activa",{exact:true}).waitFor();
+  assert.equal(await noBranchPage.getByRole("status").filter({hasText:"Cargando inventario"}).count(),0);
+  await noBranchPage.close();
+  console.log("PASS: inventory reload waits for session and branch; genuine empty branch still shown");
   await inv.getByRole("button",{name:"Por reponer",exact:true}).click();
   assert.equal(await inv.getByText("QA sufficient",{exact:true}).count(),0);
   await inv.getByRole("button",{name:"Agotados",exact:true}).click();
@@ -1790,6 +1829,26 @@ try {
   await inv.setViewportSize({width:375,height:812});
   await inv.getByRole("button",{name:/Nuevo producto/}).press("Enter");
   const form = inv.getByRole("dialog",{name:"Nuevo producto"});
+  const newProductScroll=form.locator("[data-dialog-scroll]");
+  const newProductHeading=form.getByRole("heading",{name:"Nuevo producto",exact:true});
+  await newProductHeading.waitFor();
+  assert.equal(await form.getByRole("button",{name:"Eliminar producto"}).count(),0);
+  for(const width of [375,1366]){
+    await inv.setViewportSize({width,height:480});
+    assert.equal(await form.evaluate(el=>getComputedStyle(el).overflowY),"hidden");
+    assert.ok(await newProductScroll.evaluate(el=>el.scrollHeight>el.clientHeight&&getComputedStyle(el).overflowY==="auto"),"New product internal scroll at "+width);
+    const y=(await newProductHeading.boundingBox()).y;
+    await newProductScroll.evaluate(el=>el.scrollTop=el.scrollHeight);
+    assert.ok(await newProductScroll.evaluate(el=>el.scrollTop>0));
+    assert.ok(Math.abs((await newProductHeading.boundingBox()).y-y)<1,"New product header stays fixed");
+    for(const name of ["Crear producto","Cancelar"]){
+      const action=form.locator("footer").getByRole("button",{name,exact:true});
+      assert.ok(await action.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight;}),"Fixed action visible: "+name);
+    }
+    await newProductScroll.evaluate(el=>el.scrollTop=0);
+  }
+  await inv.setViewportSize({width:375,height:812});
+  console.log("PASS: new product internal scroll and fixed footer on mobile and desktop");
   await form.getByRole("button",{name:"Crear producto"}).click();
   await form.getByRole("alert").getByText("Escribe el nombre del producto.").waitFor();
   await form.getByLabel("Nombre",{exact:true}).fill("QA granel nuevo");
