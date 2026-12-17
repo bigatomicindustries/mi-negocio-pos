@@ -36,6 +36,7 @@ begin
  assert not exists(select from pos_internal.offline_stock where session_id=l);
  assert not exists(select from pos_internal.offline_sessions where id=l);
  insert into pos_internal.offline_pilots values(b,br,now()+interval '24 hours');
+ insert into pos_internal.offline_cash_v3_pilots values(b,br,now()+interval '24 hours');
  assert public.offline_pilot_enabled(br);
  assert not public.offline_pilot_enabled(other_br);
  args:=jsonb_build_object('cash',c,'limit',3,'protocol',2);

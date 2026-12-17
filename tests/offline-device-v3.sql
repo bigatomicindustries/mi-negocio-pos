@@ -24,6 +24,7 @@ begin
  c:=gen_random_uuid();
  update pos_internal.offline_policy set allow_v2=true,allow_cash_v3=true;
  insert into pos_internal.offline_pilots values(b,br,now()+interval '24 hours');
+ insert into pos_internal.offline_cash_v3_pilots values(b,br,now()+interval '24 hours');
  set local role authenticated;
  begin
    perform public.offline_device_prepare(br,l,device,c,10000,3,key_hex);
