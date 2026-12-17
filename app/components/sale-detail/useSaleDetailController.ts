@@ -8,6 +8,8 @@ import { useDurableOperation } from "@/lib/pos-durable-operation";
 import type { Props,DetalleDevolucion,DetalleDevolucionItem } from "./types";
 import { normalizeReturnQuantity } from "./return-rules";
 import { useReturnQuote } from "./useReturnQuote";
+import {paymentMethods,refundLimits,parseRefundParts,type PaymentMethod} from "@/lib/mixedPayments";
+const emptyRefundInputs=()=>({cash:"",card:"",transfer:""});
 export function useSaleDetailController({
   venta,
   items,
@@ -26,6 +28,8 @@ const [cargandoDevolucion, setCargandoDevolucion] =
   useState(false);
 
 const [returnInput,setReturnInput]=useState<Record<string,string>>({});
+const [customRefund,setCustomRefund]=useState(false);
+const [refundInputs,setRefundInputs]=useState<Record<PaymentMethod,string>>(emptyRefundInputs);
 const [detailError,setDetailError]=useState("");
 const detailRequest=useRef(0);
 const cantidadesDevolucion:Record<string,number>={};
@@ -87,7 +91,23 @@ const itemsSeleccionadosDevolucion = esAdmin && !Object.keys(invalidReturns).len
   ? (detalleDevolucion?.items??[]).filter(item=>item.returnable&&Number(cantidadesDevolucion[item.sale_item_id]??0)>0)
   : [];
 const selectedQuoteItems=itemsSeleccionadosDevolucion.map(item=>({sale_item_id:item.sale_item_id,quantity:Number(cantidadesDevolucion[item.sale_item_id])}));
-const {quote,quoteLoading,quoteError,retryQuote}=useReturnQuote(venta?.id,selectedQuoteItems,mostrarModalDevolucion||mostrarConfirmacionDevolucion);
+const activeQuote=mostrarModalDevolucion||mostrarConfirmacionDevolucion;
+const baseQuote=useReturnQuote(venta?.id,selectedQuoteItems,activeQuote);
+const limits=refundLimits(detalleDevolucion?.payment_parts,detalleDevolucion?.refunded_parts);
+const customAllowed=esAdmin&&detalleDevolucion?.payment_method==="mixed"&&detalleDevolucion.custom_refund_allowed===true;
+const customParts=customAllowed&&customRefund&&baseQuote.quote?parseRefundParts(refundInputs,limits,baseQuote.quote.total):null;
+const allocated=useReturnQuote(venta?.id,selectedQuoteItems,activeQuote&&!!customParts,customParts??undefined);
+const selected=customRefund?allocated:baseQuote;
+const quote=selected.quote;
+const quoteLoading=baseQuote.quoteLoading||selected.quoteLoading;
+const quoteError=baseQuote.quoteError||selected.quoteError;
+const retryQuote=()=>{baseQuote.retryQuote();allocated.retryQuote();if(venta)void cargarDetalleDevolucion(venta.id);};
+function chooseRefundMode(custom:boolean){
+ setCustomRefund(custom);setErrorDevolucion(null);
+ if(custom)setRefundInputs(Object.fromEntries(paymentMethods.map(m=>[m,String(baseQuote.quote?.refund_parts?.[m]??0)])) as Record<PaymentMethod,string>);
+}
+function changeRefundPart(method:PaymentMethod,raw:string){setRefundInputs(v=>({...v,[method]:raw}));setErrorDevolucion(null);}
+
 const totalDevolucion=quote?.total??0;
 const importesDevolucion=Object.fromEntries((quote?.lines??[]).map(l=>[l.sale_item_id,l.subtotal]));
 if (!venta) return null;
@@ -131,7 +151,7 @@ function abrirModalDevolucion() {
   setMotivoDevolucion("");
   setMostrarConfirmacionDevolucion(false);
   retryQuote();
-  setReturnInput({});
+  setReturnInput({});setCustomRefund(false);setRefundInputs(emptyRefundInputs());
   setMostrarModalDevolucion(true);
 }
 
@@ -163,7 +183,7 @@ function cerrarModalDevolucion() {
   setMotivoDevolucion("");
   setMostrarConfirmacionDevolucion(false);
   setMostrarModalDevolucion(false);
-  setReturnInput({});
+  setReturnInput({});setCustomRefund(false);setRefundInputs(emptyRefundInputs());
 }
 
 function cerrarConfirmacionDevolucion() {
@@ -193,7 +213,7 @@ async function procesarDevolucion() {
   const id=crypto.randomUUID();
   await operation.submit(id,{p_sale_id:venta.id,p_request_id:id,p_items:itemsSeleccionadosDevolucion.map(item=>({sale_item_id:item.sale_item_id,quantity:Number(cantidadesDevolucion[item.sale_item_id])})),p_reason:motivoDevolucion.trim()||null,p_expected_quote:quote});
   // The durable panel owns retry and acknowledgement, including after a reload.
-  setMostrarConfirmacionDevolucion(false);setMostrarModalDevolucion(false);setReturnInput({});setMotivoDevolucion("");
+  setMostrarConfirmacionDevolucion(false);setMostrarModalDevolucion(false);setReturnInput({});setCustomRefund(false);setRefundInputs(emptyRefundInputs());setMotivoDevolucion("");
   await cargarDetalleDevolucion(venta.id);
  }finally{setProcesandoDevolucion(false);}
 }
@@ -205,7 +225,7 @@ function cambiarCantidadDevolucion(
   requestIdDevolucionRef.current = null;
 setErrorDevolucion(null);
 
-  setReturnInput(actual=>({...actual,[item.sale_item_id]:valor}));
+  setReturnInput(actual=>({...actual,[item.sale_item_id]:valor}));setCustomRefund(false);setRefundInputs(emptyRefundInputs());
 }
 
 
@@ -213,6 +233,6 @@ setErrorDevolucion(null);
     if (venta && negocio && itemsVenta.length > 0) imprimirTicket(negocio.name, venta, itemsVenta);
   }
 
-  return { esAdmin,detailError,returnInput,invalidReturns,operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
+  return { customAllowed,customRefund,refundInputs,limits,customParts,baseReturnQuote:baseQuote.quote,chooseRefundMode,changeRefundPart,esAdmin,detailError,returnInput,invalidReturns,operation, refreshReturnDetails:()=>void cargarDetalleDevolucion(venta.id), venta, items, onCerrar, puedeAdministrar, negocio, detalleDevolucion, cargandoDevolucion, inicioClickExterior, abrirModalDevolucion, cerrarDetalleDesdeExterior, itemsVenta, costoVenta, utilidadVenta, formatoDinero, formatoFecha, reimprimirTicket, mostrarModalDevolucion, cantidadesDevolucion, errorDevolucion, cerrarDevolucionDesdeExterior, cerrarModalDevolucion, abrirConfirmacionDevolucion, cambiarCantidadDevolucion, itemsSeleccionadosDevolucion, totalDevolucion, importesDevolucion, quote, quoteLoading, quoteError, retryQuote, mostrarConfirmacionDevolucion, motivoDevolucion, setMotivoDevolucion, procesandoDevolucion, setErrorDevolucion, requestIdDevolucionRef, cerrarConfirmacionDesdeExterior, cerrarConfirmacionDevolucion, procesarDevolucion };
 }
 export type SaleDetailController=NonNullable<ReturnType<typeof useSaleDetailController>>;
