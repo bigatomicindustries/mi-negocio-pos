@@ -29,7 +29,9 @@ begin
  op:=(a->>'operation_id')::uuid;
  assert public.crm_pos_prepare(o,br,jsonb_build_object(crm::text,p::text))->>'operation_id'=op::text;
  assert public.get_sale_draft_book(br,scope)->'book'->'active'->>'id'=op::text;
+ reset role;
  assert (select stock from public.branch_inventory where branch_id=br and product_id=p)=10;
+ set local role authenticated;
  assert jsonb_array_length(public.crm_pos_history(null,c,0))=1;
  perform public.open_cash_session(100,br);
  args:=jsonb_build_object('p_client_operation_id',op,'p_items',jsonb_build_array(jsonb_build_object('product_id',p,'quantity',1)),'p_paid_amount',15,'p_payment_method','cash','p_branch_id',br,'p_expected_total',15,'p_manual_kind',null,'p_manual_value',null);
@@ -44,7 +46,9 @@ begin
  assert (hist->0->>'sale_total')::numeric=30;
  assert hist->0->>'payment_method'='cash';
  assert public.crm_pos_prepare(o,br,jsonb_build_object(crm::text,p::text))->>'operation_id'=op::text;
+ reset role;
  assert (select stock from public.branch_inventory where branch_id=br and product_id=p)=8;
+ set local role authenticated;
  perform set_config('request.jwt.claim.sub',foreign_u::text,true);
  perform set_config('request.jwt.claims',jsonb_build_object('sub',foreign_u,'role','authenticated')::text,true);
  assert public.crm_pos_history(o,null,0)='[]'::jsonb;
@@ -62,7 +66,9 @@ begin
  claim:=public.prepare_checkout_link(link_op,br,cart,null,null,15,null,null);
  rid:=(claim->>'id')::uuid;
  assert public.crm_pos_history(o2,null,0)->0->>'status'='payment_pending';
+ reset role;
  assert (select stock from public.branch_inventory where branch_id=br and product_id=p)=8;
+ set local role authenticated;
  reset role;
  perform public.record_checkout_payment(rid,'crm-fixture','approved',now(),15,'MXN','1234567',now());
  perform public.record_checkout_payment(rid,'crm-fixture','approved',now(),15,'MXN','1234567',now());
