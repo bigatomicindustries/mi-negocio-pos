@@ -12,12 +12,13 @@ type Props = {
   alert?: boolean;
   dismissOutside?: boolean;
   header?: ReactNode;
+  headerActions?: ReactNode;
   footer?: ReactNode;
   scrollContent?: boolean;
   onClose?: () => void;
 };
 
-export function Modal({ title, children, onDismiss, busy, alert, dismissOutside = true, header, footer, scrollContent = false, onClose }: Props) {
+export function Modal({ title, children, onDismiss, busy, alert, dismissOutside = true, header, headerActions, footer, scrollContent = false, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const outside = useRef(false);
   const id = useId();
@@ -39,6 +40,7 @@ export function Modal({ title, children, onDismiss, busy, alert, dismissOutside 
       <header className={styles.dialogHeader}>
         <div className="flex items-center justify-between gap-2">
           <h2 id={id}>{title}</h2>
+          {headerActions}
           {onClose && <button type="button" aria-label="Cerrar cobro" disabled={busy} onClick={onClose} className="flex size-11 shrink-0 items-center justify-center rounded-lg text-(--ui-muted) hover:bg-(--ui-panel) disabled:opacity-40">
             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
           </button>}
