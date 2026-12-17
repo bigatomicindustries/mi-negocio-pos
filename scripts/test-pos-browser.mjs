@@ -779,6 +779,24 @@ try {
   await summaryDashboard.getByRole("article",{name:"Ventas netas",exact:true}).getByText("$100.00",{exact:true}).waitFor();
   assert.equal(await summaryDashboard.getByRole("article").count(),4);
   assert.equal(await dashboard.getByText("Por atender",{exact:true}).count(),0);
+  // A cached report may be read while the same range refreshes, but it cannot be exported.
+  await dashboard.getByRole("link",{name:"Inventario",exact:true}).click();
+  await dashboard.getByText("QA replenishment",{exact:true}).waitFor();
+  let releaseReport;
+  const reportGate=new Promise(resolve=>releaseReport=resolve);
+  const holdReport=async route=>{if(route.request().method()==="POST")await reportGate;await route.fallback();};
+  await dashboard.route("**/rest/v1/rpc/get_pos_reports",holdReport);
+  const reportRequested=dashboard.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/rest/v1/rpc/get_pos_reports");
+  try{
+    await dashboard.getByRole("link",{name:"Reportes",exact:true}).click();
+    await reportRequested;
+    await summaryDashboard.getByRole("article",{name:"Ventas netas",exact:true}).getByText("$100.00",{exact:true}).waitFor();
+    assert.ok(await dashboard.getByRole("button",{name:"Exportar CSV"}).isDisabled());
+  }finally{releaseReport();}
+  await dashboard.getByText("Última consulta · Actualizando datos…",{exact:true}).waitFor({state:"hidden"});
+  await dashboard.unroute("**/rest/v1/rpc/get_pos_reports",holdReport);
+  assert.ok(await dashboard.getByRole("button",{name:"Exportar CSV"}).isEnabled());
+  console.log("PASS: cached report read-only until current response");
   const dailyDashboard=dashboard.getByRole("region",{name:"Ventas netas por día"});
   await dailyDashboard.getByRole("button",{name:/dic.*-\$10.00/}).click();
   await dailyDashboard.getByRole("strong").getByText("-$10.00",{exact:true}).waitFor();
@@ -1866,6 +1884,27 @@ try {
   assert.equal(await noBranchPage.getByRole("status").filter({hasText:"Cargando inventario"}).count(),0);
   await noBranchPage.close();
   console.log("PASS: inventory reload waits for session and branch; genuine empty branch still shown");
+  // Same authenticated shell: cached inventory is read-only until both fresh queries return.
+  await inv.getByRole("link",{name:"Historial de cajas",exact:true}).click();
+  await inv.getByRole("heading",{name:"Historial de cajas",exact:true}).waitFor();
+  let releaseInventory;
+  const inventoryGate=new Promise(resolve=>releaseInventory=resolve);
+  const holdInventory=async route=>{if(route.request().method()==="POST")await inventoryGate;await route.fallback();};
+  await inv.route("**/rest/v1/rpc/get_pos_inventory_rows",holdInventory);
+  const inventoryRequested=inv.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/rest/v1/rpc/get_pos_inventory_rows");
+  try{
+    await inv.getByRole("link",{name:"Inventario",exact:true}).click();
+    await inventoryRequested;
+    await inv.getByText("QA replenishment",{exact:true}).waitFor();
+    await inv.getByText("Última consulta · Actualizando datos…",{exact:true}).waitFor();
+    assert.ok(await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).isDisabled());
+    assert.ok(await inv.getByRole("row").filter({hasText:"QA replenishment"}).getByRole("button",{name:"Existencias",exact:true}).isDisabled());
+  }finally{releaseInventory();}
+  await inv.getByText("Última consulta · Actualizando datos…",{exact:true}).waitFor({state:"hidden"});
+  await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).waitFor();
+  await inv.unroute("**/rest/v1/rpc/get_pos_inventory_rows",holdInventory);
+  assert.ok(await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).isEnabled());
+  console.log("PASS: cached inventory is visible on return, stock and product actions wait for fresh data");
   await inv.getByRole("button",{name:"Por reponer",exact:true}).click();
   assert.equal(await inv.getByText("QA sufficient",{exact:true}).count(),0);
   await inv.getByRole("button",{name:"Agotados",exact:true}).click();

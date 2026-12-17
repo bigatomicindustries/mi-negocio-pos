@@ -186,10 +186,11 @@ export default function HistorialCajasPage(){
   const [branch,setBranch]=useState("");
   const [offset,setOffset]=useState(0);
   const [history,setHistory]=useState<History|null>(null);
+  const [loadedKey,setLoadedKey]=useState("");
   const cache=useDisplayCache();
-  const cacheKey="till-history:"+JSON.stringify([branch,offset,retry]);
   const [selected,setSelected]=useState<SesionCaja|null>(null);
   const [retry,setRetry]=useState(0);
+  const cacheKey="till-history:"+JSON.stringify([branch,offset,retry]);
   const [error,setError]=useState("");
   useEffect(()=>{
     if(cargando||cargandoSucursales)return;
@@ -207,13 +208,14 @@ export default function HistorialCajasPage(){
       const {data,error}=await supabase.rpc("get_pos_till_history",{p_branch_id:id,p_offset:offset});
       if(!live)return;
       if(error||!Array.isArray(data?.rows))throw new Error();
-      cache.set(cacheKey,data);setHistory(data);
+      cache.set(cacheKey,data);setHistory(data);setLoadedKey(cacheKey);
     }
     void load().catch(()=>{if(live){cache.delete(cacheKey);setError("No se pudo cargar el historial de cajas.");}});
     return ()=>{live=false;};
   },[cargando,cargandoSucursales,sucursalActiva?.id,perfil?.id,branch,offset,retry,cache,cacheKey]);
-  const cachedHistory=!history&&!error&&!cargando&&!cargandoSucursales&&branches.some(b=>b.id===branch)?cache.get<History>(cacheKey):undefined;
-  const displayHistory=history??cachedHistory;
+  const freshHistory=loadedKey===cacheKey?history:null;
+  const cachedHistory=!freshHistory&&!error&&!cargando&&!cargandoSucursales&&branches.some(b=>b.id===branch)?cache.get<History>(cacheKey):undefined;
+  const displayHistory=freshHistory??cachedHistory;
   const labels=["Apertura","Cierre","Tickets","Ventas brutas del turno","Diferencia","Estado"];
   return <main className="min-h-screen bg-slate-50 px-3 py-8 text-slate-900 sm:px-6">
     <div className="mx-auto max-w-6xl [overflow-wrap:anywhere]">
@@ -231,7 +233,7 @@ export default function HistorialCajasPage(){
         <div className="my-6 grid gap-3 sm:grid-cols-3">
           <p className="rounded-xl border bg-white p-4">Sesiones registradas <strong>{displayHistory.total}</strong></p>
           <p className="rounded-xl border bg-white p-4">Cajas cerradas <strong>{displayHistory.closed}</strong></p>
-          <button className="rounded-xl border bg-white p-4 text-left" disabled={!!cachedHistory||!displayHistory.current} onClick={()=>{if(history)setSelected(history.current);}}>
+          <button className="rounded-xl border bg-white p-4 text-left" disabled={!!cachedHistory||!displayHistory.current} onClick={()=>{if(freshHistory)setSelected(freshHistory.current);}}>
             Caja actual <strong>{displayHistory.current?"Abierta":"Cerrada"}</strong>
           </button>
         </div>
