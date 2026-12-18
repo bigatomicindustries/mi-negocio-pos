@@ -1,5 +1,6 @@
 "use client";
 
+import {useDisplayCache,SnapshotNotice} from "./components/DisplayCache";
 import { Button, EmptyState, MetricCard, Notice, PageHeader, Skeleton } from "./components/ui";
 import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
@@ -116,6 +117,9 @@ const [ventaSeleccionada, setVentaSeleccionada] =
   const showReports = puedeAdministrar && canAccessModule("reports");
   const branchId=sucursalActiva?.id;
   const scopeKey=JSON.stringify([negocio?.id,perfil?.id,branchId,all,puedeAdministrar]);
+  const cache=useDisplayCache();
+  const cacheKey="dashboard:"+scopeKey;
+  type DashboardMetrics=Pick<Dashboard,"day"|"net_sales"|"sales_count"|"average_ticket"|"gross_profit">;
   const current=dashboard?.key===scopeKey?dashboard.data:null;
   // PostgreSQL already selects the globally newest five, including a stable ID tie-break.
   const ventas=current?.recent_sales??[];
@@ -146,14 +150,14 @@ const [ventaSeleccionada, setVentaSeleccionada] =
       try {
         const {data,error}=await supabase.rpc("get_pos_dashboard",{p_branch_id:branchId,p_all:all});
         if(error||!data)throw error??new Error("Resumen no disponible");
-        if(active)setDashboard({key:scopeKey,data:data as Dashboard});
+        if(active){const d=data as Dashboard;cache.set(cacheKey,{day:d.day,net_sales:d.net_sales,sales_count:d.sales_count,average_ticket:d.average_ticket,gross_profit:d.gross_profit});setDashboard({key:scopeKey,data:d});}
       } catch(e) {
-        if(active){setDashboard(null);setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el dashboard.");}
+        if(active){cache.delete(cacheKey);setDashboard(null);setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el dashboard.");}
       } finally {if(active)setLoading(false);}
     }
     void load();
     return ()=>{active=false;};
-  },[cargandoAuth,cargandoSucursales,branchId,all,scopeKey,dashboardRevision]);
+  },[cargandoAuth,cargandoSucursales,branchId,all,scopeKey,dashboardRevision,cache,cacheKey]);
   useEffect(()=>{
     detailRequest.current++;
     setVentaSeleccionada(null);setItems([]);setDetailLoading(false);setDetailError("");
@@ -186,10 +190,13 @@ const [ventaSeleccionada, setVentaSeleccionada] =
       }
     );
 
+  const cached=loading&&!cargandoAuth&&!cargandoSucursales&&branchId&&!error?cache.get<DashboardMetrics>(cacheKey):undefined;
+  const validCached=cached?.day===new Intl.DateTimeFormat("en-CA",{timeZone:"America/Mexico_City",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date())?cached:undefined;
   if (loading || cargandoAuth || cargandoSucursales || (branchId && !current && !error)) {
     return <main className="mx-auto w-full max-w-7xl space-y-4 px-6 py-6">
+      <PageHeader title="Punto de venta" description="Resumen de la operación"/>
       <Skeleton label="Cargando la sucursal y la caja" layout="cards" count={2}/>
-      <Skeleton label="Cargando indicadores de hoy" layout="metrics" count={puedeAdministrar ? 4 : 3}/>
+      {validCached?<><SnapshotNotice/><section aria-label="Indicadores financieros de hoy" className={`pos-metrics grid grid-cols-2 gap-3 ${puedeAdministrar?"lg:grid-cols-4":"lg:grid-cols-3"}`}><FinancialMetric label="Ventas netas" value={validCached.net_sales} money emphasis/><FinancialMetric label="Transacciones" value={validCached.sales_count}/><FinancialMetric label="Ticket promedio" value={validCached.average_ticket} money/>{puedeAdministrar&&<FinancialMetric label="Utilidad bruta" value={validCached.gross_profit} money emphasis/>}</section></>:<Skeleton label="Cargando indicadores de hoy" layout="metrics" count={puedeAdministrar ? 4 : 3}/>}
       <Skeleton label="Cargando ventas e inventario"/>
     </main>;
   }

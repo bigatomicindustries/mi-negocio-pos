@@ -1,15 +1,18 @@
+import {SnapshotNotice} from "../components/DisplayCache";
+import {Skeleton} from "../components/ui";
 import type { Compra } from "./types";
 
 type Props = {
   compras: Compra[];
   loading: boolean;
+  cached?: boolean;
   abrirCompra: (compra: Compra) => void;
   nombreProveedorDeCompra: (id: string | null) => string;
   formatoFecha: (fecha: string) => string;
   formatoDinero: (cantidad: number) => string;
 };
 
-export default function PurchasesTable({ compras, loading, abrirCompra, nombreProveedorDeCompra, formatoFecha, formatoDinero }: Props) {
+export default function PurchasesTable({ compras, loading, cached=false, abrirCompra, nombreProveedorDeCompra, formatoFecha, formatoDinero }: Props) {
   return (
         <div className="mt-10 overflow-hidden rounded-2xl border border-slate-200 bg-white">
 
@@ -23,10 +26,9 @@ export default function PurchasesTable({ compras, loading, abrirCompra, nombrePr
   </div>
 </div>
 
-          {loading ? (
-            <div className="px-6 py-16 text-center text-slate-500">
-              Cargando compras...
-            </div>
+          {cached&&<div className="px-6"><SnapshotNotice/></div>}
+          {loading&&!cached ? (
+            <div className="p-4"><Skeleton label="Cargando compras" count={3}/></div>
           ) : compras.length === 0 ? (
             <div className="px-6 py-16 text-center">
               <p className="font-semibold text-slate-600">
@@ -42,6 +44,7 @@ export default function PurchasesTable({ compras, loading, abrirCompra, nombrePr
   <button
     key={compra.id}
     type="button"
+    disabled={cached||loading}
     onClick={() => abrirCompra(compra)}
     className="grid w-full grid-cols-5 items-center gap-4 border-b border-slate-200 px-6 py-5 text-left transition hover:bg-slate-50 last:border-b-0"
   >

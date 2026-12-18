@@ -151,8 +151,9 @@ export default function Navbar() {
     ] },
   ];
   const visibleGroups = groups.map(group => ({ ...group, items: group.items.filter(item => item.visible !== false) })).filter(group => group.items.length > 0);
+  function prefetchOnIntent(href:string){if(perfil?.id&&href!==pathname)router.prefetch(href);}
   function navLink(item: NavItem) {
-    return <Link key={item.href} href={item.href} onClick={closeMobile} title={item.name} aria-label={item.name}
+    return <Link key={item.href} href={item.href} onMouseEnter={()=>prefetchOnIntent(item.href)} onFocus={()=>prefetchOnIntent(item.href)} onClick={closeMobile} title={item.name} aria-label={item.name}
       aria-current={(inPlatform && item.href === "/superadmin" ? pathname === "/superadmin" : isCurrent(pathname, item.href)) ? "page" : undefined} className="pos-side-link">
       <Icon name={item.icon} /><span className="pos-side-text">{item.name}</span>
     </Link>;
@@ -250,7 +251,7 @@ export default function Navbar() {
       {inPlatform && <span className="pos-topbar-name pos-mobile-only">Superadmin</span>}
       <nav className="pos-top-links" aria-label="Accesos principales">
         {inPlatform && <><Link href="/superadmin" className="pos-top-link pos-mobile-only" aria-current={pathname === "/superadmin" ? "page" : undefined} onClick={closeMobile}><Icon name="home"/><span>Inicio</span></Link><Link href="/superadmin/negocios" className="pos-top-link pos-mobile-only" aria-current={isCurrent(pathname, "/superadmin/negocios") ? "page" : undefined} onClick={closeMobile}><Icon name="store"/><span>Negocios</span></Link></>}
-        {topLinks.map(item => <Link key={item.href} href={item.href} onClick={closeMobile}
+        {topLinks.map(item => <Link key={item.href} href={item.href} onMouseEnter={()=>prefetchOnIntent(item.href)} onFocus={()=>prefetchOnIntent(item.href)} onClick={closeMobile}
           aria-current={isCurrent(pathname, item.href) ? "page" : item.href === "/" && inSalesModule ? "location" : undefined}
           className="pos-top-link" title={item.name}>
           <Icon name={item.icon} /><span>{item.name}</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 import CrmModal from "@/components/crm/CrmModal";
 
@@ -327,29 +328,10 @@ async function guardarSucursalesEmpleado() {
   }
 }
 
-  if (!perfil || perfil.role !== "admin") {
-  return (
-    <main className="min-h-screen bg-slate-50 px-6 py-12">
-      <div className="mx-auto max-w-6xl">
-        <p className="text-slate-500">
-          Verificando permisos...
-        </p>
-      </div>
-    </main>
-  );
-}
+  if (!perfil) return <PageLoading path="/usuarios"/>;
+  if (perfil.role !== "admin") return <main className="p-6"><h1>Empleados</h1><p>No tienes permiso para administrar empleados.</p></main>;
 
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-slate-50 px-6 py-12">
-        <div className="mx-auto max-w-6xl">
-          <p className="text-slate-500">
-            Cargando empleados...
-          </p>
-        </div>
-      </main>
-    );
-  }
+  if (loading) return <PageLoading path="/usuarios"/>;
 
   return (
     <main className="min-h-screen bg-slate-50 px-6 py-12">

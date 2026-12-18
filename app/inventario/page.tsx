@@ -1,4 +1,5 @@
 "use client";
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
 import { fetchAllPages } from "@/lib/pagination";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,11 +26,14 @@ const {
 } = useAuth();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
   const [summary, setSummary] = useState<Record<string, number> | null>(null);
   const [error, setError] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [filtroStock,setFiltroStock]=useState<StockFilter>("todos");
   const scope=manualScope(negocio?.id,perfil?.id,sucursalActiva?.id,"inventory");
+  const cache=useDisplayCache();
+  const cacheKey="inventory:"+scope+":"+puedeAdministrar;
   const [pendiente,setPendiente]=useState<PendingManual|null>(null);
   const scopeActual=useRef(scope);
   const inventoryRequest = useRef(0);
@@ -93,7 +97,7 @@ useEffect(() => {
   if (cargando || cargandoSucursales) return;
 
   if (!sucursalActiva) {
-    setProductos([]);
+    setProductos([]);setLoadedScope(scope);
     setLoading(false);
     return;
   }
@@ -160,7 +164,7 @@ async function cambiarEstadoProducto(producto: Pick<Producto, "id" | "name" | "u
     if (eliminar) setProductoEditando(null);
     setAviso(eliminar ? "Producto eliminado del inventario." : "Producto restaurado.");
     setRevisionEliminados(v => v + 1);
-    await cargarProductos();
+    cache.clear();await cargarProductos();
   } catch (error: any) {
     const message = error?.message || "No se pudo completar la operación.";
     if (eliminar) setError(message); else setErrorEliminados(message);
@@ -187,10 +191,12 @@ if (!sucursalActiva) {
 const { productos: inventario, resumen } = await cargarInventario(sucursalActiva.id, puedeAdministrar);
 if (request !== inventoryRequest.current || scope !== scopeActual.current) return;
 setProductos(inventario);
-setSummary(resumen);
+setSummary(resumen);setLoadedScope(scope);
+cache.set(cacheKey,{products:inventario,summary:resumen});
 
 } catch (error: any) {
   if (request !== inventoryRequest.current || scope !== scopeActual.current) return;
+  cache.delete(cacheKey);setLoadedScope(scope);setSummary(null);
   console.error(
     "Error al cargar productos:",
     error
@@ -309,7 +315,7 @@ const { error } = await supabase.rpc("create_product", {
 if (error) throw error;
 
 // Recargar desde branch_inventory para usar la fuente real
-await cargarProductos();
+cache.clear();await cargarProductos();
 
 setNuevoProducto({
   name: "",
@@ -438,7 +444,7 @@ if (error) throw error;
 
 // Recargar para obtener los datos globales del producto
 // y el inventario específico de la sucursal activa.
-await cargarProductos();
+cache.clear();await cargarProductos();
 
     setProductoEditando(null);
     setAviso("Producto actualizado.");
@@ -540,7 +546,7 @@ async function confirmarMovimiento(op:PendingManual){
     if(scopeActual.current!==op.scope)return;
     setPendiente(null);setProductoSeleccionado(null);setSucursalMovimiento(null);setCantidadAgregar("");setMotivoMovimiento("");
     setAviso("Movimiento confirmado. Se actualizan las existencias.");
-    await cargarProductos();
+    cache.clear();await cargarProductos();
   }catch(e){
     if(scopeActual.current!==op.scope)return;
     let retry:PendingManual|null=op;
@@ -558,7 +564,14 @@ async function confirmarMovimiento(op:PendingManual){
     }).format(valor);
   }
 
-  if (cargando || cargandoSucursales || loading) return (
+  const cached=(loading||loadedScope!==scope)&&!cargando&&!cargandoSucursales&&sucursalActiva&&scope?cache.get<{products:Producto[];summary:Record<string,number>}>(cacheKey):undefined;
+  if(cached) return <main aria-busy="true" className="min-h-screen bg-background px-6 py-6 text-foreground"><div className="mx-auto max-w-7xl">
+    <PageHeader title="Inventario" description={<>Productos y existencias · <strong>{sucursalActiva?.name}</strong></>}>{puedeAdministrar&&<Button disabled>+ Nuevo producto</Button>}</PageHeader>
+    <SnapshotNotice/>
+    <InventorySummary totalProductos={Number(cached.summary.count??0)} piezasInventario={Number(cached.summary.pieces??0)} kilosInventario={Number(cached.summary.kg??0)} valorInventario={Number(cached.summary.value??0)} productosStockBajo={Number(cached.summary.low_stock??0)} puedeAdministrar={puedeAdministrar} formatoCantidadKg={formatoCantidadKg} formatoDinero={formatoDinero}/>
+    <div className="mt-5"><ProductList products={cached.products} canManage={puedeAdministrar} readOnly filtered={false} onClear={()=>{}} onEdit={()=>{}} onPolicy={()=>{}} onStock={()=>{}} money={formatoDinero} quantity={formatoCantidadKg}/></div>
+  </div></main>;
+  if (cargando || cargandoSucursales || loading || loadedScope!==scope) return (
     <main aria-busy="true" className="mx-auto w-full max-w-7xl space-y-4 p-6">
       <PageHeader title="Inventario" description="Productos y existencias"/>
       <Skeleton label="Cargando inventario" layout="metrics" count={puedeAdministrar ? 4 : 3}/>
@@ -638,7 +651,7 @@ async function confirmarMovimiento(op:PendingManual){
         onDelete={() => revisarEstado(productoEditando, true)}
       />}
 
-      {puedeAdministrar&&policyProduct?.scope===scope&&<BranchProductPolicyDialog key={scope+policyProduct.product.id} product={policyProduct.product} branchId={sucursalActiva.id} branchName={sucursalActiva.name} onClose={()=>setPolicyProduct(null)} onSaved={()=>{if(scopeActual.current!==scope)return;setPolicyProduct(null);setAviso("Política de sucursal actualizada.");void cargarProductos();}}/>}
+      {puedeAdministrar&&policyProduct?.scope===scope&&<BranchProductPolicyDialog key={scope+policyProduct.product.id} product={policyProduct.product} branchId={sucursalActiva.id} branchName={sucursalActiva.name} onClose={()=>setPolicyProduct(null)} onSaved={()=>{if(scopeActual.current!==scope)return;setPolicyProduct(null);setAviso("Política de sucursal actualizada.");cache.clear();void cargarProductos();}}/>}
       {puedeAdministrar && productoSeleccionado && <Modal title="Gestionar existencias"
         busy={guardandoStock} onDismiss={cerrarExistenciasDesdeExterior}>
       <p className="mt-2 text-sm text-slate-500">{productoSeleccionado.name}</p>

@@ -1,5 +1,6 @@
 "use client";
 
+import {useDisplayCache} from "../components/DisplayCache";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {parsePurchaseQuantity,type PurchaseSaleUnit,isPurchaseQuantity,pendingPurchaseKey,makePurchaseNumber,readPendingPurchase,clearPendingPurchase,confirmPurchaseReceipt,type PendingPurchase} from "@/lib/pendingWebPurchase";
 import { supabase } from "../../lib/supabase";
@@ -25,6 +26,8 @@ const {
   const branchId=sucursalActiva?.id;
   const scopeKey=negocio?.id&&perfil?.id&&branchId&&!cargando&&!cargandoSucursales&&puedeAdministrar
     ? JSON.stringify([negocio.id,perfil.id,branchId]):"";
+  const cache=useDisplayCache();
+  const cacheKey="purchases:"+scopeKey;
   const viewScope=useMemo(()=>({key:scopeKey}),[scopeKey]);
   const viewScopeRef=useRef(viewScope);
   viewScopeRef.current=viewScope;
@@ -198,7 +201,7 @@ async function submitPurchaseOperation(candidate:PendingPurchase|null){
   const receipt=result.response?confirmPurchaseReceipt(result.response,op):result.status==="rejected"?{status:"rejected" as const,message:result.message||"Operación rechazada"}:null;
   if(!receipt)throw new Error("Respuesta de compra incompleta. Reintenta la misma operación.");
   if(current()){
-   if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);setRevisionCompras(v=>v+1);}
+   if(receipt.status==="committed"){setConfirmation((op.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+receipt.number);cache.clear();setRevisionCompras(v=>v+1);}
    else setError("El servidor confirmó que no se registró la operación: "+receipt.message);
   }
   // Do not acknowledge automatically: a crash before the result is seen must
@@ -229,7 +232,7 @@ async function acknowledgePurchaseOperation(){
   if(scopeRef.current===key){
    setPendingState({key,operation:null,error:""});setItemsCompra([]);setBusqueda("");setNotas("");setProveedorId("");setPagarDesdeCaja(false);
    setItemsDevolucion([]);setNotasDevolucion("");setReembolsoACaja(false);setItemsDetalle([]);
-   if(server.status==="committed"){setConfirmation((operation.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+operation.args.p_number);setRevisionCompras(v=>v+1);}
+   if(server.status==="committed"){setConfirmation((operation.kind==="purchase"?"Compra":"Devolución")+" registrada correctamente: "+operation.args.p_number);cache.clear();setRevisionCompras(v=>v+1);}
   }
  }catch(e){if(scopeRef.current===key){setError("No se pudo conciliar. Consulta el estado antes de repetir. "+(e&&typeof e==="object"&&"message" in e?String(e.message):""));try{const {operation,server}=await recoverPurchase(key,branchId);setPendingState({key,operation,server,error:""});}catch{/* retain last known pending operation */}}}
  finally{operationInFlight.current=false;setPendingBusy(false);}
@@ -270,11 +273,12 @@ useEffect(()=>{
       ]);
       if(!current())return;
       // Publish one complete snapshot; never mix branch data or partial responses.
+      cache.set(cacheKey,{compras:nextPurchases,proveedores:nextSuppliers});
       setCompras(nextPurchases);setProductos(nextProducts);setProveedores(nextSuppliers);setSesionCaja(nextCash);
       setDataScope(scope);setLoading(false);
     }catch(e){
       if(!current())return;
-      controller.abort();
+      controller.abort();cache.delete(cacheKey);
       setCompras([]);setProductos([]);setProveedores([]);setSesionCaja(null);
       setDataScope(scope);setLoadFailed(true);setLoading(false);
       setError(e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudieron cargar los datos.");
@@ -282,7 +286,7 @@ useEffect(()=>{
   }
   void cargarCompras();
   return ()=>controller.abort();
-},[viewScope,scopeKey,branchId,revisionCompras]);
+},[viewScope,scopeKey,branchId,revisionCompras,cache,cacheKey]);
 
   const formatoDinero = (cantidad: number|null) => cantidad===null?"—":
     new Intl.NumberFormat("es-MX", {
@@ -420,7 +424,7 @@ async function cancelarCompra() {
 
     if (error) throw error;
 
-    if(!current()){setRevisionCompras(v=>v+1);return;}
+    if(!current()){cache.clear();setRevisionCompras(v=>v+1);return;}
     // Actualizamos el historial sin recargar la página
     setCompras((actuales) =>
       actuales.map((compra) =>
@@ -444,7 +448,7 @@ async function cancelarCompra() {
     );
 
     setMostrarCancelarCompra(false);
-    setRevisionCompras((actual) => actual + 1);
+    cache.clear();setRevisionCompras((actual) => actual + 1);
   } catch (error: any) {
     if(!current())return;
     console.log("Error cancelando compra:", error);
@@ -484,7 +488,7 @@ async function crearProveedor() {
 
     if (error) throw error;
 
-    if(!current()){setRevisionCompras(v=>v+1);return;}
+    if(!current()){cache.clear();setRevisionCompras(v=>v+1);return;}
     // Lo agregamos al catálogo sin recargar la página
     setProveedores((actuales) =>
       [...actuales, data].sort((a, b) =>
@@ -567,7 +571,7 @@ const { data: resultadoProducto, error } = await supabase.rpc(
 );
 
 if (error) throw error;
-if(!current()){setRevisionCompras(v=>v+1);return;}
+if(!current()){cache.clear();setRevisionCompras(v=>v+1);return;}
 
 // The RPC returns the persisted product and its unit. Do not send another
 // create request just because a second catalog read failed.
@@ -655,6 +659,7 @@ async function registrarCompra() {
   }});
 }
 
-  return { puedeAdministrar, cargando, compras:branchViewReady?compras:[], loading:loading||dataScope!==viewScope||cargandoSucursales, error:branchViewReady?error:"", productos, branchViewReady, branchReady, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation:branchViewReady?confirmation:"", storageError:pendingCheckedScope===viewScope?storageError:"", blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote };
+  const displaySnapshot=scopeKey&&!loadFailed&&(loading||dataScope!==viewScope)?cache.get<{compras:Compra[];proveedores:Proveedor[]}>(cacheKey):undefined;
+  return { displaySnapshot, puedeAdministrar, cargando, compras:branchViewReady?compras:[], loading:loading||dataScope!==viewScope||cargandoSucursales, error:branchViewReady?error:"", productos, branchViewReady, branchReady, mostrarNuevaCompra, setMostrarNuevaCompra, busqueda, setBusqueda, itemsCompra, productosFiltrados, agregarProducto, cambiarCantidad, cambiarCosto, eliminarProducto, totalCompra, notas, setNotas, guardando, proveedores, proveedorId, setProveedorId, mostrarNuevoProveedor, setMostrarNuevoProveedor, nombreProveedor, setNombreProveedor, telefonoProveedor, setTelefonoProveedor, emailProveedor, setEmailProveedor, guardandoProveedor, compraSeleccionada, setCompraSeleccionada, itemsDetalle, setItemsDetalle, cargandoDetalle, sesionCaja, pagarDesdeCaja, setPagarDesdeCaja, mostrarNuevoProducto, setMostrarNuevoProducto, nombreNuevoProducto, setNombreNuevoProducto, codigoNuevoProducto, setCodigoNuevoProducto, costoNuevoProducto, setCostoNuevoProducto, precioNuevoProducto, setPrecioNuevoProducto, unidadNuevoProducto, setUnidadNuevoProducto, cantidadNuevoProducto, setCantidadNuevoProducto, guardandoProducto, mostrarCancelarCompra, setMostrarCancelarCompra, cancelandoCompra, errorCancelacion, setErrorCancelacion, mostrarDevolucion, setMostrarDevolucion, itemsDevolucion, setItemsDevolucion, confirmandoDevolucion, setConfirmandoDevolucion, cargandoDevolucion, registrandoDevolucion, reembolsoACaja, setReembolsoACaja, notasDevolucion, setNotasDevolucion, pending, pendingReady, pendingBusy, pendingStatus, pendingMessage, confirmation:branchViewReady?confirmation:"", storageError:pendingCheckedScope===viewScope?storageError:"", blocked, submitPurchaseOperation, acknowledgePurchaseOperation, formatoDinero, formatoFecha, nombreProveedorDeCompra, abrirDevolucion, registrarDevolucion, abrirCompra, abrirNuevaCompra, cancelarCompra, crearProveedor, crearProducto, registrarCompra, totalDevolucion, purchaseQuote, returnQuote };
 }
 export type PurchasesController = ReturnType<typeof usePurchasesController>;

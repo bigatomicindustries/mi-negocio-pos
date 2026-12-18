@@ -37,10 +37,10 @@ export default function CheckoutHistory() {
         q = /^[a-f0-9-]{36}$/i.test(search)
           ? q.eq("id", search)
           : q.ilike("customer", "%" + search.trim() + "%");
-      const result = await q
-        .order("created_at", { ascending: false })
-        .range(page * 30, page * 30 + 29);
-      const pending=await supabase.from("pos_payment_requests").select("id",{count:"exact",head:true}).eq("branch_id",branch).is("sale_id",null).not("paid_at","is",null).in("status",["paid_unrecorded","review","disputed"]);
+      const [result,pending] = await Promise.all([
+        q.order("created_at", { ascending: false }).range(page * 30, page * 30 + 29),
+        supabase.from("pos_payment_requests").select("id",{count:"exact",head:true}).eq("branch_id",branch).is("sale_id",null).not("paid_at","is",null).in("status",["paid_unrecorded","review","disputed"])
+      ]);
       if (active) {
         setUnresolved(pending.error?null:pending.count??0);
         setError(result.error ? "No se pudieron cargar las solicitudes." : "");

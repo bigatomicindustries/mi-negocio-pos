@@ -24,6 +24,7 @@ export function InventoryFilters({ query, onQuery, filter, onFilter, count }: {
 type Props = {
   products: Producto[];
   canManage: boolean;
+  readOnly?: boolean;
   filtered: boolean;
   onClear: () => void;
   onEdit: (item: Producto) => void;
@@ -33,7 +34,7 @@ type Props = {
   quantity: (value: number) => string;
 };
 
-export function ProductList({ products, canManage, filtered, onClear, onEdit, onStock, onPolicy, money, quantity }: Props) {
+export function ProductList({ products, canManage, readOnly=false, filtered, onClear, onEdit, onStock, onPolicy, money, quantity }: Props) {
   if (!products.length) return <EmptyState title={filtered ? "No encontramos productos" : "Aún no hay productos"}>
     {filtered ? <Button tone="secondary" onClick={onClear}>Limpiar filtros</Button> :
       canManage ? "Usa “Nuevo producto” para comenzar." : "Consulta el catálogo con tu administrador."}
@@ -51,8 +52,8 @@ export function ProductList({ products, canManage, filtered, onClear, onEdit, on
     <tbody>{products.map(item => {
       const empty = item.stock === 0;
       const low = item.stock > 0 && item.stock <= item.minimum_stock;
-      return <tr key={item.id} className={canManage ? "cursor-pointer" : ""}
-        onClick={canManage ? event => {
+      return <tr key={item.id} className={canManage&&!readOnly ? "cursor-pointer" : ""}
+        onClick={canManage&&!readOnly ? event => {
           if (event.defaultPrevented || (event.target instanceof Element &&
             event.target.closest("button, a, input, select, textarea, label, [role='button']"))) return;
           onEdit(item);
@@ -67,9 +68,9 @@ export function ProductList({ products, canManage, filtered, onClear, onEdit, on
           {empty ? "Sin existencias" : low ? "Stock bajo" : "Disponible"}
         </span></td>
         {canManage && <td><div className="flex flex-wrap justify-end gap-2">
-          <Button tone="secondary" onClick={() => onEdit(item)}>Editar</Button>
-          <Button tone="secondary" onClick={() => onPolicy(item)}>Precios y costos</Button>
-          <Button onClick={() => onStock(item)}>Existencias</Button>
+          <Button tone="secondary" disabled={readOnly} onClick={() => onEdit(item)}>Editar</Button>
+          <Button tone="secondary" disabled={readOnly} onClick={() => onPolicy(item)}>Precios y costos</Button>
+          <Button disabled={readOnly} onClick={() => onStock(item)}>Existencias</Button>
         </div></td>}
       </tr>;
     })}</tbody>

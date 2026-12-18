@@ -122,6 +122,7 @@ try {
     if(path==="/rest/v1/rpc/is_platform_admin") return send(fixturePlatformAdmin);
     if(path==="/rest/v1/rpc/has_operational_subscription") return send(true);
     if(path==="/rest/v1/rpc/get_my_subscription") return send([{plan_slug:fixtureTier,plan_name:fixtureTier,max_users:fixtureTier==="business-v1"?10:fixtureTier==="pro-v1"?3:1,max_products:100,max_branches:fixtureTier==="business-v1"?3:1,status:"active",current_users:1,current_products:1,current_branches:1}]);
+    if(af05Fixture&&path==="/rest/v1/rpc/get_inventory_movements")return send([]);
     if(path==="/rest/v1/rpc/get_my_branches_history") return list([{id:branch,name:"QA branch",code:null,is_main:true,active:true},...(transferFixture?[{id:secondBranch,name:"QA second branch",code:"QA2",is_main:false,active:true}]:[])]);
     if(path==="/rest/v1/rpc/get_pos_sales_page") {
       const q=req.postDataJSON();
@@ -607,7 +608,30 @@ try {
   // AF-05: configure fractional product promotion and mixed bundle in the actual UI.
   af05Fixture=true;fixtureTier="business-v1";
   const af05Page=await context.newPage({viewport:{width:1280,height:900}});
-  await af05Page.goto(base+"/promociones");
+  // Hold both independent responses: the UI must show its structure, not false zero data.
+  let releaseInitialPromos;
+  const initialPromoGate=new Promise(resolve=>releaseInitialPromos=resolve);
+  const delayInitialPromo=async route=>{if(route.request().method()==="GET")await initialPromoGate;await route.fallback();};
+  await af05Page.route("**/rest/v1/products?**",delayInitialPromo);
+  await af05Page.route("**/rest/v1/pos_promotions?**",delayInitialPromo);
+  const initialProductRequest=af05Page.waitForRequest(req=>req.method()==="GET"&&new URL(req.url()).pathname==="/rest/v1/products");
+  const initialPromoRequest=af05Page.waitForRequest(req=>req.method()==="GET"&&new URL(req.url()).pathname==="/rest/v1/pos_promotions");
+  const promoStart=performance.now();
+  try{
+    await af05Page.goto(base+"/promociones",{waitUntil:"domcontentloaded"});
+    await Promise.all([initialProductRequest,initialPromoRequest]);
+    await af05Page.getByRole("heading",{name:"Promociones",exact:true}).waitFor();
+    await af05Page.getByRole("status").filter({hasText:"Cargando promociones"}).waitFor();
+    assert.equal(await af05Page.getByText(/No hay promociones con estos filtros/).count(),0,"No false empty promotions while loading");
+    assert.equal(await af05Page.getByText("Cargando acceso…",{exact:true}).count(),0);
+    assert.ok(await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).isDisabled());
+    console.log("PERF synthetic: promotions structure and parallel reads in "+Math.round(performance.now()-promoStart)+"ms");
+  }finally{
+    releaseInitialPromos();
+  }
+  await af05Page.locator('section[aria-busy="false"][class]').filter({has:af05Page.locator("[data-promotions-toolbar]")}).waitFor();
+  await af05Page.unroute("**/rest/v1/products?**",delayInitialPromo);
+  await af05Page.unroute("**/rest/v1/pos_promotions?**",delayInitialPromo);
   const promoToolbar=af05Page.locator("[data-promotions-toolbar]");
   const promoSearch=promoToolbar.getByRole("textbox",{name:"Buscar promociones"});
   const promoFilter=promoToolbar.getByRole("combobox",{name:"Filtrar estado"});
@@ -654,6 +678,33 @@ try {
   await af05Dialog.locator('button[type="submit"]').click();
   await af05Page.getByText("Promoción guardada.",{exact:true}).waitFor();
   assert.deepEqual(af05Promos[1].requirements,[{product_id:kgProduct,quantity:0.375},{product_id:product,quantity:2}]);
+  // Re-enter through the real navigation; only the display snapshot may be reused.
+  await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).waitFor();
+  await af05Page.getByText("QA paquete mixto",{exact:true}).waitFor();
+  await af05Page.locator('section[aria-busy="false"]').filter({has:promoToolbar}).waitFor();
+  await af05Page.getByRole("link",{name:"Movimientos",exact:true}).click();
+  await af05Page.getByRole("heading",{name:"Movimientos de inventario",exact:true}).waitFor();
+  await af05Page.getByText("Movimientos registrados",{exact:true}).waitFor();
+  let releaseRevalidation;
+  const revalidationGate=new Promise(resolve=>releaseRevalidation=resolve);
+  const delayRevalidation=async route=>{if(route.request().method()==="GET")await revalidationGate;await route.fallback();};
+  await af05Page.route("**/rest/v1/pos_promotions?**",delayRevalidation);
+  const revalidationRequest=af05Page.waitForRequest(req=>req.method()==="GET"&&new URL(req.url()).pathname==="/rest/v1/pos_promotions");
+  const revisitStart=performance.now();
+  try{
+    await af05Page.getByRole("link",{name:"Promociones",exact:true}).click();
+    await revalidationRequest;
+    await af05Page.getByText("QA paquete mixto",{exact:true}).waitFor();
+    assert.ok(await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).isDisabled(),"No writes while the cached snapshot is revalidated");
+    assert.equal(await af05Page.getByText("Cargando acceso…",{exact:true}).count(),0);
+    console.log("PERF synthetic: cached promotions visible in "+Math.round(performance.now()-revisitStart)+"ms with response held");
+  }finally{
+    releaseRevalidation();
+  }
+  await af05Page.locator('section[aria-busy="false"]').filter({has:promoToolbar}).waitFor();
+  await af05Page.unroute("**/rest/v1/pos_promotions?**",delayRevalidation);
+  assert.ok(await af05Page.getByRole("button",{name:"+ Nueva promoción",exact:true}).isEnabled());
+  console.log("PASS: parallel reads, stable loading, cached display and fresh write gating");
   await af05Page.close();af05Fixture=false;fixtureTier="basic-v1";
   console.log("PASS AF-05: decimal weight promotion, mixed bundle, integer piece validation");
   // AF-04: exercise af04History beyond 50, combined server filters and mobile layout.
@@ -728,6 +779,24 @@ try {
   await summaryDashboard.getByRole("article",{name:"Ventas netas",exact:true}).getByText("$100.00",{exact:true}).waitFor();
   assert.equal(await summaryDashboard.getByRole("article").count(),4);
   assert.equal(await dashboard.getByText("Por atender",{exact:true}).count(),0);
+  // A cached report may be read while the same range refreshes, but it cannot be exported.
+  await dashboard.getByRole("link",{name:"Inventario",exact:true}).click();
+  await dashboard.getByText("QA replenishment",{exact:true}).waitFor();
+  let releaseReport;
+  const reportGate=new Promise(resolve=>releaseReport=resolve);
+  const holdReport=async route=>{if(route.request().method()==="POST")await reportGate;await route.fallback();};
+  await dashboard.route("**/rest/v1/rpc/get_pos_reports",holdReport);
+  const reportRequested=dashboard.waitForRequest(req=>req.method()==="POST"&&new URL(req.url()).pathname==="/rest/v1/rpc/get_pos_reports");
+  try{
+    await dashboard.getByRole("link",{name:"Reportes",exact:true}).click();
+    await reportRequested;
+    await summaryDashboard.getByRole("article",{name:"Ventas netas",exact:true}).getByText("$100.00",{exact:true}).waitFor();
+    assert.ok(await dashboard.getByRole("button",{name:"Exportar CSV"}).isDisabled());
+  }finally{releaseReport();}
+  await dashboard.getByText("Última consulta · Actualizando datos…",{exact:true}).waitFor({state:"hidden"});
+  await dashboard.unroute("**/rest/v1/rpc/get_pos_reports",holdReport);
+  assert.ok(await dashboard.getByRole("button",{name:"Exportar CSV"}).isEnabled());
+  console.log("PASS: cached report read-only until current response");
   const dailyDashboard=dashboard.getByRole("region",{name:"Ventas netas por día"});
   await dailyDashboard.getByRole("button",{name:/dic.*-\$10.00/}).click();
   await dailyDashboard.getByRole("strong").getByText("-$10.00",{exact:true}).waitFor();
@@ -765,7 +834,7 @@ try {
   for (const [tier,role,employees,branches,settings] of [["basic-v1","admin",false,false,true],["pro-v1","admin",true,false,true],["business-v1","admin",true,true,true],["business-v1","manager",false,false,true],["business-v1","cashier",false,false,false]]) {
     fixtureTier=tier; fixtureRole=role; transferFixture=tier==="business-v1";
     await accessPage.goto(base+"/configuracion");
-    if(settings) await accessPage.getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
+    if(settings) await accessPage.locator("main:not([data-page-loading])").getByRole("heading",{name:"Configuración",exact:true}).waitFor({timeout:45000});
     else await accessPage.getByRole("heading",{name:"Esta sección no está disponible"}).waitFor({timeout:45000});
     assert.equal(await accessPage.locator('main a[href="/usuarios"]').count()>0,employees);
     assert.equal(await accessPage.locator('main a[href="/sucursales"]').count()>0,branches);
@@ -1815,6 +1884,29 @@ try {
   assert.equal(await noBranchPage.getByRole("status").filter({hasText:"Cargando inventario"}).count(),0);
   await noBranchPage.close();
   console.log("PASS: inventory reload waits for session and branch; genuine empty branch still shown");
+  // Same authenticated shell: cached inventory is read-only until both fresh queries return.
+  await inv.getByRole("link",{name:"Historial de cajas",exact:true}).click();
+  await inv.getByRole("heading",{name:"Historial de cajas",exact:true}).waitFor();
+  let releaseInventory;
+  const inventoryGate=new Promise(resolve=>releaseInventory=resolve);
+  let inventoryIntercepted;
+  const inventoryRequested=new Promise(resolve=>inventoryIntercepted=resolve);
+  const inventoryRoute=url=>url.pathname==="/rest/v1/rpc/get_pos_inventory_rows";
+  const holdInventory=async route=>{if(route.request().method()==="POST"){inventoryIntercepted();await inventoryGate;}await route.fallback();};
+  await inv.route(inventoryRoute,holdInventory);
+  try{
+    await inv.getByRole("link",{name:"Inventario",exact:true}).click();
+    await inventoryRequested;
+    await inv.getByText("QA replenishment",{exact:true}).waitFor();
+    await inv.getByText("Última consulta · Actualizando datos…",{exact:true}).waitFor();
+    assert.ok(await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).isDisabled());
+    assert.ok(await inv.getByRole("row").filter({hasText:"QA replenishment"}).getByRole("button",{name:"Existencias",exact:true}).isDisabled());
+  }finally{releaseInventory();}
+  await inv.getByText("Última consulta · Actualizando datos…",{exact:true}).waitFor({state:"hidden"});
+  await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).waitFor();
+  await inv.unroute(inventoryRoute,holdInventory);
+  assert.ok(await inv.getByRole("button",{name:"+ Nuevo producto",exact:true}).isEnabled());
+  console.log("PASS: cached inventory is visible on return, stock and product actions wait for fresh data");
   await inv.getByRole("button",{name:"Por reponer",exact:true}).click();
   assert.equal(await inv.getByText("QA sufficient",{exact:true}).count(),0);
   await inv.getByRole("button",{name:"Agotados",exact:true}).click();

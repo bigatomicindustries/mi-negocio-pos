@@ -1,5 +1,6 @@
 "use client";
 
+import {PageLoading} from "../components/RouteLoading";
 import SettingsBackLink from "@/app/configuracion/SettingsBackLink";
 
 import { Suspense, useEffect, useState } from "react";
@@ -26,7 +27,7 @@ type Suscripcion = {
 };
 
 export default function PlanPage() {
-  return <Suspense fallback={<main className="p-6">Cargando plan…</main>}><PlanContent /></Suspense>;
+  return <Suspense fallback={<PageLoading path="/plan"/>}><PlanContent /></Suspense>;
 }
 
 async function billingPost(path: string, body: Record<string, unknown>) {
@@ -109,17 +110,7 @@ function PlanContent() {
     return () => { current = false; };
   }, [perfil?.id, perfil?.role, router, checkout, preapproval]);
 
-  if (loading) {
-    return (
-      <main className="min-h-screen bg-slate-50 px-6 py-12">
-        <div className="mx-auto max-w-5xl">
-          <p className="text-slate-500">
-            Cargando plan...
-          </p>
-        </div>
-      </main>
-    );
-  }
+  if (loading) return <PageLoading path="/plan"/>;
 
   if (!suscripcion && error && !subscriptionLoaded) {
     return (

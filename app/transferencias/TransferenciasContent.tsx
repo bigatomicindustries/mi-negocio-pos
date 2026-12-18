@@ -1,5 +1,8 @@
 "use client";
 
+import {useDisplayCache,SnapshotNotice} from "../components/DisplayCache";
+import {PageLoading} from "../components/RouteLoading";
+import {Skeleton as LoadingSkeleton} from "../components/ui";
 import ActionIcon from "@/components/ActionIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -133,9 +136,13 @@ const [historyValidation,setHistoryValidation]=useState("");
 const [historyResult,setHistoryResult]=useState<{key:string;branch:string;data:HistoryPage|null;error:string}|null>(null);
 const historyBranch=sucursalActiva?.id??"";
 const historyKey=JSON.stringify([perfil?.id,historyBranch,historyFilters,historyPage,historyRevision]);
+const cache=useDisplayCache();
+const historyCacheKey="transfers:"+historyKey;
 const currentHistory=historyResult?.key===historyKey?historyResult:null;
-const historialTransferencias=currentHistory?.data?.rows??[];
-const historyTotal=currentHistory?.data?.total??0;
+const cachedHistory=!currentHistory&&!soloRegistro&&!cargandoSucursales&&perfil?.role==="admin"&&historyBranch?cache.get<HistoryPage>(historyCacheKey):undefined;
+const displayHistory=currentHistory?.data??cachedHistory;
+const historialTransferencias=displayHistory?.rows??[];
+const historyTotal=displayHistory?.total??0;
 const historyBranches=historyResult?.branch===historyBranch?historyResult.data?.branches??[]:[];
 const cargandoHistorial=!currentHistory;
 
@@ -155,15 +162,16 @@ useEffect(()=>{
       if(!active)return;
       const last=Math.max(0,Math.ceil(data.total/HISTORY_PAGE_SIZE)-1);
       if(historyPage>last){setHistoryPage(last);return;}
-      setHistoryResult({key:historyKey,branch:historyBranch,data:{...data,rows:data.rows.map((t:TransferenciaHistorial)=>({...t,items:(t.items??[]).map(i=>({...i,quantity:Number(i.quantity)}))}))},error:""});
+      const normalized:HistoryPage={...data,rows:data.rows.map((t:TransferenciaHistorial)=>({...t,items:(t.items??[]).map(i=>({...i,quantity:Number(i.quantity)}))}))};
+      cache.set(historyCacheKey,normalized);setHistoryResult({key:historyKey,branch:historyBranch,data:normalized,error:""});
     }catch(e){
-      if(active)setHistoryResult({key:historyKey,branch:historyBranch,data:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el historial."});
+      if(active){cache.delete(historyCacheKey);setHistoryResult({key:historyKey,branch:historyBranch,data:null,error:e&&typeof e==="object"&&"message" in e?String(e.message):"No se pudo cargar el historial."});}
     }
   })();
   return()=>{active=false;};
-},[historyKey,historyBranch,historyFilters,historyPage,soloRegistro,cargandoSucursales,perfil?.role]);
+},[historyKey,historyBranch,historyFilters,historyPage,soloRegistro,cargandoSucursales,perfil?.role,cache,historyCacheKey]);
 
-function cargarHistorialTransferencias(){if(!soloRegistro)setHistoryRevision(n=>n+1);}
+function cargarHistorialTransferencias(){if(!soloRegistro){cache.clear();setHistoryRevision(n=>n+1);}}
 function applyHistoryFilters(){
   if(historyDraft.from&&historyDraft.to&&historyDraft.from>historyDraft.to){setHistoryValidation("La fecha inicial debe ser anterior o igual a la final.");return;}
   setHistoryValidation("");setHistoryPage(0);setHistoryFilters({...historyDraft});cargarHistorialTransferencias();
@@ -847,17 +855,7 @@ const transferenciaValida =
 
   if (soloRegistro) return dialogoRegistro;
 
-  if ((cargandoSucursales || loading) && !mostrarRegistro) {
-    return (
-      <main className="min-h-screen bg-slate-50 p-6">
-        <div className="mx-auto max-w-7xl">
-          <p className="text-sm text-slate-500">
-            Cargando transferencias...
-          </p>
-        </div>
-      </main>
-    );
-  }
+  if ((cargandoSucursales || loading) && !mostrarRegistro) return <PageLoading path="/transferencias"/>;
 
   if (perfil?.role !== "admin") {
     return (
@@ -930,9 +928,7 @@ const transferenciaValida =
   </div>
 
   {cargandoTransferencias ? (
-    <p className="mt-6 text-sm text-slate-500">
-      Cargando transferencias...
-    </p>
+    <div className="mt-6"><LoadingSkeleton label="Cargando transferencias" count={2}/></div>
   ) : transferenciasEntrantes.length === 0 ? (
     <div className="mt-6 rounded-xl bg-slate-50 p-5">
       <p className="text-sm text-slate-500">
@@ -1046,7 +1042,8 @@ const transferenciaValida =
         <button type="button" onClick={cargarHistorialTransferencias} className="rounded-lg border px-4 py-2 text-sm font-semibold">Actualizar historial</button>
       </div>
     </form>
-    {currentHistory?.error ? <p role="alert" className="mt-4 text-sm text-red-700">{currentHistory.error} <button type="button" className="underline" onClick={cargarHistorialTransferencias}>Reintentar</button></p> : cargandoHistorial ? (
+    {cachedHistory&&<SnapshotNotice/>}
+    {currentHistory?.error ? <p role="alert" className="mt-4 text-sm text-red-700">{currentHistory.error} <button type="button" className="underline" onClick={cargarHistorialTransferencias}>Reintentar</button></p> : cargandoHistorial&&!cachedHistory ? (
       <p className="mt-6 text-sm text-slate-500">
         Cargando historial...
       </p>
@@ -1171,7 +1168,7 @@ const transferenciaValida =
         onClick={() =>
           cancelarTransferencia(transferencia.id)
         }
-        disabled={cancelandoId !== null}
+        disabled={!!cachedHistory||cancelandoId !== null}
         className="rounded-xl border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {cancelandoId === transferencia.id

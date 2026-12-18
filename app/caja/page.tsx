@@ -360,6 +360,7 @@ const transferCount = Number(summary?.transfer_count ?? 0);
     return (
       <main className="min-h-screen bg-slate-50 p-10">
         <div className="mx-auto max-w-6xl">
+          <h1 className="mb-2 text-3xl font-bold">Caja</h1><p className="mb-5 text-slate-500">Resumen de ventas de hoy</p>
           <Skeleton label="Cargando caja" layout="cards" count={2}/>
         </div>
       </main>
